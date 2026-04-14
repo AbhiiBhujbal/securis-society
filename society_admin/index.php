@@ -2,7 +2,7 @@
 session_start();
 
 if (isset($_SESSION['admin_id']) && isset($_SESSION['society_id'])) {
-    header('Location: dashboard');
+    header('Location: dashboard.php');
     exit;
 }
 
