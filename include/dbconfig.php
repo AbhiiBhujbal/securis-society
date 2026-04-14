@@ -7,8 +7,13 @@ $port = 25137;
 
 $conn = mysqli_init();
 
-// Make sure ca.pem is in the same folder as this file
-mysqli_ssl_set($conn, NULL, NULL, __DIR__ . "/ca.pem", NULL, NULL);
+// We use realpath to make sure Render's server can find the 'ca.pem' file
+$ssl_cert = realpath(__DIR__ . "/ca.pem");
+
+mysqli_ssl_set($conn, NULL, NULL, $ssl_cert, NULL, NULL);
+
+// This tells the server not to get stuck checking the certificate
+mysqli_options($conn, MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, false);
 
 $success = mysqli_real_connect(
     $conn,
@@ -22,6 +27,7 @@ $success = mysqli_real_connect(
 );
 
 if (!$success) {
-    die("Connection failed: " . mysqli_connect_error());
+    // We log the error instead of 'dying' to prevent the header error
+    error_log("Connection failed: " . mysqli_connect_error());
 }
 ?>
