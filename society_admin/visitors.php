@@ -65,15 +65,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    header('Location: visitors?' . http_build_query($_GET));
+    $redirect_params = $_GET;
+    if (!empty($_POST['active_panel'])) {
+        $redirect_params['panel'] = $_POST['active_panel'];
+    }
+    header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?') . '?' . http_build_query($redirect_params));
     exit;
 }
 
 $date_from = $_GET['date_from'] ?? date('Y-m-d');
-$date_to = $_GET['date_to'] ?? date('Y-m-d');
-$page = max(1, intval($_GET['page'] ?? 1));
-$per_page = 20;
-$offset = ($page - 1) * $per_page;
+$date_to   = $_GET['date_to']   ?? date('Y-m-d');
+$page      = max(1, intval($_GET['page'] ?? 1));
+$per_page  = 20;
+$offset    = ($page - 1) * $per_page;
+$active_panel = $_GET['panel'] ?? '';
+// ===== NEW: detect "today" mode (scroll=log in URL) =====
+$show_log_only = isset($_GET['scroll']) && $_GET['scroll'] === 'log';
 
 $stmt = $conn->prepare(
     "SELECT v.*, f.flat_number, tw.name as tower_name
@@ -98,21 +105,19 @@ $total = $stmt->get_result()->fetch_assoc()['cnt'];
 $stmt->close();
 $total_pages = max(1, ceil($total / $per_page));
 
-// Blacklist
 $stmt = $conn->prepare(
     "SELECT bl.*, a.name as blacklisted_by_name FROM tbl_visitor_blacklist bl
      LEFT JOIN tbl_admin a ON bl.blacklisted_by = a.id
-     WHERE bl.society_id = ? ORDER BY bl.created_at DESC"
+     WHERE bl.society_id = ? ORDER BY bl.created_at ASC"
 );
 $stmt->bind_param('i', $society_id);
 $stmt->execute();
 $blacklist = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// Stats for visitors page
-$today = date('Y-m-d');
+$today_str = date('Y-m-d');
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_visitor WHERE society_id = ? AND DATE(created_at) = ?");
-$stmt->bind_param('is', $society_id, $today); $stmt->execute(); $stat_today = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
+$stmt->bind_param('is', $society_id, $today_str); $stmt->execute(); $stat_today = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_visitor WHERE society_id = ? AND status = 'expected'");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_expected = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
@@ -123,6 +128,32 @@ $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_inside = $stmt->get
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_visitor_blacklist WHERE society_id = ?");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_blacklisted = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
+$stmt = $conn->prepare(
+    "SELECT v.*, f.flat_number, tw.name as tower_name
+     FROM tbl_visitor v
+     JOIN tbl_flat f ON v.flat_id = f.id
+     JOIN tbl_tower tw ON f.tower_id = tw.id
+     WHERE v.society_id = ? AND v.status = 'expected'
+     ORDER BY v.created_at DESC"
+);
+$stmt->bind_param('i', $society_id);
+$stmt->execute();
+$expected_visitors = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->close();
+
+$stmt = $conn->prepare(
+    "SELECT v.*, f.flat_number, tw.name as tower_name
+     FROM tbl_visitor v
+     JOIN tbl_flat f ON v.flat_id = f.id
+     JOIN tbl_tower tw ON f.tower_id = tw.id
+     WHERE v.society_id = ? AND v.status = 'checked_in'
+     ORDER BY v.checked_in_at DESC"
+);
+$stmt->bind_param('i', $society_id);
+$stmt->execute();
+$inside_visitors = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->close();
+
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
@@ -132,66 +163,235 @@ require_once 'includes/sidebar.php';
         <h1 class="text-xl font-bold text-slate-800">Visitors & Access</h1>
         <p class="text-sm text-slate-500 mt-0.5">Visitor logs and blacklist management</p>
     </div>
+    
 </div>
 
-<!-- Stats -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
+    <?php
+    $visitor_stats = [
+        ['Today',            $stat_today,       'fa-calendar-day',       'text-blue-600',    'bg-blue-50',    'border-blue-200',    'hover:bg-blue-50/60',    'hover:border-blue-400',    'group-hover:bg-blue-600 group-hover:text-white',    "?date_from={$today_str}&date_to={$today_str}&scroll=log", ''],
+        ['Expected',         $stat_expected,    'fa-clock',              'text-cyan-600',    'bg-cyan-50',    'border-cyan-200',    'hover:bg-cyan-50/60',    'hover:border-cyan-400',    'group-hover:bg-cyan-600 group-hover:text-white',    "#", 'expected'],
+        ['Currently Inside', $stat_inside,      'fa-right-to-bracket',   'text-emerald-600', 'bg-emerald-50', 'border-emerald-200', 'hover:bg-emerald-50/60', 'hover:border-emerald-400', 'group-hover:bg-emerald-600 group-hover:text-white', "#", 'inside'],
+        ['Blacklisted',      $stat_blacklisted, 'fa-ban',                'text-red-600',     'bg-red-50',     'border-red-200',     'hover:bg-red-50/60',     'hover:border-red-400',     'group-hover:bg-red-600 group-hover:text-white',     "#", 'blacklist'],
+    ];
+    foreach ($visitor_stats as $s): ?>
+    <a href="<?php echo $s[9]; ?>"
+       <?php if (!empty($s[10])): ?>onclick="event.preventDefault(); showPanel('<?php echo $s[10]; ?>')"<?php endif; ?>
+       class="bg-white rounded-xl border <?php echo $s[5]; ?> p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 <?php echo $s[6]; ?> <?php echo $s[7]; ?> transition-all cursor-pointer block group no-underline">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Today</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_today; ?></div>
+            <div class="flex-1">
+                <div class="text-[10px] font-bold <?php echo $s[3]; ?> uppercase tracking-wider mb-1"><?php echo $s[0]; ?></div>
+                <div class="text-2xl font-black text-slate-800 tracking-tight"><?php echo $s[1]; ?></div>
             </div>
-            <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-                <i class="fa-solid fa-calendar-day text-sm text-blue-600"></i>
+            <div class="w-10 h-10 rounded-xl <?php echo $s[4]; ?> <?php echo $s[8]; ?> flex items-center justify-center transition-all group-hover:scale-110">
+                <i class="fa-solid <?php echo $s[2]; ?> text-sm <?php echo $s[3]; ?> group-hover:text-white"></i>
             </div>
         </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Expected</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_expected; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-cyan-50 flex items-center justify-center">
-                <i class="fa-solid fa-clock text-sm text-cyan-600"></i>
-            </div>
+    </a>
+    <?php endforeach; ?>
+</div>
+
+<!-- ===== Expected (Pending) Panel ===== -->
+<div id="panel_expected" class="<?php echo $active_panel === 'expected' ? '' : 'hidden'; ?> mb-6">
+    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+            <h3 class="text-sm font-semibold text-slate-800 uppercase tracking-tight">
+                <a href="#" onclick="hidePanel('expected'); return false;" class="no-underline mr-2 text-slate-400 hover:text-slate-600"><i class="fas fa-arrow-left"></i></a>
+                PENDING / EXPECTED VISITORS
+            </h3>
         </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Currently Inside</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_inside; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center">
-                <i class="fa-solid fa-right-to-bracket text-sm text-emerald-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Blacklisted</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_blacklisted; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center">
-                <i class="fa-solid fa-ban text-sm text-red-600"></i>
-            </div>
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b border-slate-100">
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Name</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Phone</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Type</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Flat</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Purpose</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Requested At</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($expected_visitors)): ?>
+                        <tr><td colspan="7" class="text-center text-slate-400 py-8 text-sm">No pending visitors</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($expected_visitors as $v): ?>
+                            <tr class="border-b border-slate-50 hover:bg-slate-50/50">
+                                <td class="px-5 py-2.5 text-sm text-slate-700 font-medium cursor-pointer" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><?php echo htmlspecialchars($v['name']); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($v['phone'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500"><?php echo ucfirst($v['visitor_type']); ?></span></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($v['tower_name'] . ' - ' . $v['flat_number']); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($v['purpose'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo $v['created_at'] ? date('d M, H:i', strtotime($v['created_at'])) : '-'; ?></td>
+                                <td class="px-5 py-2.5 text-sm text-center">
+                                    <div class="flex items-center justify-center gap-2">
+                                        <form method="POST" class="inline">
+                                            <input type="hidden" name="action" value="approve_visitor">
+                                            <input type="hidden" name="visitor_id" value="<?php echo $v['id']; ?>">
+                                            <input type="hidden" name="active_panel" value="expected">
+                                            <button type="submit" class="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-700 hover:bg-emerald-500 hover:text-white text-xs font-semibold transition-all">
+                                                <i class="fa-solid fa-check mr-1"></i>Approve
+                                            </button>
+                                        </form>
+                                        <form method="POST" class="inline">
+                                            <input type="hidden" name="action" value="reject_visitor">
+                                            <input type="hidden" name="visitor_id" value="<?php echo $v['id']; ?>">
+                                            <input type="hidden" name="active_panel" value="expected">
+                                            <button type="submit" class="px-3 py-1 rounded-lg bg-red-100 text-red-700 hover:bg-red-500 hover:text-white text-xs font-semibold transition-all" onclick="return confirm('Reject visitor?')">
+                                                <i class="fa-solid fa-xmark mr-1"></i>Reject
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-    <div class="lg:col-span-2">
-        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
+<!-- ===== Currently Inside Panel ===== -->
+<div id="panel_inside" class="<?php echo $active_panel === 'inside' ? '' : 'hidden'; ?> mb-6">
+    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+            <h3 class="text-sm font-semibold text-slate-800 uppercase tracking-tight">
+                <a href="#" onclick="hidePanel('inside'); return false;" class="no-underline mr-2 text-slate-400 hover:text-slate-600"><i class="fas fa-arrow-left"></i></a>
+                CURRENTLY INSIDE
+            </h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b border-slate-100">
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Name</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Tower</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Flat No</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Purpose</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Checked In At</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-center">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($inside_visitors)): ?>
+                        <tr><td colspan="6" class="text-center text-slate-400 py-8 text-sm">No visitors currently inside</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($inside_visitors as $v): ?>
+                            <tr class="border-b border-slate-50 hover:bg-slate-50/50">
+                                <td class="px-5 py-2.5 text-sm text-slate-700 font-medium cursor-pointer" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><?php echo htmlspecialchars($v['name']); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($v['tower_name']); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($v['flat_number']); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($v['purpose'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo $v['checked_in_at'] ? date('d M, H:i', strtotime($v['checked_in_at'])) : '-'; ?></td>
+                                <td class="px-5 py-2.5 text-sm text-center">
+                                    <form method="POST" class="inline">
+                                        <input type="hidden" name="action" value="checkout_visitor">
+                                        <input type="hidden" name="visitor_id" value="<?php echo $v['id']; ?>">
+                                        <input type="hidden" name="active_panel" value="inside">
+                                        <button type="submit" class="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-700 hover:bg-indigo-500 hover:text-white text-xs font-semibold transition-all">
+                                            <i class="fa-solid fa-right-from-bracket mr-1"></i>Check Out
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ===== Blacklist Panel ===== -->
+<div id="panel_blacklist" class="<?php echo $active_panel === 'blacklist' ? '' : 'hidden'; ?> mb-6">
+    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+            <h3 class="text-sm font-semibold text-slate-800 uppercase tracking-tight">
+                <a href="#" onclick="hidePanel('blacklist'); return false;" class="no-underline mr-2 text-slate-400 hover:text-slate-600"><i class="fas fa-arrow-left"></i></a>
+                BLACKLISTED VISITORS
+            </h3>
+            <button class="px-3 py-1.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors" onclick="document.getElementById('addBlacklistModal').classList.remove('hidden')">
+                <i class="fas fa-plus mr-1"></i>Add
+            </button>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b border-slate-100">
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Name</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Phone</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Reason</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Blacklisted By</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Date</th>
+                        <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($blacklist)): ?>
+                        <tr><td colspan="6" class="text-center text-slate-400 py-8 text-sm">No blacklisted visitors</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($blacklist as $bl): ?>
+                            <tr class="border-b border-slate-50 hover:bg-slate-50/50">
+                                <td class="px-5 py-2.5 text-sm text-slate-700 font-medium"><?php echo htmlspecialchars($bl['name'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($bl['phone'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($bl['reason'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($bl['blacklisted_by_name'] ?? '-'); ?></td>
+                                <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo $bl['created_at'] ? date('d M Y', strtotime($bl['created_at'])) : '-'; ?></td>
+                                <td class="px-5 py-2.5 text-sm">
+                                    <form method="POST" class="inline">
+                                        <input type="hidden" name="action" value="remove_blacklist">
+                                        <input type="hidden" name="bl_id" value="<?php echo $bl['id']; ?>">
+                                        <input type="hidden" name="active_panel" value="blacklist">
+                                        <button type="submit" class="px-3 py-1 rounded-lg border border-red-200 text-red-500 text-xs font-semibold hover:bg-red-50 transition-colors"
+                                                onclick="return confirm('Remove from blacklist?')">
+                                            <i class="fas fa-times mr-1"></i>Remove
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ===== Main content area ===== -->
+<!-- NEW: when $show_log_only is true, use full-width single column; otherwise use the normal 2/3 + 1/3 grid -->
+<div id="main_content_area" class="<?php echo $show_log_only ? 'block' : 'grid grid-cols-1 lg:grid-cols-3 gap-4'; ?> transition-all duration-300">
+
+    <!-- Visitor Log — full width when show_log_only, else 2/3 -->
+    <div class="<?php echo $show_log_only ? 'w-full' : 'lg:col-span-2'; ?>">
+        <div id="visitor_log_card" class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.08)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300">
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-                <h3 class="text-sm font-semibold text-slate-800">Visitor Log</h3>
+                <div class="flex items-center gap-3">
+                    <?php if ($show_log_only): ?>
+<a href="visitors.php" class="text-slate-500 hover:text-slate-700 no-underline">
+    <i class="fas fa-arrow-left"></i>
+</a>
+<?php endif; ?>
+                    <h3 class="text-sm font-semibold text-slate-800">Visitor Log</h3>
+                    <?php if ($show_log_only): ?>
+                    <!-- NEW: "Today" badge shown in log header when in log-only mode -->
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-600 border border-blue-200">
+                        <i class="fa-solid fa-calendar-day mr-1 text-[10px]"></i>Today
+                    </span>
+                    <?php endif; ?>
+                </div>
                 <form method="GET" class="flex items-center gap-2">
+                    <?php if ($show_log_only): ?>
+                    <!-- Keep scroll=log so the view stays in log-only mode after filtering -->
+                    <input type="hidden" name="scroll" value="log">
+                    <?php endif; ?>
                     <input type="date" name="date_from" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-indigo-400" value="<?php echo htmlspecialchars($date_from); ?>">
                     <span class="text-slate-400 text-xs">to</span>
                     <input type="date" name="date_to" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-indigo-400" value="<?php echo htmlspecialchars($date_to); ?>">
                     <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-indigo-500 text-white text-xs hover:bg-indigo-600"><i class="fas fa-filter"></i></button>
+                    
                 </form>
             </div>
             <div class="overflow-x-auto">
@@ -204,7 +404,7 @@ require_once 'includes/sidebar.php';
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Flat</th>
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Status</th>
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Check-In</th>
-                            <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Check-Out</th>
+                            <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-center">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -215,16 +415,37 @@ require_once 'includes/sidebar.php';
                                 $vs_colors = ['expected' => 'bg-blue-50 text-blue-700', 'checked_in' => 'bg-cyan-50 text-cyan-700', 'checked_out' => 'bg-emerald-50 text-emerald-700', 'approved' => 'bg-emerald-50 text-emerald-700', 'rejected' => 'bg-red-50 text-red-700', 'expired' => 'bg-slate-100 text-slate-500'];
                                 $vsc = $vs_colors[$v['status']] ?? 'bg-slate-100 text-slate-500';
                             ?>
-                                <tr class="border-b border-slate-50 hover:bg-slate-50/50 cursor-pointer" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)">
-                                    <td class="px-5 py-2.5 text-sm text-slate-700 font-medium"><?php echo htmlspecialchars($v['name']); ?></td>
-                                    <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($v['phone'] ?? '-'); ?></td>
-                                    <td class="px-5 py-2.5 text-sm"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500"><?php echo ucfirst($v['visitor_type']); ?></span></td>
-                                    <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($v['tower_name'] . ' - ' . $v['flat_number']); ?></td>
-                                    <td class="px-5 py-2.5 text-sm">
+                                <tr class="border-b border-slate-50 hover:bg-slate-50/50 cursor-pointer">
+                                    <td class="px-5 py-2.5 text-sm text-slate-700 font-medium" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><?php echo htmlspecialchars($v['name']); ?></td>
+                                    <td class="px-5 py-2.5 text-sm text-slate-500" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><?php echo htmlspecialchars($v['phone'] ?? '-'); ?></td>
+                                    <td class="px-5 py-2.5 text-sm" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500"><?php echo ucfirst($v['visitor_type']); ?></span></td>
+                                    <td class="px-5 py-2.5 text-sm text-slate-600" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><?php echo htmlspecialchars($v['tower_name'] . ' - ' . $v['flat_number']); ?></td>
+                                    <td class="px-5 py-2.5 text-sm" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)">
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $vsc; ?>"><?php echo ucfirst(str_replace('_', ' ', $v['status'])); ?></span>
                                     </td>
-                                    <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo $v['checked_in_at'] ? formatDate($v['checked_in_at'], 'H:i') : '-'; ?></td>
-                                    <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo $v['checked_out_at'] ? formatDate($v['checked_out_at'], 'H:i') : '-'; ?></td>
+                                    <td class="px-5 py-2.5 text-sm text-slate-500" onclick="openVisitorDetail(<?php echo htmlspecialchars(json_encode($v)); ?>)"><?php echo $v['checked_in_at'] ? formatDate($v['checked_in_at'], 'H:i') : '-'; ?></td>
+                                    <td class="px-5 py-2.5 text-sm text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <?php if ($v['status'] === 'expected'): ?>
+                                                <form method="POST" class="inline">
+                                                    <input type="hidden" name="action" value="approve_visitor">
+                                                    <input type="hidden" name="visitor_id" value="<?php echo $v['id']; ?>">
+                                                    <button type="submit" class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 hover:bg-emerald-500 hover:text-white transition-all">
+                                                        <i class="fa-solid fa-check text-[10px]"></i>
+                                                    </button>
+                                                </form>
+                                                <form method="POST" class="inline">
+                                                    <input type="hidden" name="action" value="reject_visitor">
+                                                    <input type="hidden" name="visitor_id" value="<?php echo $v['id']; ?>">
+                                                    <button type="submit" class="w-7 h-7 rounded-full bg-red-100 text-red-600 hover:bg-red-500 hover:text-white transition-all" onclick="return confirm('Reject visitor?')">
+                                                        <i class="fa-solid fa-xmark text-[10px]"></i>
+                                                    </button>
+                                                </form>
+                                            <?php else: ?>
+                                                <i class="fa-solid fa-ellipsis text-slate-200"></i>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -233,17 +454,20 @@ require_once 'includes/sidebar.php';
             </div>
             <?php if ($total_pages > 1): ?>
                 <div class="px-5 py-3 border-t border-slate-100 flex justify-center gap-1">
-                    <a href="?date_from=<?php echo $date_from; ?>&date_to=<?php echo $date_to; ?>&page=<?php echo $page - 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page <= 1 ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Prev</a>
+                    <a href="?date_from=<?php echo $date_from; ?>&date_to=<?php echo $date_to; ?><?php echo $show_log_only ? '&scroll=log' : ''; ?>&page=<?php echo $page - 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page <= 1 ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Prev</a>
                     <?php for ($p = max(1, $page - 2); $p <= min($total_pages, $page + 2); $p++): ?>
-                        <a href="?date_from=<?php echo $date_from; ?>&date_to=<?php echo $date_to; ?>&page=<?php echo $p; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $p === $page ? 'bg-indigo-500 text-white' : 'text-slate-500 hover:bg-slate-100'; ?>"><?php echo $p; ?></a>
+                        <a href="?date_from=<?php echo $date_from; ?>&date_to=<?php echo $date_to; ?><?php echo $show_log_only ? '&scroll=log' : ''; ?>&page=<?php echo $p; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $p === $page ? 'bg-indigo-500 text-white' : 'text-slate-500 hover:bg-slate-100'; ?>"><?php echo $p; ?></a>
                     <?php endfor; ?>
-                    <a href="?date_from=<?php echo $date_from; ?>&date_to=<?php echo $date_to; ?>&page=<?php echo $page + 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page >= $total_pages ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Next</a>
+                    <a href="?date_from=<?php echo $date_from; ?>&date_to=<?php echo $date_to; ?><?php echo $show_log_only ? '&scroll=log' : ''; ?>&page=<?php echo $page + 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page >= $total_pages ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Next</a>
                 </div>
             <?php endif; ?>
         </div>
     </div>
+
+    <!-- ===== Right sidebar: hidden when show_log_only ===== -->
+    <?php if (!$show_log_only): ?>
     <div>
-        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.08)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300">
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
                 <h3 class="text-sm font-semibold text-slate-800">Blacklist</h3>
                 <button class="px-3 py-1.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600" onclick="document.getElementById('addBlacklistModal').classList.remove('hidden')">
@@ -263,7 +487,7 @@ require_once 'includes/sidebar.php';
                         <?php if (empty($blacklist)): ?>
                             <tr><td colspan="3" class="text-center text-slate-400 py-6 text-sm">No blacklisted visitors</td></tr>
                         <?php else: ?>
-                            <?php foreach ($blacklist as $bl): ?>
+                            <?php foreach (array_slice($blacklist, 0, 3) as $bl): ?>
                                 <tr class="border-b border-slate-50 hover:bg-slate-50/50">
                                     <td class="px-5 py-2.5 text-sm text-slate-700">
                                         <?php echo htmlspecialchars($bl['name'] ?? '-'); ?>
@@ -288,7 +512,10 @@ require_once 'includes/sidebar.php';
                     </tbody>
                 </table>
             </div>
+        </div>
     </div>
+    <?php endif; ?>
+
 </div>
 
 <!-- Add Blacklist Modal -->
@@ -297,6 +524,7 @@ require_once 'includes/sidebar.php';
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
             <form method="POST">
                 <input type="hidden" name="action" value="add_blacklist">
+                <input type="hidden" name="active_panel" value="blacklist">
                 <div class="modal-header border-b border-slate-100 px-5 py-3.5">
                     <h5 class="text-sm font-semibold text-slate-800">Add to Blacklist</h5>
                     <button type="button" onclick="this.closest('[id]').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
@@ -335,11 +563,10 @@ require_once 'includes/sidebar.php';
         </div>
         <div class="p-6">
             <div class="flex gap-6">
-                <!-- Left: Details -->
                 <div class="flex-1">
                     <div class="flex items-center gap-4 mb-5">
-                        <div class="w-14 h-14 rounded-2xl bg-brand-50 flex items-center justify-center flex-shrink-0">
-                            <span id="vd_avatar" class="text-brand-600 text-xl font-bold"></span>
+                        <div class="w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center flex-shrink-0">
+                            <span id="vd_avatar" class="text-indigo-600 text-xl font-bold"></span>
                         </div>
                         <div>
                             <div id="vd_name" class="text-lg font-bold text-slate-800"></div>
@@ -378,9 +605,7 @@ require_once 'includes/sidebar.php';
                     <div id="vd_actions" class="flex flex-wrap gap-2"></div>
                 </div>
 
-                <!-- Right: Photo + QR -->
                 <div class="w-48 flex-shrink-0 flex flex-col items-center gap-4">
-                    <!-- Visitor Photo -->
                     <div class="w-full">
                         <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-center mb-2">Photo</div>
                         <div id="vd_photo_wrap" class="w-full aspect-square rounded-2xl bg-slate-100 flex items-center justify-center overflow-hidden border border-slate-200">
@@ -392,7 +617,6 @@ require_once 'includes/sidebar.php';
                         </div>
                     </div>
 
-                    <!-- QR Code -->
                     <div id="vd_qr_section" class="w-full hidden">
                         <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-center mb-2">QR Code</div>
                         <div class="w-full bg-white rounded-2xl border border-slate-200 p-3 flex flex-col items-center">
@@ -412,6 +636,48 @@ require_once 'includes/sidebar.php';
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
 <script>
+var currentPanel = null;
+
+function setMainDim(dim) {
+    var el = document.getElementById('main_content_area');
+    if (dim) {
+        el.style.display = 'none';
+    } else {
+        el.style.display = '';
+    }
+}
+
+function showPanel(name) {
+    ['expected', 'inside', 'blacklist'].forEach(function(p) {
+        document.getElementById('panel_' + p).classList.add('hidden');
+    });
+    if (currentPanel === name) {
+        currentPanel = null;
+        setMainDim(false);
+        return;
+    }
+    document.getElementById('panel_' + name).classList.remove('hidden');
+    document.getElementById('panel_' + name).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    currentPanel = name;
+    setMainDim(true);
+}
+
+function hidePanel(name) {
+    document.getElementById('panel_' + name).classList.add('hidden');
+    if (currentPanel === name) {
+        currentPanel = null;
+        setMainDim(false);
+    }
+}
+
+(function() {
+    var active = '<?php echo addslashes($active_panel); ?>';
+    if (active && ['expected', 'inside', 'blacklist'].indexOf(active) !== -1) {
+        currentPanel = active;
+        setMainDim(true);
+    }
+})();
+
 function openVisitorDetail(v) {
     document.getElementById('vd_avatar').textContent = (v.name || '?')[0].toUpperCase();
     document.getElementById('vd_name').textContent = v.name || '-';
@@ -428,7 +694,6 @@ function openVisitorDetail(v) {
     el.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ' + (sc[v.status] || 'bg-slate-100 text-slate-500');
     el.textContent = (v.status || '').replace('_', ' ').replace(/^\w/, function(c) { return c.toUpperCase(); });
 
-    // Photo
     var photoImg = document.getElementById('vd_photo');
     var noPhoto = document.getElementById('vd_no_photo');
     if (v.photo) {
@@ -440,7 +705,6 @@ function openVisitorDetail(v) {
         noPhoto.classList.remove('hidden');
     }
 
-    // QR Code
     var qrSection = document.getElementById('vd_qr_section');
     var qrCanvas = document.getElementById('vd_qr_canvas');
     while (qrCanvas.firstChild) qrCanvas.removeChild(qrCanvas.firstChild);
@@ -508,5 +772,4 @@ function openVisitorDetail(v) {
     document.getElementById('visitorDetailModal').classList.remove('hidden');
 }
 </script>
-
 <?php require_once 'includes/footer.php'; ?>

@@ -44,24 +44,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
             $_SESSION['flash_success'] = 'Facility deleted.';
         }
-    } elseif ($action === 'approve_booking' || $action === 'reject_booking') {
+    } elseif ($action === 'approve_booking') {
         $booking_id = intval($_POST['booking_id'] ?? 0);
-        $new_status = ($action === 'approve_booking') ? 'approved' : 'rejected';
         if ($booking_id > 0) {
-            $stmt = $conn->prepare(
-                "UPDATE tbl_facility_booking SET status = ?, approved_by = ?
-                 WHERE id = ? AND facility_id IN (SELECT id FROM tbl_facility WHERE society_id = ?)"
-            );
-            $stmt->bind_param('siii', $new_status, $admin_id, $booking_id, $society_id);
+            $stmt = $conn->prepare("UPDATE tbl_facility_booking fb JOIN tbl_facility fac ON fb.facility_id = fac.id SET fb.status = 'approved' WHERE fb.id = ? AND fac.society_id = ?");
+            $stmt->bind_param('ii', $booking_id, $society_id);
             $stmt->execute();
             $stmt->close();
-            $_SESSION['flash_success'] = 'Booking ' . $new_status . '.';
+            $_SESSION['flash_success'] = 'Booking approved.';
+        }
+    } elseif ($action === 'reject_booking') {
+        $booking_id = intval($_POST['booking_id'] ?? 0);
+        if ($booking_id > 0) {
+            $stmt = $conn->prepare("UPDATE tbl_facility_booking fb JOIN tbl_facility fac ON fb.facility_id = fac.id SET fb.status = 'rejected' WHERE fb.id = ? AND fac.society_id = ?");
+            $stmt->bind_param('ii', $booking_id, $society_id);
+            $stmt->execute();
+            $stmt->close();
+            $_SESSION['flash_success'] = 'Booking rejected.';
         }
     }
 
-    header('Location: facilities');
+    $redirect_filter = $_POST['current_filter'] ?? '';
+    header('Location: facilities.php' . ($redirect_filter ? '?filter=' . $redirect_filter : ''));
     exit;
 }
+
+$filter = $_GET['filter'] ?? 'facilities';
 
 // Get facilities
 $stmt = $conn->prepare("SELECT * FROM tbl_facility WHERE society_id = ? ORDER BY name");
@@ -70,40 +78,7 @@ $stmt->execute();
 $facilities = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// Get bookings
-$page = max(1, intval($_GET['page'] ?? 1));
-$per_page = 15;
-$offset = ($page - 1) * $per_page;
-
-$stmt = $conn->prepare(
-    "SELECT fb.*, fac.name as facility_name, u.name as resident_name, f.flat_number, tw.name as tower_name
-     FROM tbl_facility_booking fb
-     JOIN tbl_facility fac ON fb.facility_id = fac.id
-     JOIN tbl_resident r ON fb.resident_id = r.id
-     JOIN tbl_user u ON r.user_id = u.id
-     JOIN tbl_flat f ON r.flat_id = f.id
-     JOIN tbl_tower tw ON f.tower_id = tw.id
-     WHERE fac.society_id = ?
-     ORDER BY fb.booking_date DESC, fb.start_time DESC
-     LIMIT ? OFFSET ?"
-);
-$stmt->bind_param('iii', $society_id, $per_page, $offset);
-$stmt->execute();
-$bookings = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmt->close();
-
-$stmt = $conn->prepare(
-    "SELECT COUNT(*) as cnt FROM tbl_facility_booking fb
-     JOIN tbl_facility fac ON fb.facility_id = fac.id
-     WHERE fac.society_id = ?"
-);
-$stmt->bind_param('i', $society_id);
-$stmt->execute();
-$total_bookings = $stmt->get_result()->fetch_assoc()['cnt'];
-$stmt->close();
-$total_pages = max(1, ceil($total_bookings / $per_page));
-
-// Stats for facilities page
+// Stats for top cards
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_facility WHERE society_id = ?");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_facilities = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
@@ -116,6 +91,39 @@ $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_approved_bookings =
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_facility_booking fb JOIN tbl_facility fac ON fb.facility_id = fac.id WHERE fac.society_id = ? AND DATE(fb.booking_date) = CURDATE()");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_today_bookings = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
+// Fetch bookings based on filter
+$bookings = [];
+if (in_array($filter, ['pending', 'approved', 'today'])) {
+    $booking_query = "SELECT fb.id, fb.booking_date, fb.status,
+       u.name as resident_name, 
+       f.flat_number,
+       t.name as tower_name,
+       fac.name as facility_name
+FROM tbl_facility_booking fb
+JOIN tbl_facility fac ON fb.facility_id = fac.id
+JOIN tbl_resident r ON fb.resident_id = r.id
+JOIN tbl_user u ON r.user_id = u.id
+JOIN tbl_flat f ON r.flat_id = f.id
+JOIN tbl_tower t ON f.tower_id = t.id
+WHERE fac.society_id = ?";
+
+    if ($filter === 'pending') {
+        $booking_query .= " AND fb.status = 'pending'";
+    } elseif ($filter === 'approved') {
+        $booking_query .= " AND fb.status = 'approved'";
+    } elseif ($filter === 'today') {
+        $booking_query .= " AND DATE(fb.booking_date) = CURDATE()";
+    }
+
+    $booking_query .= " ORDER BY fb.booking_date DESC";
+
+    $stmt = $conn->prepare($booking_query);
+    $stmt->bind_param('i', $society_id);
+    $stmt->execute();
+    $bookings = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+}
+
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
@@ -123,181 +131,175 @@ require_once 'includes/sidebar.php';
 <div class="flex items-center justify-between mb-6">
     <div>
         <h1 class="text-xl font-bold text-slate-800">Facilities</h1>
-        <p class="text-sm text-slate-500 mt-0.5">Manage amenities and bookings</p>
+        <p class="text-sm text-slate-500 mt-0.5">Manage amenities</p>
     </div>
     <button class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600" onclick="document.getElementById('addFacilityModal').classList.remove('hidden')">
         <i class="fa-solid fa-plus mr-1.5"></i>Add Facility
     </button>
 </div>
 
-<!-- Stats -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
+    <?php
+    $fac_stats = [
+        ['Total Facilities',  $stat_facilities,        'fa-building-columns', 'text-indigo-600',  'bg-indigo-50',  'border-indigo-200',  'hover:bg-indigo-50/60',  'hover:border-indigo-400',  'group-hover:bg-indigo-600 group-hover:text-white',  'facilities.php?filter=facilities'],
+        ['Pending Bookings',  $stat_pending_bookings,  'fa-clock',            'text-amber-600',   'bg-amber-50',   'border-amber-200',   'hover:bg-amber-50/60',   'hover:border-amber-400',   'group-hover:bg-amber-600 group-hover:text-white',   'facilities.php?filter=pending'],
+        ['Approved',          $stat_approved_bookings, 'fa-circle-check',     'text-emerald-600', 'bg-emerald-50', 'border-emerald-200', 'hover:bg-emerald-50/60', 'hover:border-emerald-400', 'group-hover:bg-emerald-600 group-hover:text-white', 'facilities.php?filter=approved'],
+        ["Today's Bookings",  $stat_today_bookings,    'fa-calendar-day',     'text-blue-600',    'bg-blue-50',    'border-blue-200',    'hover:bg-blue-50/60',    'hover:border-blue-400',    'group-hover:bg-blue-600 group-hover:text-white',    'facilities.php?filter=today'],
+    ];
+    foreach ($fac_stats as $s): ?>
+    <a href="<?php echo $s[9]; ?>" class="bg-white rounded-xl border <?php echo $s[5]; ?> p-4 shadow-md hover:shadow-lg hover:-translate-y-0.5 <?php echo $s[6]; ?> <?php echo $s[7]; ?> transition-all cursor-pointer block group no-underline">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Total Facilities</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_facilities; ?></div>
+            <div class="flex-1">
+                <div class="text-[10px] font-bold <?php echo $s[3]; ?> uppercase tracking-wider mb-1"><?php echo $s[0]; ?></div>
+                <div class="text-2xl font-black text-slate-800 tracking-tight"><?php echo $s[1]; ?></div>
             </div>
-            <div class="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center">
-                <i class="fa-solid fa-building-columns text-sm text-indigo-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Pending Bookings</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_pending_bookings; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center">
-                <i class="fa-solid fa-clock text-sm text-amber-600"></i>
+            <div class="w-10 h-10 rounded-xl <?php echo $s[4]; ?> <?php echo $s[8]; ?> flex items-center justify-center transition-all group-hover:scale-110">
+                <i class="fa-solid <?php echo $s[2]; ?> text-sm <?php echo $s[3]; ?> group-hover:text-white"></i>
             </div>
         </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Approved</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_approved_bookings; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center">
-                <i class="fa-solid fa-circle-check text-sm text-emerald-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Today's Bookings</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_today_bookings; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-                <i class="fa-solid fa-calendar-day text-sm text-blue-600"></i>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-    <?php foreach ($facilities as $fac): ?>
-        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
-            <div class="p-4">
-                <div class="flex items-start justify-between mb-2">
-                    <h3 class="text-sm font-semibold text-slate-800"><?php echo htmlspecialchars($fac['name']); ?></h3>
-                    <?php if (!$fac['is_active']): ?>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Inactive</span>
-                    <?php endif; ?>
-                </div>
-                <?php if ($fac['description']): ?>
-                    <p class="text-xs text-slate-400 mb-2 line-clamp-2"><?php echo htmlspecialchars($fac['description']); ?></p>
-                <?php endif; ?>
-                <?php if ($fac['capacity'] > 0): ?>
-                    <p class="text-xs text-slate-400 mb-2"><i class="fas fa-users mr-1"></i>Capacity: <?php echo $fac['capacity']; ?></p>
-                <?php endif; ?>
-                <div class="flex gap-1 mt-2">
-                    <button class="px-2 py-1 rounded-lg border border-indigo-200 text-indigo-600 text-xs hover:bg-indigo-50 edit-facility"
-                            data-id="<?php echo $fac['id']; ?>"
-                            data-name="<?php echo htmlspecialchars($fac['name']); ?>"
-                            data-description="<?php echo htmlspecialchars($fac['description'] ?? ''); ?>"
-                            data-capacity="<?php echo $fac['capacity']; ?>"
-                            data-active="<?php echo $fac['is_active']; ?>">
-                        <i class="fas fa-edit"></i>
-                    </button>
-                    <form method="POST" class="inline">
-                        <input type="hidden" name="action" value="delete_facility">
-                        <input type="hidden" name="fac_id" value="<?php echo $fac['id']; ?>">
-                        <button type="submit" class="px-2 py-1 rounded-lg border border-red-200 text-red-500 text-xs hover:bg-red-50"
-                                onclick="return confirm('Delete this facility?')">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </div>
+    </a>
     <?php endforeach; ?>
-    <?php if (empty($facilities)): ?>
-        <div class="col-span-full text-center text-slate-400 py-8 text-sm">No facilities added yet.</div>
-    <?php endif; ?>
 </div>
 
-<div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-    <div class="px-5 py-3.5 border-b border-slate-100">
-        <h3 class="text-sm font-semibold text-slate-800">Bookings</h3>
+<?php if ($filter === 'facilities'): ?>
+<!-- ✅ ONLY THIS CHANGED — facilities grid now inside white container with heading -->
+<div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md mb-6">
+    <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
+        <h2 class="text-sm font-bold text-slate-700 uppercase tracking-widest m-0">All Facilities</h2>
+    </div>
+    <div class="p-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <?php foreach ($facilities as $fac): ?>
+            <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
+                <div class="p-4">
+                    <div class="flex items-start justify-between mb-2">
+                        <h3 class="text-sm font-semibold text-slate-800"><?php echo htmlspecialchars($fac['name']); ?></h3>
+                        <?php if (!$fac['is_active']): ?>
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Inactive</span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($fac['description']): ?>
+                        <p class="text-xs text-slate-400 mb-2 line-clamp-2"><?php echo htmlspecialchars($fac['description']); ?></p>
+                    <?php endif; ?>
+                    <?php if ($fac['capacity'] > 0): ?>
+                        <p class="text-xs text-slate-400 mb-2"><i class="fas fa-users mr-1"></i>Capacity: <?php echo $fac['capacity']; ?></p>
+                    <?php endif; ?>
+                    <div class="flex gap-1 mt-2">
+                        <button class="px-2 py-1 rounded-lg border border-indigo-200 text-indigo-600 text-xs hover:bg-indigo-50 edit-facility"
+                                data-id="<?php echo $fac['id']; ?>"
+                                data-name="<?php echo htmlspecialchars($fac['name']); ?>"
+                                data-description="<?php echo htmlspecialchars($fac['description'] ?? ''); ?>"
+                                data-capacity="<?php echo $fac['capacity']; ?>"
+                                data-active="<?php echo $fac['is_active']; ?>">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <form method="POST" class="inline">
+                            <input type="hidden" name="action" value="delete_facility">
+                            <input type="hidden" name="fac_id" value="<?php echo $fac['id']; ?>">
+                            <input type="hidden" name="current_filter" value="facilities">
+                            <button type="submit" class="px-2 py-1 rounded-lg border border-red-200 text-red-500 text-xs hover:bg-red-50"
+                                    onclick="return confirm('Delete this facility?')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if (in_array($filter, ['pending', 'approved', 'today'])): ?>
+<?php
+$filter_labels = [
+    'pending'  => ['label' => 'Pending Bookings',  'icon' => 'fa-clock'],
+    'approved' => ['label' => 'Approved Bookings', 'icon' => 'fa-circle-check'],
+    'today'    => ['label' => "Today's Bookings",  'icon' => 'fa-calendar-day'],
+];
+$fl = $filter_labels[$filter];
+?>
+
+<div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md">
+    <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
+        <a href="facilities.php" class="text-slate-400 hover:text-indigo-600 no-underline flex items-center transition-colors">
+            <i class="fa-solid fa-arrow-left text-sm"></i>
+        </a>
+        <h2 class="text-sm font-bold text-slate-700 uppercase tracking-widest m-0">
+            <?php echo $fl['label']; ?>
+        </h2>
     </div>
     <div class="overflow-x-auto">
         <table class="w-full">
             <thead>
-                <tr class="border-b border-slate-100">
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Facility</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Resident</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Flat</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Date</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Time</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Purpose</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Status</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Actions</th>
+                <tr class="border-b border-slate-100 bg-slate-50/60">
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Sr No.</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Resident Name</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Flat No.</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Tower</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Facility</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Booking Date</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Status</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Action</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($bookings)): ?>
-                    <tr><td colspan="8" class="text-center text-slate-400 py-8 text-sm">No bookings</td></tr>
+                    <tr><td colspan="8" class="px-5 py-10 text-center text-slate-400 text-sm">No bookings found for this category.</td></tr>
                 <?php else: ?>
-                    <?php foreach ($bookings as $b): ?>
-                        <tr class="border-b border-slate-50 hover:bg-slate-50/50">
-                            <td class="px-5 py-2.5 text-sm text-slate-700 font-medium"><?php echo htmlspecialchars($b['facility_name']); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($b['resident_name']); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($b['tower_name'] . '-' . $b['flat_number']); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo formatDate($b['booking_date']); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo date('H:i', strtotime($b['start_time'])) . ' - ' . date('H:i', strtotime($b['end_time'])); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-500 max-w-[120px] truncate"><?php echo htmlspecialchars($b['purpose'] ?? '-'); ?></td>
-                            <td class="px-5 py-2.5 text-sm">
-                                <?php
-                                $bk_colors = ['pending' => 'bg-amber-50 text-amber-700', 'approved' => 'bg-emerald-50 text-emerald-700', 'rejected' => 'bg-red-50 text-red-700', 'cancelled' => 'bg-slate-100 text-slate-500'];
-                                $bkc = $bk_colors[$b['status']] ?? 'bg-slate-100 text-slate-500';
-                                ?>
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $bkc; ?>"><?php echo ucfirst($b['status']); ?></span>
-                            </td>
-                            <td class="px-5 py-2.5 text-sm">
+                    <?php foreach ($bookings as $i => $b): ?>
+                    <tr class="border-b border-slate-50 hover:bg-slate-50/50">
+                        <td class="px-5 py-3 text-sm text-slate-500"><?php echo $i + 1; ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-800 font-medium"><?php echo htmlspecialchars($b['resident_name']); ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-600"><?php echo htmlspecialchars($b['flat_number'] ?? 'N/A'); ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-600"><?php echo htmlspecialchars($b['tower_name'] ?? 'N/A'); ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-600"><?php echo htmlspecialchars($b['facility_name']); ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-500"><?php echo date('d M Y', strtotime($b['booking_date'])); ?></td>
+                        <td class="px-5 py-3 text-sm">
+                            <?php
+                            $status_colors = ['pending' => 'bg-amber-50 text-amber-700', 'approved' => 'bg-emerald-50 text-emerald-700', 'rejected' => 'bg-red-50 text-red-600'];
+                            $sc = $status_colors[$b['status']] ?? 'bg-slate-100 text-slate-500';
+                            ?>
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $sc; ?>"><?php echo ucfirst($b['status']); ?></span>
+                        </td>
+                        <td class="px-5 py-3 text-sm">
+                            <div class="flex items-center gap-2">
                                 <?php if ($b['status'] === 'pending'): ?>
-                                    <div class="flex gap-1">
-                                        <form method="POST" class="inline">
-                                            <input type="hidden" name="action" value="approve_booking">
-                                            <input type="hidden" name="booking_id" value="<?php echo $b['id']; ?>">
-                                            <button type="submit" class="px-2 py-1 rounded-lg bg-emerald-500 text-white text-xs hover:bg-emerald-600"><i class="fas fa-check"></i></button>
-                                        </form>
-                                        <form method="POST" class="inline">
-                                            <input type="hidden" name="action" value="reject_booking">
-                                            <input type="hidden" name="booking_id" value="<?php echo $b['id']; ?>">
-                                            <button type="submit" class="px-2 py-1 rounded-lg bg-red-500 text-white text-xs hover:bg-red-600"><i class="fas fa-times"></i></button>
-                                        </form>
-                                    </div>
+                                    <form method="POST" class="inline">
+                                        <input type="hidden" name="action" value="approve_booking">
+                                        <input type="hidden" name="booking_id" value="<?php echo $b['id']; ?>">
+                                        <input type="hidden" name="current_filter" value="<?php echo $filter; ?>">
+                                        <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-tight shadow-sm" onclick="return confirm('Approve this booking?')">
+                                            <i class="fa-solid fa-check"></i> Approve
+                                        </button>
+                                    </form>
+                                    <form method="POST" class="inline">
+                                        <input type="hidden" name="action" value="reject_booking">
+                                        <input type="hidden" name="booking_id" value="<?php echo $b['id']; ?>">
+                                        <input type="hidden" name="current_filter" value="<?php echo $filter; ?>">
+                                        <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-[10px] font-bold uppercase tracking-tight shadow-sm" onclick="return confirm('Reject this booking?')">
+                                            <i class="fa-solid fa-xmark"></i> Reject
+                                        </button>
+                                    </form>
                                 <?php else: ?>
-                                    <span class="text-slate-300">-</span>
+                                    <span class="text-xs text-slate-400 italic">Action Completed</span>
                                 <?php endif; ?>
-                            </td>
-                        </tr>
+                            </div>
+                        </td>
+                    </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
         </table>
     </div>
-    <?php if ($total_pages > 1): ?>
-        <div class="px-5 py-3 border-t border-slate-100 flex justify-center gap-1">
-            <a href="?page=<?php echo $page - 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page <= 1 ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Prev</a>
-            <?php for ($p = max(1, $page - 2); $p <= min($total_pages, $page + 2); $p++): ?>
-                <a href="?page=<?php echo $p; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $p === $page ? 'bg-indigo-500 text-white' : 'text-slate-500 hover:bg-slate-100'; ?>"><?php echo $p; ?></a>
-            <?php endfor; ?>
-            <a href="?page=<?php echo $page + 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page >= $total_pages ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Next</a>
-        </div>
-    <?php endif; ?>
 </div>
+<?php endif; ?>
 
-<!-- Add Facility Modal -->
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="addFacilityModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
             <form method="POST">
                 <input type="hidden" name="action" value="add_facility">
+                <input type="hidden" name="current_filter" value="<?php echo $filter; ?>">
                 <div class="modal-header border-b border-slate-100 px-5 py-3.5">
                     <h5 class="text-sm font-semibold text-slate-800">Add Facility</h5>
                     <button type="button" onclick="this.closest('[id]').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
@@ -324,13 +326,13 @@ require_once 'includes/sidebar.php';
     </div>
 </div>
 
-<!-- Edit Facility Modal -->
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="editFacilityModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
             <form method="POST">
                 <input type="hidden" name="action" value="edit_facility">
                 <input type="hidden" name="fac_id" id="edit_fac_id">
+                <input type="hidden" name="current_filter" value="facilities">
                 <div class="modal-header border-b border-slate-100 px-5 py-3.5">
                     <h5 class="text-sm font-semibold text-slate-800">Edit Facility</h5>
                     <button type="button" onclick="this.closest('[id]').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>

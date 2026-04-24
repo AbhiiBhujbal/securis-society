@@ -31,7 +31,14 @@ function hashPassword($password) {
 }
 
 function verifyPassword($password, $hash) {
-    return password_verify($password, $hash);
+
+    // If it's a hashed password
+    if (password_get_info($hash)['algo'] !== 0) {
+        return password_verify($password, $hash);
+    }
+
+    // If it's plain text (old DB data)
+    return $password === $hash;
 }
 
 function sanitizeInput($input) {

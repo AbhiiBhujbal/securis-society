@@ -3,6 +3,9 @@ require_once 'includes/auth_check.php';
 require_once __DIR__ . '/../include/dbconfig.php';
 require_once __DIR__ . '/../include/helpers.php';
 
+// Get the current filename to prevent redirection issues
+$current_page = 'complaints.php';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
@@ -41,11 +44,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    header('Location: complaints?' . http_build_query($_GET));
-    exit;
+   header("Location: complaints.php?status=" . ($_GET['status'] ?? 'all') . "&priority=" . ($_GET['priority'] ?? '') . "&page=" . ($_GET['page'] ?? 1));
+exit;
 }
 
 $filter = $_GET['status'] ?? 'all';
+$priority_filter = $_GET['priority'] ?? ''; 
 $page = max(1, intval($_GET['page'] ?? 1));
 $per_page = 15;
 $offset = ($page - 1) * $per_page;
@@ -58,6 +62,10 @@ if ($filter !== 'all' && in_array($filter, ['open', 'in_progress', 'resolved', '
     $where .= " AND c.status = ?";
     $params[] = $filter;
     $types .= 's';
+}
+
+if ($priority_filter === 'critical') {
+    $where .= " AND c.priority IN ('high', 'urgent')";
 }
 
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_complaint c WHERE $where");
@@ -92,14 +100,12 @@ $stmt->execute();
 $complaints = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// Get admins for assignment
 $stmt = $conn->prepare("SELECT id, name FROM tbl_admin WHERE society_id = ? AND status = 'active'");
 $stmt->bind_param('i', $society_id);
 $stmt->execute();
 $admins = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// View detail
 $detail = null;
 $detail_id = intval($_GET['view'] ?? 0);
 if ($detail_id > 0) {
@@ -120,7 +126,7 @@ if ($detail_id > 0) {
     $stmt->close();
 }
 
-// Stats for complaints page
+// Statistics Fetching
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_complaint WHERE society_id = ? AND status = 'open'");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_open = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
@@ -138,15 +144,14 @@ require_once 'includes/sidebar.php';
 ?>
 
 <?php if ($detail): ?>
-<!-- Detail View -->
 <div class="flex items-center gap-3 mb-6">
-    <a href="complaints" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-500 text-xs font-semibold hover:bg-slate-50 no-underline"><i class="fas fa-arrow-left"></i></a>
+    <a href="<?php echo $current_page; ?>" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-500 text-xs font-semibold hover:bg-slate-50 no-underline"><i class="fas fa-arrow-left"></i></a>
     <h1 class="text-xl font-bold text-slate-800">Complaint #<?php echo $detail['id']; ?></h1>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
     <div class="lg:col-span-2">
-        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
+        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md">
             <div class="p-5">
                 <h3 class="text-base font-semibold text-slate-800 mb-3"><?php echo htmlspecialchars($detail['title']); ?></h3>
                 <div class="flex gap-2 mb-4">
@@ -168,7 +173,7 @@ require_once 'includes/sidebar.php';
         </div>
     </div>
     <div>
-        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
+        <div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md">
             <div class="p-5 space-y-3">
                 <?php
                 $info_rows = [
@@ -186,22 +191,21 @@ require_once 'includes/sidebar.php';
                     <span class="text-slate-700 font-medium"><?php echo $row[1]; ?></span>
                 </div>
                 <?php endforeach; ?>
-                <?php
-                $sla_color = 'text-emerald-600';
-                $sla_text = 'Within SLA';
-                $hours_elapsed = (time() - strtotime($detail['created_at'])) / 3600;
-                if ($detail['status'] !== 'resolved' && $detail['status'] !== 'closed') {
-                    if ($hours_elapsed > $detail['sla_hours']) {
-                        $sla_color = 'text-red-600';
-                        $sla_text = 'SLA Breached';
-                    } elseif ($hours_elapsed > $detail['sla_hours'] * 0.75) {
-                        $sla_color = 'text-amber-600';
-                        $sla_text = 'SLA Warning';
-                    }
-                }
-                ?>
+                
                 <div class="flex justify-between text-sm">
                     <span class="text-slate-400">SLA</span>
+                    <?php 
+                    $hours_elapsed = (time() - strtotime($detail['created_at'])) / 3600;
+                    $sla_color = 'text-emerald-600';
+                    $sla_text = 'Within SLA';
+                    if ($detail['status'] !== 'resolved' && $detail['status'] !== 'closed') {
+                        if ($hours_elapsed > $detail['sla_hours']) {
+                            $sla_color = 'text-red-600'; $sla_text = 'SLA Breached';
+                        } elseif ($hours_elapsed > $detail['sla_hours'] * 0.75) {
+                            $sla_color = 'text-amber-600'; $sla_text = 'SLA Warning';
+                        }
+                    }
+                    ?>
                     <span class="font-medium <?php echo $sla_color; ?>"><?php echo $sla_text; ?> (<?php echo $detail['sla_hours']; ?>h)</span>
                 </div>
 
@@ -236,10 +240,10 @@ require_once 'includes/sidebar.php';
                     </form>
                 <?php endif; ?>
             </div>
+        </div>
     </div>
 </div>
 
-<!-- Resolve Modal -->
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="resolveModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
@@ -264,89 +268,79 @@ require_once 'includes/sidebar.php';
     </div>
 </div>
 
-<?php else: ?>
-<!-- List View -->
-<div class="flex items-center justify-between mb-6">
+<?php else: 
+    // Title mapping based on filter
+    $view_title = "TOTAL COMPLAINTS";
+    if ($filter === 'open') $view_title = "OPEN COMPLAINTS";
+    if ($filter === 'in_progress') $view_title = "IN PROGRESS COMPLAINTS";
+    if ($filter === 'resolved') $view_title = "RESOLVED COMPLAINTS";
+    if ($priority_filter === 'critical') $view_title = "CRITICAL COMPLAINTS";
+
+    // Only show back arrow when a filter/priority is active — not on the default "all" view
+    $is_filtered = ($filter !== 'all' || $priority_filter !== '');
+?>
+
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
     <div>
         <h1 class="text-xl font-bold text-slate-800">Complaints</h1>
         <p class="text-sm text-slate-500 mt-0.5">Track and resolve resident complaints</p>
     </div>
 </div>
 
-<!-- Stats -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
+    <?php
+    $target_file = 'complaints.php'; 
+    $complaint_stats = [
+        ['Open',        $stat_open,     'fa-folder-open',   'text-blue-600',    'bg-blue-50',    'border-blue-200',    'hover:bg-blue-50/60',    'hover:border-blue-400',    'group-hover:bg-blue-600 group-hover:text-white',    $target_file . '?status=open'],
+        ['In Progress', $stat_progress, 'fa-spinner',       'text-cyan-600',    'bg-cyan-50',    'border-cyan-200',    'hover:bg-cyan-50/60',    'hover:border-cyan-400',    'group-hover:bg-cyan-600 group-hover:text-white',    $target_file . '?status=in_progress'],
+        ['Resolved',    $stat_resolved, 'fa-circle-check',  'text-emerald-600', 'bg-emerald-50', 'border-emerald-200', 'hover:bg-emerald-50/60', 'hover:border-emerald-400', 'group-hover:bg-emerald-600 group-hover:text-white', $target_file . '?status=resolved'],
+        ['Critical',    $stat_critical, 'fa-fire',          'text-red-600',     'bg-red-50',     'border-red-200',     'hover:bg-red-50/60',     'hover:border-red-400',     'group-hover:bg-red-600 group-hover:text-white',     $target_file . '?priority=critical'],
+    ];
+    foreach ($complaint_stats as $s): ?>
+    <a href="<?php echo $s[9]; ?>" class="bg-white rounded-xl border <?php echo $s[5]; ?> p-4 shadow-md hover:shadow-lg hover:-translate-y-0.5 <?php echo $s[6]; ?> <?php echo $s[7]; ?> transition-all cursor-pointer block group no-underline">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Open</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_open; ?></div>
+            <div class="flex-1">
+                <div class="text-[10px] font-bold <?php echo $s[3]; ?> uppercase tracking-wider mb-1"><?php echo $s[0]; ?></div>
+                <div class="text-2xl font-black text-slate-800 tracking-tight"><?php echo $s[1]; ?></div>
             </div>
-            <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-                <i class="fa-solid fa-folder-open text-sm text-blue-600"></i>
+            <div class="w-10 h-10 rounded-xl <?php echo $s[4]; ?> <?php echo $s[8]; ?> flex items-center justify-center transition-all group-hover:scale-110">
+                <i class="fa-solid <?php echo $s[2]; ?> text-sm <?php echo $s[3]; ?> group-hover:text-white"></i>
             </div>
         </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">In Progress</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_progress; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-cyan-50 flex items-center justify-center">
-                <i class="fa-solid fa-spinner text-sm text-cyan-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Resolved</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_resolved; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center">
-                <i class="fa-solid fa-circle-check text-sm text-emerald-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Critical</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_critical; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center">
-                <i class="fa-solid fa-fire text-sm text-red-600"></i>
-            </div>
-        </div>
-    </div>
+    </a>
+    <?php endforeach; ?>
 </div>
 
-<div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-    <div class="px-5 py-3.5 border-b border-slate-100">
-        <div class="flex gap-1">
-            <?php foreach (['all' => 'All', 'open' => 'Open', 'in_progress' => 'In Progress', 'resolved' => 'Resolved', 'closed' => 'Closed'] as $key => $label): ?>
-                <a href="?status=<?php echo $key; ?>" class="px-3 py-1.5 rounded-lg text-xs font-semibold no-underline <?php echo $filter === $key ? 'bg-indigo-500 text-white' : 'text-slate-500 hover:bg-slate-100'; ?>"><?php echo $label; ?></a>
-            <?php endforeach; ?>
-        </div>
+<div class="bg-white rounded-xl border border-slate-100 shadow-md overflow-hidden">
+    
+    <div class="flex items-center gap-3 px-6 pt-6 mb-4">
+        <?php if ($is_filtered): ?>
+            <a href="complaints.php" class="text-slate-400 hover:text-slate-600 transition-colors no-underline">
+                <i class="fa-solid fa-arrow-left text-sm"></i>
+            </a>
+        <?php endif; ?>
+        <h2 class="text-sm font-bold tracking-wider text-slate-800 uppercase m-0">
+            <?php echo $view_title; ?>
+        </h2>
     </div>
+
     <div class="overflow-x-auto">
         <table class="w-full">
             <thead>
                 <tr class="border-b border-slate-100">
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">#</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Title</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Category</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Raised By</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Priority</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Status</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Assigned To</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">SLA</th>
-                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Actions</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Sr No.</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Title</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Category</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Raised By</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Priority</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Status</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">SLA</th>
+                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($complaints)): ?>
-                    <tr><td colspan="9" class="text-center text-slate-400 py-8 text-sm">No complaints found</td></tr>
+                    <tr><td colspan="8" class="text-center text-slate-400 py-10 text-xs italic">No complaints matching your search</td></tr>
                 <?php else: ?>
                     <?php foreach ($complaints as $c): ?>
                         <?php
@@ -355,28 +349,29 @@ require_once 'includes/sidebar.php';
                         $hours_elapsed = (time() - strtotime($c['created_at'])) / 3600;
                         if (!in_array($c['status'], ['resolved', 'closed'])) {
                             if ($hours_elapsed > $c['sla_hours']) {
-                                $sla_tw = 'text-red-500';
-                                $sla_icon = 'times-circle';
+                                $sla_tw = 'text-red-500'; $sla_icon = 'times-circle';
                             } elseif ($hours_elapsed > $c['sla_hours'] * 0.75) {
-                                $sla_tw = 'text-amber-500';
-                                $sla_icon = 'exclamation-circle';
+                                $sla_tw = 'text-amber-500'; $sla_icon = 'exclamation-circle';
                             }
                         }
-                        $pri_colors = ['low' => 'bg-blue-50 text-blue-700', 'medium' => 'bg-amber-50 text-amber-700', 'high' => 'bg-red-50 text-red-700', 'urgent' => 'bg-red-50 text-red-700'];
-                        $status_colors = ['open' => 'bg-blue-50 text-blue-700', 'in_progress' => 'bg-cyan-50 text-cyan-700', 'resolved' => 'bg-emerald-50 text-emerald-700', 'closed' => 'bg-slate-100 text-slate-500', 'reopened' => 'bg-amber-50 text-amber-700'];
+                        $pri_colors = ['low' => 'bg-blue-50 text-blue-700', 'medium' => 'bg-amber-50 text-amber-700', 'high' => 'bg-red-50 text-red-700', 'urgent' => 'bg-red-600 text-white'];
+                        $status_colors = ['open' => 'bg-blue-100 text-blue-700', 'in_progress' => 'bg-cyan-100 text-cyan-700', 'resolved' => 'bg-emerald-100 text-emerald-700', 'closed' => 'bg-slate-100 text-slate-600'];
                         ?>
-                        <tr class="border-b border-slate-50 hover:bg-slate-50/50">
-                            <td class="px-5 py-2.5 text-sm text-slate-400"><?php echo $c['id']; ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-700 font-medium max-w-[150px] truncate"><?php echo htmlspecialchars($c['title']); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($c['category_name'] ?? '-'); ?></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($c['raised_by_name']); ?></td>
-                            <td class="px-5 py-2.5 text-sm"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $pri_colors[$c['priority']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst($c['priority']); ?></span></td>
-                            <td class="px-5 py-2.5 text-sm"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $status_colors[$c['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst(str_replace('_', ' ', $c['status'])); ?></span></td>
-                            <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($c['assigned_to_name'] ?? 'Unassigned'); ?></td>
-                            <td class="px-5 py-2.5 text-sm <?php echo $sla_tw; ?>"><i class="fas fa-<?php echo $sla_icon; ?>"></i></td>
-                            <td class="px-5 py-2.5 text-sm">
-                                <a href="?view=<?php echo $c['id']; ?>" class="px-2 py-1 rounded-lg border border-indigo-200 text-indigo-600 text-xs hover:bg-indigo-50 no-underline" title="View">
-                                    <i class="fas fa-eye"></i>
+                        <tr class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                            <td class="px-6 py-2.5 text-sm font-semibold text-indigo-600">#<?php echo $c['id']; ?></td>
+                            <td class="px-6 py-2.5 text-sm text-slate-800 font-medium truncate max-w-[220px]"><?php echo htmlspecialchars($c['title']); ?></td>
+                            <td class="px-6 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($c['category_name'] ?? '-'); ?></td>
+                            <td class="px-6 py-2.5 text-sm text-slate-600 font-medium"><?php echo htmlspecialchars($c['raised_by_name']); ?></td>
+                            <td class="px-6 py-2.5">
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold <?php echo $pri_colors[$c['priority']] ?? 'bg-slate-100 text-slate-500'; ?> uppercase tracking-tighter italic"><?php echo $c['priority']; ?></span>
+                            </td>
+                            <td class="px-6 py-2.5">
+                                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold <?php echo $status_colors[$c['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo strtoupper(str_replace('_', ' ', $c['status'])); ?></span>
+                            </td>
+                            <td class="px-6 py-2.5 text-sm <?php echo $sla_tw; ?>"><i class="fas fa-<?php echo $sla_icon; ?>"></i></td>
+                            <td class="px-6 py-2.5">
+                                <a href="?view=<?php echo $c['id']; ?>" class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50 no-underline transition-all">
+                                    <i class="fas fa-eye text-xs"></i>
                                 </a>
                             </td>
                         </tr>
@@ -385,13 +380,14 @@ require_once 'includes/sidebar.php';
             </tbody>
         </table>
     </div>
+
     <?php if ($total_pages > 1): ?>
-        <div class="px-5 py-3 border-t border-slate-100 flex justify-center gap-1">
-            <a href="?status=<?php echo $filter; ?>&page=<?php echo $page - 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page <= 1 ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Prev</a>
+        <div class="px-6 py-3 border-t border-slate-50 bg-slate-50/20 flex justify-center gap-1">
+            <a href="?status=<?php echo $filter; ?>&priority=<?php echo $priority_filter; ?>&page=<?php echo $page - 1; ?>" class="px-3 py-1 rounded-lg text-[10px] font-bold no-underline <?php echo $page <= 1 ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-white border border-transparent hover:border-slate-200'; ?>">PREV</a>
             <?php for ($p = max(1, $page - 2); $p <= min($total_pages, $page + 2); $p++): ?>
-                <a href="?status=<?php echo $filter; ?>&page=<?php echo $p; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $p === $page ? 'bg-indigo-500 text-white' : 'text-slate-500 hover:bg-slate-100'; ?>"><?php echo $p; ?></a>
+                <a href="?status=<?php echo $filter; ?>&priority=<?php echo $priority_filter; ?>&page=<?php echo $p; ?>" class="px-3 py-1 rounded-lg text-[10px] font-bold no-underline <?php echo $p === $page ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white border border-transparent hover:border-slate-200'; ?>"><?php echo $p; ?></a>
             <?php endfor; ?>
-            <a href="?status=<?php echo $filter; ?>&page=<?php echo $page + 1; ?>" class="px-2.5 py-1 rounded-lg text-xs font-semibold no-underline <?php echo $page >= $total_pages ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-slate-100'; ?>">Next</a>
+            <a href="?status=<?php echo $filter; ?>&priority=<?php echo $priority_filter; ?>&page=<?php echo $page + 1; ?>" class="px-3 py-1 rounded-lg text-[10px] font-bold no-underline <?php echo $page >= $total_pages ? 'text-slate-300 pointer-events-none' : 'text-slate-500 hover:bg-white border border-transparent hover:border-slate-200'; ?>">NEXT</a>
         </div>
     <?php endif; ?>
 </div>

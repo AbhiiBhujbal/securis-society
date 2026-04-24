@@ -3,26 +3,115 @@ require_once 'includes/auth_check.php';
 require_once __DIR__ . '/../include/dbconfig.php';
 require_once __DIR__ . '/../include/helpers.php';
 
-// ─── Gather all stats ──────────────────────────────
+$society_id = $_SESSION['society_id'] ?? 0;
+$admin_name = $_SESSION['admin_name'] ?? 'Admin';
+
+// ─── 1. POST HANDLER ─────────────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
+    header('Content-Type: application/json');
+    $data          = json_decode(file_get_contents('php://input'), true);
+    $name          = trim($data['name'] ?? '');
+    $phone         = trim($data['phone'] ?? '');
+    $tower_name    = trim($data['tower_name'] ?? '');
+    $flat_number   = trim($data['flat_number'] ?? '');
+    $resident_type = in_array($data['resident_type'] ?? '', ['owner', 'tenant']) ? $data['resident_type'] : 'owner';
+
+    if (!$name || !$phone || !$tower_name || !$flat_number) {
+        echo json_encode(['success' => false, 'message' => 'All fields are required.']);
+        exit;
+    }
+
+    $conn->begin_transaction();
+    try {
+        // Tower Check/Insert
+        $stmt = $conn->prepare("SELECT id FROM tbl_tower WHERE society_id = ? AND LOWER(name) = LOWER(?)");
+        $stmt->bind_param('is', $society_id, $tower_name);
+        $stmt->execute();
+        $tower = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($tower) {
+            $tower_id = $tower['id'];
+        } else {
+            $stmt = $conn->prepare("INSERT INTO tbl_tower (society_id, name, total_floors, total_flats) VALUES (?, ?, 0, 0)");
+            $stmt->bind_param('is', $society_id, $tower_name);
+            $stmt->execute();
+            $tower_id = $stmt->insert_id;
+            $stmt->close();
+        }
+
+        // Flat Check/Insert
+        $stmt = $conn->prepare("SELECT id FROM tbl_flat WHERE tower_id = ? AND flat_number = ?");
+        $stmt->bind_param('is', $tower_id, $flat_number);
+        $stmt->execute();
+        $flat = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($flat) {
+            $flat_id = $flat['id'];
+            $upd = $conn->prepare("UPDATE tbl_flat SET status = 'occupied' WHERE id = ?");
+            $upd->bind_param('i', $flat_id);
+            $upd->execute();
+            $upd->close();
+        } else {
+            $stmt = $conn->prepare("INSERT INTO tbl_flat (tower_id, flat_number, floor, type, status) VALUES (?, ?, 0, 'Residential', 'occupied')");
+            $stmt->bind_param('is', $tower_id, $flat_number);
+            $stmt->execute();
+            $flat_id = $stmt->insert_id;
+            $stmt->close();
+        }
+
+        // User Check/Insert
+        $stmt = $conn->prepare("SELECT id FROM tbl_user WHERE phone = ?");
+        $stmt->bind_param('s', $phone);
+        $stmt->execute();
+        $user = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($user) {
+            $user_id = $user['id'];
+        } else {
+            $stmt = $conn->prepare("INSERT INTO tbl_user (phone, name) VALUES (?, ?)");
+            $stmt->bind_param('ss', $phone, $name);
+            $stmt->execute();
+            $user_id = $stmt->insert_id;
+            $stmt->close();
+        }
+
+        // Resident Insert
+        $admin_id = $_SESSION['admin_id'] ?? 1;
+        $stmt = $conn->prepare("INSERT INTO tbl_resident (user_id, society_id, flat_id, resident_type, is_primary, status, approved_by) VALUES (?, ?, ?, ?, 1, 'approved', ?)");
+        $stmt->bind_param('iiisi', $user_id, $society_id, $flat_id, $resident_type, $admin_id);
+        $stmt->execute();
+        $stmt->close();
+
+        $conn->commit();
+        echo json_encode(['success' => true]);
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['success' => false, 'message' => "Database Error: " . $e->getMessage()]);
+    }
+    exit;
+}
+
+// ─── 2. DATA GATHERING ───────────────────────────────────────
 $today = date('Y-m-d');
 $this_month = date('m');
 $this_year = date('Y');
 
-// Residents
+// Stats
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_resident WHERE society_id = ? AND status = 'approved'");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $total_residents = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_resident WHERE society_id = ? AND status = 'pending'");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $pending_approvals = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
-// Flats
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_flat f JOIN tbl_tower t ON f.tower_id = t.id WHERE t.society_id = ?");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $total_flats = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_flat f JOIN tbl_tower t ON f.tower_id = t.id WHERE t.society_id = ? AND f.status = 'occupied'");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $occupied_flats = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
-// Bills
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_maintenance_bill WHERE society_id = ? AND status IN ('pending','overdue')");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $bills_pending = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
@@ -35,53 +124,40 @@ $stmt->bind_param('i', $society_id); $stmt->execute(); $total_pending_amount = $
 $stmt = $conn->prepare("SELECT COALESCE(SUM(total_amount),0) as total FROM tbl_maintenance_bill WHERE society_id = ? AND month = ? AND year = ? AND status = 'paid'");
 $stmt->bind_param('iii', $society_id, $this_month, $this_year); $stmt->execute(); $this_month_collected = $stmt->get_result()->fetch_assoc()['total']; $stmt->close();
 
-// Complaints
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_complaint WHERE society_id = ? AND status IN ('open','in_progress','reopened')");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $open_complaints = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
-// Visitors
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_visitor WHERE society_id = ? AND DATE(created_at) = ?");
 $stmt->bind_param('is', $society_id, $today); $stmt->execute(); $visitors_today = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_visitor WHERE society_id = ? AND status = 'expected'");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $expected_visitors = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
-// Smart Locks
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_access_point WHERE society_id = ? AND tuya_device_id IS NOT NULL");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $smart_locks = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
-// Access logs today
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_access_log al JOIN tbl_access_point ap ON al.access_point_id = ap.id WHERE ap.society_id = ? AND ap.is_common = 1 AND DATE(al.timestamp) = ?");
 $stmt->bind_param('is', $society_id, $today); $stmt->execute(); $access_today = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
-// Towers
-$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_tower WHERE society_id = ?");
-$stmt->bind_param('i', $society_id); $stmt->execute(); $total_towers = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
-
-// Recent Residents
-$stmt = $conn->prepare("SELECT r.id, u.name, u.phone, r.status, r.created_at, f.flat_number, tw.name as tower_name FROM tbl_resident r JOIN tbl_user u ON r.user_id = u.id JOIN tbl_flat f ON r.flat_id = f.id JOIN tbl_tower tw ON f.tower_id = tw.id WHERE r.society_id = ? ORDER BY r.created_at DESC LIMIT 5");
+// Preview Lists (Modified: ORDER BY ASC to show OLDEST 3 entries)
+$stmt = $conn->prepare("SELECT r.id, u.name, r.status, f.flat_number, tw.name as tower_name FROM tbl_resident r JOIN tbl_user u ON r.user_id = u.id JOIN tbl_flat f ON r.flat_id = f.id JOIN tbl_tower tw ON f.tower_id = tw.id WHERE r.society_id = ? ORDER BY r.created_at ASC LIMIT 3");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $recent_residents = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
 
-// Recent Complaints
-$stmt = $conn->prepare("SELECT c.id, c.title, c.priority, c.status, c.created_at, u.name as raised_by_name FROM tbl_complaint c JOIN tbl_user u ON c.raised_by = u.id WHERE c.society_id = ? ORDER BY c.created_at DESC LIMIT 5");
+$stmt = $conn->prepare("SELECT c.id, c.title, c.priority, c.status, c.created_at, u.name as raised_by_name FROM tbl_complaint c JOIN tbl_user u ON c.raised_by = u.id WHERE c.society_id = ? ORDER BY c.created_at ASC LIMIT 3");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $recent_complaints = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
 
-// Recent Visitors
-$stmt = $conn->prepare("SELECT v.name, v.visitor_type, v.status, v.created_at, f.flat_number, tw.name as tower_name FROM tbl_visitor v LEFT JOIN tbl_flat f ON v.flat_id = f.id LEFT JOIN tbl_tower tw ON f.tower_id = tw.id WHERE v.society_id = ? ORDER BY v.created_at DESC LIMIT 5");
+$stmt = $conn->prepare("SELECT v.name, v.visitor_type, v.status, f.flat_number, tw.name as tower_name FROM tbl_visitor v LEFT JOIN tbl_flat f ON v.flat_id = f.id LEFT JOIN tbl_tower tw ON f.tower_id = tw.id WHERE v.society_id = ? ORDER BY v.created_at ASC LIMIT 3");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $recent_visitors = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
 
-// Recent Access Logs
-$stmt = $conn->prepare("SELECT al.access_type, al.status, al.timestamp, u.name as user_name, ap.name as ap_name FROM tbl_access_log al JOIN tbl_access_point ap ON al.access_point_id = ap.id LEFT JOIN tbl_user u ON al.user_id = u.id WHERE ap.society_id = ? AND ap.is_common = 1 ORDER BY al.timestamp DESC LIMIT 5");
+$stmt = $conn->prepare("SELECT al.access_type, al.status, al.timestamp, u.name as user_name, ap.name as ap_name FROM tbl_access_log al JOIN tbl_access_point ap ON al.access_point_id = ap.id LEFT JOIN tbl_user u ON al.user_id = u.id WHERE ap.society_id = ? AND ap.is_common = 1 ORDER BY al.timestamp ASC LIMIT 3");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $recent_access = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
 
-// Occupancy rate
 $occupancy_rate = $total_flats > 0 ? round(($occupied_flats / $total_flats) * 100) : 0;
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
 
-<!-- Page Header -->
 <div class="flex items-center justify-between mb-6">
     <div>
         <h1 class="text-xl font-bold text-slate-800">Dashboard</h1>
@@ -89,12 +165,9 @@ require_once 'includes/sidebar.php';
     </div>
 </div>
 
-<!-- Revenue Hero Row -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-    <!-- Total Collection -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 p-6 text-white shadow-lg overflow-hidden">
+    <div class="relative rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 p-6 text-white shadow-lg overflow-hidden border border-white/10 hover:brightness-95 transition-all cursor-pointer">
         <div class="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-white/10 pointer-events-none"></div>
-        <div class="absolute right-12 bottom-4 w-24 h-24 rounded-full bg-white/5 pointer-events-none"></div>
         <div class="relative">
             <div class="text-xs font-medium text-white/60 uppercase tracking-wide">Total Collection</div>
             <div class="text-3xl font-extrabold tracking-tight mt-1">₹<?php echo number_format($total_collected); ?></div>
@@ -102,8 +175,7 @@ require_once 'includes/sidebar.php';
         </div>
     </div>
 
-    <!-- Pending Amount -->
-    <div class="relative rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 p-6 text-white shadow-lg overflow-hidden">
+    <div class="relative rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 p-6 text-white shadow-lg overflow-hidden border border-white/10 hover:brightness-95 transition-all cursor-pointer">
         <div class="absolute -right-6 -top-6 w-32 h-32 rounded-full bg-white/10 pointer-events-none"></div>
         <div class="relative">
             <div class="text-xs font-medium text-white/60 uppercase tracking-wide">Pending Dues</div>
@@ -112,174 +184,256 @@ require_once 'includes/sidebar.php';
         </div>
     </div>
 
-    <!-- Occupancy -->
-    <div class="bg-white rounded-2xl border border-slate-100 p-6 overflow-hidden">
-        <div class="text-xs font-medium text-slate-400 uppercase tracking-wide">Occupancy Rate</div>
-        <div class="text-3xl font-extrabold text-slate-800 mt-1"><?php echo $occupancy_rate; ?>%</div>
-        <div class="w-full bg-slate-100 rounded-full h-2 mt-3">
-            <div class="bg-brand-500 h-2 rounded-full transition-all" style="width: <?php echo $occupancy_rate; ?>%"></div>
+    <a href="flats.php" class="relative rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 p-6 text-white shadow-lg overflow-hidden border border-white/10 hover:brightness-90 transition-all cursor-pointer block no-underline">
+        <div class="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 pointer-events-none"></div>
+        <div class="relative">
+            <div class="flex items-center justify-between">
+                <div class="text-xs font-medium text-white/80 uppercase tracking-wide">Occupancy Rate</div>
+                <i class="fa-solid fa-arrow-right text-white/40 text-xs"></i>
+            </div>
+            <div class="text-3xl font-extrabold tracking-tight mt-1"><?php echo $occupancy_rate; ?>%</div>
+            <div class="w-full bg-white/30 rounded-full h-2 mt-4">
+                <div class="bg-white h-2 rounded-full transition-all" style="width: <?php echo $occupancy_rate; ?>%"></div>
+            </div>
+            <div class="text-xs text-white/70 mt-3"><?php echo $occupied_flats; ?> of <?php echo $total_flats; ?> flats</div>
         </div>
-        <div class="text-xs text-slate-400 mt-2"><?php echo $occupied_flats; ?> of <?php echo $total_flats; ?> flats · <?php echo $total_towers; ?> towers</div>
-    </div>
+    </a>
 </div>
 
-<!-- Stats Grid -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     <?php
     $stats = [
-        ['Residents', $total_residents, 'fa-users', 'text-brand-600', 'bg-brand-50', 'border-brand-200'],
-        ['Pending Approvals', $pending_approvals, 'fa-user-clock', 'text-amber-600', 'bg-amber-50', 'border-amber-200'],
-        ['Visitors Today', $visitors_today, 'fa-id-card', 'text-cyan-600', 'bg-cyan-50', 'border-cyan-200'],
-        ['Open Complaints', $open_complaints, 'fa-triangle-exclamation', 'text-red-600', 'bg-red-50', 'border-red-200'],
-        ['Smart Locks', $smart_locks, 'fa-lock', 'text-emerald-600', 'bg-emerald-50', 'border-emerald-200'],
-        ['Access Today', $access_today, 'fa-door-open', 'text-violet-600', 'bg-violet-50', 'border-violet-200'],
-        ['Expected Visitors', $expected_visitors, 'fa-clock', 'text-blue-600', 'bg-blue-50', 'border-blue-200'],
-        ['Bills Pending', $bills_pending, 'fa-file-invoice', 'text-orange-600', 'bg-orange-50', 'border-orange-200'],
+        ['Residents',         $total_residents,   'fa-users',                'text-indigo-600', 'bg-indigo-50',  'residents.php',               'border-indigo-200', 'hover:bg-indigo-50/60',  'hover:border-indigo-400', 'group-hover:bg-indigo-600 group-hover:text-white'],
+        ['Pending Approvals',$pending_approvals, 'fa-user-clock',           'text-amber-600',  'bg-amber-50',   'residents.php?status=pending','border-amber-200',   'hover:bg-amber-50/60',    'hover:border-amber-400',  'group-hover:bg-amber-600 group-hover:text-white'],
+        ['Visitors Today',    $visitors_today,    'fa-id-card',              'text-cyan-600',   'bg-cyan-50',    'visitors.php',                'border-cyan-200',   'hover:bg-cyan-50/60',     'hover:border-cyan-400',   'group-hover:bg-cyan-600 group-hover:text-white'],
+        ['Open Complaints',   $open_complaints,   'fa-triangle-exclamation', 'text-rose-600',   'bg-rose-50',    'complaints.php',              'border-rose-200',   'hover:bg-rose-50/60',     'hover:border-rose-400',   'group-hover:bg-rose-600 group-hover:text-white'],
+        ['Smart Locks',       $smart_locks,       'fa-lock',                  'text-emerald-600','bg-emerald-50', 'access_points.php',          'border-emerald-200','hover:bg-emerald-50/60', 'hover:border-emerald-400','group-hover:bg-emerald-600 group-hover:text-white'],
+        ['Access Today',      $access_today,       'fa-door-open',            'text-violet-600', 'bg-violet-50',  'access_logs.php',             'border-violet-200', 'hover:bg-violet-50/60',  'hover:border-violet-400', 'group-hover:bg-violet-600 group-hover:text-white'],
+        ['Expected Visitors',$expected_visitors, 'fa-clock',                'text-blue-600',   'bg-blue-50',    'visitors.php?status=expected','border-blue-200',   'hover:bg-blue-50/60',     'hover:border-blue-400',   'group-hover:bg-blue-600 group-hover:text-white'],
+        ['Bills Pending',     $bills_pending,     'fa-file-invoice',         'text-orange-600', 'bg-orange-50',  'billing.php',                 'border-orange-200', 'hover:bg-orange-50/60',  'hover:border-orange-400', 'group-hover:bg-orange-600 group-hover:text-white'],
     ];
+
     foreach ($stats as $s): ?>
-    <div class="bg-white rounded-xl border <?php echo $s[5]; ?> p-4 hover:shadow-card transition-all">
+    <a href="<?php echo $s[5]; ?>" class="bg-white rounded-xl border <?php echo $s[6]; ?> p-4 shadow-md hover:shadow-lg hover:-translate-y-0.5 <?php echo $s[7]; ?> <?php echo $s[8]; ?> transition-all no-underline block group">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide"><?php echo $s[0]; ?></div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $s[1]; ?></div>
+            <div class="flex-1">
+                <div class="text-[10px] font-bold <?php echo $s[3]; ?> uppercase tracking-wider mb-1"><?php echo $s[0]; ?></div>
+                <div class="text-2xl font-black text-slate-800 tracking-tight"><?php echo $s[1]; ?></div>
             </div>
-            <div class="w-9 h-9 rounded-xl <?php echo $s[4]; ?> flex items-center justify-center">
-                <i class="fa-solid <?php echo $s[2]; ?> text-sm <?php echo $s[3]; ?>"></i>
+            <div class="w-10 h-10 rounded-xl <?php echo $s[4]; ?> <?php echo $s[9]; ?> flex items-center justify-center transition-all group-hover:scale-110">
+                <i class="fa-solid <?php echo $s[2]; ?> text-sm <?php echo $s[3]; ?> group-hover:text-white"></i>
             </div>
         </div>
-    </div>
+    </a>
     <?php endforeach; ?>
 </div>
 
-<!-- Quick Actions -->
 <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 mb-6">
+    <button onclick="document.getElementById('addResidentModal').classList.remove('hidden')"
+        class="flex flex-col items-center gap-2 p-4 rounded-xl bg-brand-50 text-brand-600 hover:bg-brand-100 shadow-sm border border-slate-100 transition-all no-underline text-center cursor-pointer">
+        <i class="fa-solid fa-user-plus text-lg"></i>
+        <span class="text-xs font-semibold">Add Resident</span>
+    </button>
     <?php
     $actions = [
-        ['residents', 'Add Resident', 'fa-user-plus', 'bg-brand-50 text-brand-600 hover:bg-brand-100'],
-        ['billing', 'Generate Bills', 'fa-receipt', 'bg-amber-50 text-amber-600 hover:bg-amber-100'],
-        ['notices', 'Post Notice', 'fa-bullhorn', 'bg-cyan-50 text-cyan-600 hover:bg-cyan-100'],
-        ['visitors', 'View Visitors', 'fa-id-card', 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'],
-        ['complaints', 'Complaints', 'fa-triangle-exclamation', 'bg-red-50 text-red-600 hover:bg-red-100'],
-        ['settings', 'Settings', 'fa-gear', 'bg-slate-100 text-slate-600 hover:bg-slate-200'],
+        ['billing.php', 'Generate Bills', 'fa-receipt', 'bg-amber-50 text-amber-600 hover:bg-amber-100'],
+        ['notices.php', 'Post Notice', 'fa-bullhorn', 'bg-cyan-50 text-cyan-600 hover:bg-cyan-100'],
+        ['visitors.php', 'View Visitors', 'fa-id-card', 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'],
+        ['complaints.php', 'Complaints', 'fa-triangle-exclamation', 'bg-red-50 text-red-600 hover:bg-red-100'],
+        ['settings.php', 'Settings', 'fa-gear', 'bg-slate-100 text-slate-600 hover:bg-slate-200'],
     ];
     foreach ($actions as $a): ?>
-    <a href="<?php echo $a[0]; ?>" class="flex flex-col items-center gap-2 p-4 rounded-xl <?php echo $a[3]; ?> transition-all no-underline text-center">
+    <a href="<?php echo $a[0]; ?>" class="flex flex-col items-center gap-2 p-4 rounded-xl <?php echo $a[3]; ?> shadow-sm border border-slate-100 transition-all no-underline text-center">
         <i class="fa-solid <?php echo $a[2]; ?> text-lg"></i>
         <span class="text-xs font-semibold"><?php echo $a[1]; ?></span>
     </a>
     <?php endforeach; ?>
 </div>
 
-<!-- 4-column content grid -->
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-
-    <!-- Recent Residents -->
-    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+    
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
             <h3 class="text-sm font-bold text-slate-700"><i class="fa-solid fa-user-plus mr-2 text-brand-400"></i>Recent Residents</h3>
-            <a href="residents" class="text-xs font-semibold text-brand-500 hover:text-brand-700 no-underline">View All →</a>
+            <a href="residents.php" class="text-xs font-bold text-brand-600 hover:underline no-underline">View All →</a>
         </div>
-        <?php if (empty($recent_residents)): ?>
-            <div class="text-center text-slate-400 py-8 text-sm">No residents</div>
-        <?php else: ?>
         <div class="divide-y divide-slate-50">
-            <?php foreach ($recent_residents as $r): ?>
-            <a href="resident_detail?id=<?php echo $r['id']; ?>" class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors no-underline">
-                <div class="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center flex-shrink-0">
-                    <span class="text-brand-600 text-xs font-bold"><?php echo strtoupper(substr($r['name'],0,1)); ?></span>
+            <?php if (empty($recent_residents)): ?>
+                <div class="p-8 text-center text-slate-400 text-sm italic">No residents found.</div>
+            <?php else: ?>
+                <?php foreach ($recent_residents as $r): ?>
+                <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
+                    <div class="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center text-brand-600 font-bold text-xs">
+                        <?php echo strtoupper(substr($r['name'], 0, 1)); ?>
+                    </div>
+                    <div class="flex-1">
+                        <div class="text-sm font-semibold text-slate-700"><?php echo htmlspecialchars($r['name']); ?></div>
+                        <div class="text-[11px] text-slate-400"><?php echo htmlspecialchars($r['tower_name'].'-'.$r['flat_number']); ?></div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600">
+                        <?php echo ucfirst($r['status']); ?>
+                    </span>
                 </div>
-                <div class="flex-1 min-w-0">
-                    <div class="text-sm font-medium text-slate-700 truncate"><?php echo htmlspecialchars($r['name']); ?></div>
-                    <div class="text-[11px] text-slate-400"><?php echo htmlspecialchars($r['tower_name'].'-'.$r['flat_number']); ?></div>
-                </div>
-                <?php
-                $rsc = ['approved'=>'bg-emerald-50 text-emerald-700','pending'=>'bg-amber-50 text-amber-700','rejected'=>'bg-red-50 text-red-700'];
-                ?>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold <?php echo $rsc[$r['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst($r['status']); ?></span>
-            </a>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
-        <?php endif; ?>
     </div>
 
-    <!-- Recent Complaints -->
-    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
             <h3 class="text-sm font-bold text-slate-700"><i class="fa-solid fa-triangle-exclamation mr-2 text-amber-400"></i>Recent Complaints</h3>
-            <a href="complaints" class="text-xs font-semibold text-brand-500 hover:text-brand-700 no-underline">View All →</a>
+            <a href="complaints.php" class="text-xs font-bold text-brand-600 hover:underline no-underline">View All →</a>
         </div>
-        <?php if (empty($recent_complaints)): ?>
-            <div class="text-center text-slate-400 py-8 text-sm">No complaints</div>
-        <?php else: ?>
         <div class="divide-y divide-slate-50">
-            <?php foreach ($recent_complaints as $c): ?>
-            <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
-                <?php $pc = ['low'=>'bg-emerald-500','medium'=>'bg-amber-500','high'=>'bg-red-500','urgent'=>'bg-red-700']; ?>
-                <div class="w-2 h-2 rounded-full <?php echo $pc[$c['priority']] ?? 'bg-slate-300'; ?> flex-shrink-0"></div>
-                <div class="flex-1 min-w-0">
-                    <div class="text-sm font-medium text-slate-700 truncate"><?php echo htmlspecialchars($c['title']); ?></div>
-                    <div class="text-[11px] text-slate-400">by <?php echo htmlspecialchars($c['raised_by_name']); ?> · <?php echo formatDate($c['created_at']); ?></div>
+            <?php if (empty($recent_complaints)): ?>
+                <div class="p-8 text-center text-slate-400 text-sm italic">No complaints found.</div>
+            <?php else: ?>
+                <?php foreach ($recent_complaints as $c): ?>
+                <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
+                    <div class="w-2 h-2 rounded-full <?php echo ($c['priority'] === 'high' || $c['priority'] === 'urgent') ? 'bg-red-500 animate-pulse' : 'bg-amber-400'; ?>"></div>
+                    <div class="flex-1">
+                        <div class="text-sm font-semibold text-slate-700"><?php echo htmlspecialchars($c['title']); ?></div>
+                        <div class="text-[11px] text-slate-400">by <?php echo htmlspecialchars($c['raised_by_name']); ?></div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600">
+                        <?php echo ucfirst($c['status']); ?>
+                    </span>
                 </div>
-                <?php $csc = ['open'=>'bg-blue-50 text-blue-700','in_progress'=>'bg-cyan-50 text-cyan-700','resolved'=>'bg-emerald-50 text-emerald-700','closed'=>'bg-slate-100 text-slate-500']; ?>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold <?php echo $csc[$c['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst(str_replace('_',' ',$c['status'])); ?></span>
-            </div>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
-        <?php endif; ?>
     </div>
 
-    <!-- Recent Visitors -->
-    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
             <h3 class="text-sm font-bold text-slate-700"><i class="fa-solid fa-id-card mr-2 text-cyan-400"></i>Recent Visitors</h3>
-            <a href="visitors" class="text-xs font-semibold text-brand-500 hover:text-brand-700 no-underline">View All →</a>
+            <a href="visitors.php" class="text-xs font-bold text-brand-600 hover:underline no-underline">View All →</a>
         </div>
-        <?php if (empty($recent_visitors)): ?>
-            <div class="text-center text-slate-400 py-8 text-sm">No visitors</div>
-        <?php else: ?>
         <div class="divide-y divide-slate-50">
-            <?php foreach ($recent_visitors as $v): ?>
-            <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
-                <div class="w-8 h-8 rounded-full bg-cyan-50 flex items-center justify-center flex-shrink-0">
-                    <i class="fa-solid fa-user text-cyan-500 text-[10px]"></i>
+            <?php if (empty($recent_visitors)): ?>
+                <div class="p-8 text-center text-slate-400 text-sm italic">No visitors found.</div>
+            <?php else: ?>
+                <?php foreach ($recent_visitors as $v): ?>
+                <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
+                    <div class="w-8 h-8 rounded-full bg-cyan-50 flex items-center justify-center">
+                        <i class="fa-solid fa-user text-cyan-500 text-[10px]"></i>
+                    </div>
+                    <div class="flex-1">
+                        <div class="text-sm font-semibold text-slate-700"><?php echo htmlspecialchars($v['name']); ?></div>
+                        <div class="text-[11px] text-slate-400"><?php echo ucfirst($v['visitor_type'] ?? 'Guest'); ?> · To: <?php echo htmlspecialchars($v['tower_name'].'-'.$v['flat_number']); ?></div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-600">
+                        <?php echo ucfirst(str_replace('_',' ',$v['status'])); ?>
+                    </span>
                 </div>
-                <div class="flex-1 min-w-0">
-                    <div class="text-sm font-medium text-slate-700 truncate"><?php echo htmlspecialchars($v['name']); ?></div>
-                    <div class="text-[11px] text-slate-400"><?php echo ucfirst($v['visitor_type'] ?? 'guest'); ?> · <?php echo htmlspecialchars(($v['tower_name'] ?? '') . '-' . ($v['flat_number'] ?? '')); ?></div>
-                </div>
-                <?php $vsc = ['expected'=>'bg-blue-50 text-blue-700','approved'=>'bg-emerald-50 text-emerald-700','checked_in'=>'bg-cyan-50 text-cyan-700','checked_out'=>'bg-slate-100 text-slate-500','rejected'=>'bg-red-50 text-red-700']; ?>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold <?php echo $vsc[$v['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst(str_replace('_',' ',$v['status'])); ?></span>
-            </div>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
-        <?php endif; ?>
     </div>
 
-    <!-- Recent Access Logs -->
-    <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
             <h3 class="text-sm font-bold text-slate-700"><i class="fa-solid fa-door-open mr-2 text-violet-400"></i>Access Activity</h3>
-            <a href="access_points" class="text-xs font-semibold text-brand-500 hover:text-brand-700 no-underline">View All →</a>
+            <a href="access_logs.php" class="text-xs font-bold text-brand-600 hover:underline no-underline">View All →</a>
         </div>
-        <?php if (empty($recent_access)): ?>
-            <div class="text-center text-slate-400 py-8 text-sm">No activity today</div>
-        <?php else: ?>
         <div class="divide-y divide-slate-50">
-            <?php foreach ($recent_access as $a): ?>
-            <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
-                <div class="w-8 h-8 rounded-full <?php echo $a['status'] === 'granted' ? 'bg-emerald-50' : 'bg-red-50'; ?> flex items-center justify-center flex-shrink-0">
-                    <i class="fa-solid <?php echo $a['status'] === 'granted' ? 'fa-check text-emerald-500' : 'fa-xmark text-red-500'; ?> text-[10px]"></i>
+            <?php if (empty($recent_access)): ?>
+                <div class="p-8 text-center text-slate-400 text-sm italic">No activity logged.</div>
+            <?php else: ?>
+                <?php foreach ($recent_access as $a): ?>
+                <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
+                    <div class="w-8 h-8 rounded-full <?php echo $a['status'] === 'granted' ? 'bg-emerald-50' : 'bg-red-50'; ?> flex items-center justify-center">
+                        <i class="fa-solid <?php echo $a['status'] === 'granted' ? 'fa-check text-emerald-500' : 'fa-xmark text-red-500'; ?> text-[10px]"></i>
+                    </div>
+                    <div class="flex-1">
+                        <div class="text-sm font-semibold text-slate-700"><?php echo htmlspecialchars($a['user_name'] ?? 'Unknown'); ?></div>
+                        <div class="text-[11px] text-slate-400"><?php echo htmlspecialchars($a['ap_name']); ?> · <?php echo date('H:i', strtotime($a['timestamp'])); ?></div>
+                    </div>
+                    <div class="text-[10px] font-bold text-slate-400 uppercase"><?php echo $a['access_type']; ?></div>
                 </div>
-                <div class="flex-1 min-w-0">
-                    <div class="text-sm font-medium text-slate-700 truncate"><?php echo htmlspecialchars($a['user_name'] ?? 'Unknown'); ?></div>
-                    <div class="text-[11px] text-slate-400"><?php echo htmlspecialchars($a['ap_name']); ?> · <?php echo $a['access_type']; ?></div>
-                </div>
-                <div class="text-[11px] text-slate-400"><?php echo date('H:i', strtotime($a['timestamp'])); ?></div>
-            </div>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
-        <?php endif; ?>
     </div>
 </div>
+
+<div id="addResidentModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+            <h2 class="text-base font-bold text-slate-800">Add New Resident</h2>
+            <button onclick="closeResidentModal()" class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div class="px-6 py-5 space-y-4">
+            <input type="text" id="res_name" placeholder="Full Name" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text" id="res_phone" placeholder="Phone Number" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text" id="res_tower" placeholder="Tower Name" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text" id="res_flat" placeholder="Flat Number" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <div class="flex gap-6 mt-1 ml-1">
+                <label class="text-sm flex items-center gap-2 cursor-pointer"><input type="radio" name="res_type" value="owner" checked /> Owner</label>
+                <label class="text-sm flex items-center gap-2 cursor-pointer"><input type="radio" name="res_type" value="tenant" /> Tenant</label>
+            </div>
+            <div id="res_alert" class="hidden rounded-xl px-4 py-3 text-xs font-medium border"></div>
+        </div>
+        <div class="flex gap-3 px-6 py-4 border-t border-slate-100">
+            <button onclick="closeResidentModal()" class="flex-1 py-3 border rounded-xl text-sm font-bold text-slate-600 cursor-pointer">Cancel</button>
+            <button onclick="saveResident()" id="res_save_btn" class="flex-[2] py-3 rounded-xl bg-brand-600 text-white text-sm font-bold shadow-lg shadow-brand-200 hover:bg-brand-700 transition-all cursor-pointer">Save Resident</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function closeResidentModal() {
+    document.getElementById('addResidentModal').classList.add('hidden');
+    document.getElementById('res_alert').classList.add('hidden');
+}
+
+function showResAlert(msg, type) {
+    const el = document.getElementById('res_alert');
+    el.className = 'rounded-xl px-4 py-3 text-xs font-medium ' + (type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-red-50 text-red-700 border-red-100');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+}
+
+function saveResident() {
+    const name = document.getElementById('res_name').value.trim();
+    const phone = document.getElementById('res_phone').value.trim();
+    const tower = document.getElementById('res_tower').value.trim();
+    const flat = document.getElementById('res_flat').value.trim();
+    const type = document.querySelector('input[name="res_type"]:checked').value;
+
+    if (!name || !phone || !tower || !flat) {
+        showResAlert('All fields are required.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('res_save_btn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+
+    fetch('dashboard.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, tower_name: tower, flat_number: flat, resident_type: type })
+    })
+    .then(r => r.json())
+    .then(data => {
+        btn.disabled = false;
+        btn.innerHTML = 'Save Resident';
+        if (data.success) {
+            showResAlert('Resident added successfully!', 'success');
+            setTimeout(() => { location.reload(); }, 1000);
+        } else {
+            showResAlert(data.message, 'error');
+        }
+    })
+    .catch(() => {
+        btn.disabled = false;
+        btn.innerHTML = 'Save Resident';
+        showResAlert('Server connection error.', 'error');
+    });
+}
+</script>
 
 <?php require_once 'includes/footer.php'; ?>

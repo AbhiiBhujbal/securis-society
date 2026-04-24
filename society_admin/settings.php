@@ -90,6 +90,39 @@ $stmt->execute();
 $society = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
+// Fix: If society is null, try to fetch the first available society as fallback
+if (!$society) {
+    $stmt = $conn->prepare("SELECT * FROM tbl_society LIMIT 1");
+    $stmt->execute();
+    $society = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    // Also update session society_id to match the found society
+    if ($society) {
+        $society_id = $society['id'];
+        $_SESSION['society_id'] = $society_id;
+    }
+}
+
+// If still null, set empty defaults to prevent warnings
+if (!$society) {
+    $society = [
+        'id'                   => 0,
+        'name'                 => '',
+        'address'              => '',
+        'city'                 => '',
+        'state'                => '',
+        'pincode'              => '',
+        'invite_code'          => 'N/A',
+        'atmosphere_type'      => 'auto',
+        'atmosphere_intensity' => 'normal',
+        'atmosphere_message'   => '',
+        'subscription_plan'    => 'free',
+        'status'               => 'inactive',
+        'created_at'           => null,
+    ];
+}
+
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>

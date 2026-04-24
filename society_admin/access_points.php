@@ -56,7 +56,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ap_id = intval($_POST['ap_id'] ?? 0);
         $user_id = intval($_POST['share_user_id'] ?? 0);
         if ($ap_id > 0 && $user_id > 0) {
-            // Verify access point belongs to this society and is common
             $stmt = $conn->prepare("SELECT tuya_device_id FROM tbl_access_point WHERE id = ? AND society_id = ? AND is_common = 1");
             $stmt->bind_param('ii', $ap_id, $society_id);
             $stmt->execute();
@@ -93,7 +92,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'share_all') {
         $ap_id = intval($_POST['ap_id'] ?? 0);
         if ($ap_id > 0) {
-            // Verify access point
             $stmt = $conn->prepare("SELECT tuya_device_id FROM tbl_access_point WHERE id = ? AND society_id = ? AND is_common = 1");
             $stmt->bind_param('ii', $ap_id, $society_id);
             $stmt->execute();
@@ -101,7 +99,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
             if ($result && $result['tuya_device_id']) {
                 $tuya_dev_id = $result['tuya_device_id'];
-                // Get all approved residents in this society
                 $stmt = $conn->prepare(
                     "SELECT u.id FROM tbl_user u
                      JOIN tbl_resident r ON r.user_id = u.id
@@ -134,9 +131,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-// Get access points — hide personal Tuya locks (is_common=0 AND tuya_device_id set)
-// Show only society-level gates (main gate, parking gate, tower gate)
-// Hide all personal/flat-level access points
 $stmt = $conn->prepare(
     "SELECT ap.*, u.name AS bound_by_name
      FROM tbl_access_point ap
@@ -151,7 +145,6 @@ $stmt->execute();
 $access_points = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// Get device shares for common access points
 $stmt = $conn->prepare(
     "SELECT ds.*, u.name AS user_name, ap.id AS ap_id
      FROM tbl_tuya_device_share ds
@@ -165,13 +158,11 @@ $stmt->execute();
 $all_shares = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// Group shares by access_point_id
 $shares_by_ap = [];
 foreach ($all_shares as $share) {
     $shares_by_ap[$share['ap_id']][] = $share;
 }
 
-// Get society residents for sharing dropdown
 $stmt = $conn->prepare(
     "SELECT u.id, u.name, f.flat_number
      FROM tbl_user u
@@ -185,7 +176,6 @@ $stmt->execute();
 $society_residents = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// Access logs
 $date_filter = $_GET['log_date'] ?? date('Y-m-d');
 $page = max(1, intval($_GET['page'] ?? 1));
 $per_page = 20;
@@ -220,7 +210,6 @@ $total_logs = $stmt->get_result()->fetch_assoc()['cnt'];
 $stmt->close();
 $total_pages = max(1, ceil($total_logs / $per_page));
 
-// Stats for access points page
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_access_point WHERE society_id = ? AND is_common = 1");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $stat_gates = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
@@ -249,50 +238,26 @@ require_once 'includes/sidebar.php';
 
 <!-- Stats -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
+    <?php
+    $ap_stats = [
+        ['Total Gates',   $stat_gates,         'fa-door-closed',      'text-indigo-600', 'bg-indigo-50',  'access_points', 'border-indigo-200', 'hover:bg-indigo-50/60',  'hover:border-indigo-400', 'group-hover:bg-indigo-600 group-hover:text-white'],
+        ['Smart Locks',   $stat_smart_gates,   'fa-lock',             'text-emerald-600','bg-emerald-50', 'access_points', 'border-emerald-200','hover:bg-emerald-50/60', 'hover:border-emerald-400','group-hover:bg-emerald-600 group-hover:text-white'],
+        ['Entries Today', $stat_entries_today, 'fa-right-to-bracket', 'text-blue-600',   'bg-blue-50',    'access_points', 'border-blue-200',   'hover:bg-blue-50/60',    'hover:border-blue-400',   'group-hover:bg-blue-600 group-hover:text-white'],
+        ['Denied Today',  $stat_denied_today,  'fa-shield-halved',    'text-red-600',    'bg-red-50',     'access_points', 'border-red-200',    'hover:bg-red-50/60',     'hover:border-red-400',    'group-hover:bg-red-600 group-hover:text-white'],
+    ];
+    foreach ($ap_stats as $s): ?>
+    <a href="<?php echo $s[5]; ?>" class="bg-white rounded-xl border <?php echo $s[6]; ?> p-4 shadow-md hover:shadow-lg hover:-translate-y-0.5 <?php echo $s[7]; ?> <?php echo $s[8]; ?> transition-all no-underline block group">
         <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Total Gates</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_gates; ?></div>
+            <div class="flex-1">
+                <div class="text-[10px] font-bold <?php echo $s[3]; ?> uppercase tracking-wider mb-1"><?php echo $s[0]; ?></div>
+                <div class="text-2xl font-black text-slate-800 tracking-tight"><?php echo $s[1]; ?></div>
             </div>
-            <div class="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center">
-                <i class="fa-solid fa-door-closed text-sm text-indigo-600"></i>
+            <div class="w-10 h-10 rounded-xl <?php echo $s[4]; ?> <?php echo $s[9]; ?> flex items-center justify-center transition-all group-hover:scale-110">
+                <i class="fa-solid <?php echo $s[2]; ?> text-sm <?php echo $s[3]; ?> group-hover:text-white"></i>
             </div>
         </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Smart Locks</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_smart_gates; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center">
-                <i class="fa-solid fa-lock text-sm text-emerald-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Entries Today</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_entries_today; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-                <i class="fa-solid fa-right-to-bracket text-sm text-blue-600"></i>
-            </div>
-        </div>
-    </div>
-    <div class="bg-white rounded-xl border border-slate-100 p-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Denied Today</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1"><?php echo $stat_denied_today; ?></div>
-            </div>
-            <div class="w-9 h-9 rounded-xl bg-red-50 flex items-center justify-center">
-                <i class="fa-solid fa-shield-halved text-sm text-red-600"></i>
-            </div>
-        </div>
-    </div>
+    </a>
+    <?php endforeach; ?>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
@@ -645,18 +610,22 @@ if (!empty($common_aps)):
 </div>
 
 <?php require_once 'includes/footer.php'; ?>
+
 <script>
 $(document).ready(function() {
+    // Modal interaction logic removed. 
+    // If you plan to handle editing via a separate page, 
+    // you can use the code below:
     $('.edit-ap').on('click', function() {
-        $('#edit_ap_id').val($(this).data('id'));
-        $('#edit_ap_name').val($(this).data('name'));
-        $('#edit_ap_type').val($(this).data('type'));
-        $('#edit_ap_location').val($(this).data('location'));
-        $('#edit_ap_device').val($(this).data('device'));
-        $('#edit_ap_status').val($(this).data('status'));
-        $('#edit_device_category').val($(this).data('category') || '');
-        $('#edit_is_common').prop('checked', $(this).data('common') == 1);
-        $('#editAPModal').removeClass('hidden');
+        const id = $(this).data('id');
+        // window.location.href = 'edit_access.php?id=' + id;
+    });
+
+    // Delete functionality logic can be placed here
+    $('.delete-ap').on('click', function() {
+        if(confirm('Are you sure you want to delete this access point?')) {
+            // Your delete logic
+        }
     });
 });
-</script>
+</script> 
