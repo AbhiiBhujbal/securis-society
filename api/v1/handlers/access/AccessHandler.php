@@ -1,11 +1,23 @@
 <?php
 /**
  * Securis Smart Society Platform — Access Handler (USP)
- * Endpoints for digital keys, access verification, access points, and access logs.
+ * FINAL: access_type VARCHAR, id AUTO_INCREMENT, full error handling.
  */
 
 require_once __DIR__ . '/../../../../include/security.php';
 require_once __DIR__ . '/../../../../include/helpers.php';
+
+// Define helper functions if they don't exist
+if (!function_exists('generateQRCode')) {
+    function generateQRCode() {
+        return 'QR' . strtoupper(bin2hex(random_bytes(6)));
+    }
+}
+if (!function_exists('generatePinCode')) {
+    function generatePinCode() {
+        return str_pad(random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+    }
+}
 
 class AccessHandler {
     private $conn;
@@ -18,74 +30,63 @@ class AccessHandler {
         $this->input = $input;
     }
 
-    /**
-     * Route: /api/v1/access/{action}/{id}
-     *
-     * GET    /my-keys              — List active digital keys for current user
-     * POST   /generate-key         — Generate a temporary digital key
-     * POST   /verify               — Verify a QR code or PIN for access
-     * POST   /unlock               — Software unlock (placeholder for IoT)
-     * GET    /logs                  — Access log history (paginated)
-     * GET    /points               — List access points in society
-     * POST   /points               — Create access point (primary only)
-     * PUT    /points/{id}          — Update access point (primary only)
-     * PUT    /keys/{id}/revoke     — Revoke a digital key
-     * POST   /manual-log           — Log manual access (guard/committee)
-     */
     public function handle($method, $action, $id) {
-        switch ($method) {
-            case 'GET':
-                if ($action === 'my-keys') {
-                    $this->getMyKeys();
-                } elseif ($action === 'logs') {
-                    $this->getLogs();
-                } elseif ($action === 'points') {
-                    $this->getPoints();
-                } else {
-                    ApiResponse::notFound('Access endpoint not found');
-                }
-                break;
+        try {
+            switch ($method) {
+                case 'GET':
+                    if ($action === 'my-keys') {
+                        $this->getMyKeys();
+                    } elseif ($action === 'logs') {
+                        $this->getLogs();
+                    } elseif ($action === 'points') {
+                        $this->getPoints();
+                    } else {
+                        ApiResponse::notFound('Access endpoint not found');
+                    }
+                    break;
 
-            case 'POST':
-                if ($action === 'generate-key') {
-                    $this->generateKey();
-                } elseif ($action === 'verify') {
-                    $this->verifyAccess();
-                } elseif ($action === 'unlock') {
-                    $this->unlock();
-                } elseif ($action === 'points') {
-                    $this->createPoint();
-                } elseif ($action === 'manual-log') {
-                    $this->manualLog();
-                } else {
+                case 'POST':
+                    if ($action === 'generate-key') {
+                        $this->generateKey();
+                    } elseif ($action === 'verify') {
+                        $this->verifyAccess();
+                    } elseif ($action === 'unlock') {
+                        $this->unlock();
+                    } elseif ($action === 'points') {
+                        $this->createPoint();
+                    } else {
+                        ApiResponse::error('Method not allowed', 405);
+                    }
+                    break;
+
+                case 'PUT':
+                    if ($action === 'points' && $id) {
+                        $this->updatePoint($id);
+                    } elseif ($action === 'keys' && $id) {
+                        $this->revokeKey($id);
+                    } else {
+                        ApiResponse::error('Method not allowed', 405);
+                    }
+                    break;
+
+                default:
                     ApiResponse::error('Method not allowed', 405);
-                }
-                break;
-
-            case 'PUT':
-                if ($action === 'points' && $id) {
-                    $this->updatePoint($id);
-                } elseif ($action === 'keys' && $id) {
-                    $this->revokeKey($id);
-                } else {
-                    ApiResponse::error('Method not allowed', 405);
-                }
-                break;
-
-            default:
-                ApiResponse::error('Method not allowed', 405);
+            }
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Internal server error: ' . $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            exit;
         }
     }
 
     // =========================================================================
     //  GET /access/my-keys
     // =========================================================================
-
-    /**
-     * List active digital keys for the current user.
-     * Returns keys where issued_to = user_id, is_active = 1, valid_until > NOW().
-     * Includes access point name. Ordered by created_at DESC.
-     */
     private function getMyKeys() {
         $user = $this->auth->authenticate();
         $userId = $this->auth->getUserId();
@@ -120,11 +121,6 @@ class AccessHandler {
     // =========================================================================
     //  POST /access/generate-key
     // =========================================================================
-
-    /**
-     * Generate a temporary digital key with QR code and PIN.
-     * Input: access_point_id, key_type, valid_hours, max_uses, label.
-     */
     private function generateKey() {
         $user = $this->auth->authenticate();
         $userId = $this->auth->getUserId();
@@ -139,17 +135,14 @@ class AccessHandler {
         if ($accessPointId <= 0) {
             ApiResponse::error('Valid access_point_id is required');
         }
-
         $allowedTypes = ['temporary', 'one_time', 'scheduled'];
         if (!in_array($keyType, $allowedTypes)) {
             ApiResponse::error('Invalid key_type. Allowed: temporary, one_time, scheduled');
         }
-
         if ($validHours <= 0 || $validHours > 8760) {
             ApiResponse::error('valid_hours must be between 1 and 8760');
         }
 
-        // Verify access point belongs to user's society
         $apStmt = $this->conn->prepare(
             "SELECT id, name FROM tbl_access_point WHERE id = ? AND society_id = ?"
         );
@@ -160,23 +153,17 @@ class AccessHandler {
         if ($apResult->num_rows === 0) {
             ApiResponse::notFound('Access point not found in your society');
         }
-
         $accessPoint = $apResult->fetch_assoc();
 
-        // Generate QR code and PIN
         $qrCode = generateQRCode();
         $pinCode = generatePinCode();
-
-        // Set validity window
         $validFrom = date('Y-m-d H:i:s');
         $validUntil = date('Y-m-d H:i:s', strtotime("+{$validHours} hours"));
 
-        // If one_time, force max_uses = 1
         if ($keyType === 'one_time') {
             $maxUses = 1;
         }
 
-        // Insert the digital key
         $stmt = $this->conn->prepare(
             "INSERT INTO tbl_digital_key
                 (access_point_id, issued_to, issued_by, key_type, qr_code, pin_code, label,
@@ -190,9 +177,8 @@ class AccessHandler {
         );
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to generate digital key', 500);
+            ApiResponse::error('Failed to generate digital key: ' . $stmt->error, 500);
         }
-
         $keyId = $stmt->insert_id;
 
         ApiResponse::created([
@@ -213,188 +199,167 @@ class AccessHandler {
     // =========================================================================
     //  POST /access/verify
     // =========================================================================
-
-    /**
-     * Verify a QR code or PIN for access.
-     * Called by the guard app or future hardware.
-     * Input: code, access_point_id, direction (entry/exit).
-     */
     private function verifyAccess() {
-        $user = $this->auth->authenticate();
-        $userId = $this->auth->getUserId();
+        try {
+            $user = $this->auth->authenticate();
+            $userId = $this->auth->getUserId();
 
-        $code = sanitizeInput($this->input['code'] ?? '');
-        $accessPointId = isset($this->input['access_point_id']) ? (int)$this->input['access_point_id'] : 0;
-        $direction = sanitizeInput($this->input['direction'] ?? 'entry');
+            $code = sanitizeInput($this->input['code'] ?? '');
+            $accessPointId = isset($this->input['access_point_id']) ? (int)$this->input['access_point_id'] : 1;
+            $direction = sanitizeInput($this->input['direction'] ?? 'entry');
 
-        if (empty($code)) {
-            ApiResponse::error('Code (QR or PIN) is required');
-        }
-        if ($accessPointId <= 0) {
-            ApiResponse::error('Valid access_point_id is required');
-        }
-        if (!in_array($direction, ['entry', 'exit'])) {
-            ApiResponse::error('Direction must be entry or exit');
-        }
-
-        // Get access point name for response
-        $apStmt = $this->conn->prepare(
-            "SELECT id, name FROM tbl_access_point WHERE id = ?"
-        );
-        $apStmt->bind_param('i', $accessPointId);
-        $apStmt->execute();
-        $apResult = $apStmt->get_result();
-
-        if ($apResult->num_rows === 0) {
-            ApiResponse::notFound('Access point not found');
-        }
-
-        $accessPoint = $apResult->fetch_assoc();
-
-        // --- Try tbl_digital_key first ---
-        $keyStmt = $this->conn->prepare(
-            "SELECT dk.id, dk.issued_to, dk.key_type, dk.is_active,
-                    dk.valid_from, dk.valid_until, dk.used_count, dk.max_uses,
-                    u.name AS user_name
-             FROM tbl_digital_key dk
-             INNER JOIN tbl_user u ON u.id = dk.issued_to
-             WHERE (dk.qr_code = ? OR dk.pin_code = ?)"
-        );
-        $keyStmt->bind_param('ss', $code, $code);
-        $keyStmt->execute();
-        $keyResult = $keyStmt->get_result();
-
-        if ($keyResult->num_rows > 0) {
-            $key = $keyResult->fetch_assoc();
-
-            // Validate the key
-            $now = date('Y-m-d H:i:s');
-            $denied = false;
-            $denyReason = '';
-
-            if (!$key['is_active']) {
-                $denied = true;
-                $denyReason = 'Key is deactivated';
-            } elseif ($key['valid_from'] > $now) {
-                $denied = true;
-                $denyReason = 'Key is not yet valid';
-            } elseif ($key['valid_until'] < $now) {
-                $denied = true;
-                $denyReason = 'Key has expired';
-            } elseif ((int)$key['max_uses'] > 0 && (int)$key['used_count'] >= (int)$key['max_uses']) {
-                $denied = true;
-                $denyReason = 'Key usage limit exceeded';
+            if (empty($code)) {
+                ApiResponse::error('Code (QR or PIN) is required');
             }
 
-            if ($denied) {
-                // Log denied access
-                $this->logAccess(
-                    $accessPointId, (int)$key['issued_to'], (int)$key['id'], null,
-                    'qr_pin', $direction, 'denied', $userId, $denyReason
-                );
-                ApiResponse::error($denyReason, 403);
+            // Get access point (if exists)
+            $apStmt = $this->conn->prepare("SELECT id, name FROM tbl_access_point WHERE id = ?");
+            $apStmt->bind_param('i', $accessPointId);
+            $apStmt->execute();
+            $apResult = $apStmt->get_result();
+            if ($apResult->num_rows === 0) {
+                ApiResponse::notFound('Access point not found');
             }
+            $accessPoint = $apResult->fetch_assoc();
 
-            // Access granted — increment used_count
-            $updateStmt = $this->conn->prepare(
-                "UPDATE tbl_digital_key SET used_count = used_count + 1 WHERE id = ?"
+            // --- Try Visitor ---
+            $visitorStmt = $this->conn->prepare(
+                "SELECT v.id, v.name AS visitor_name, v.status, v.valid_from, v.valid_until,
+                        v.phone, v.purpose, v.flat_id, v.vehicle_number,
+                        f.flat_number, t.name as tower_name
+                 FROM tbl_visitor v
+                 LEFT JOIN tbl_flat f ON f.id = v.flat_id
+                 LEFT JOIN tbl_tower t ON t.id = f.tower_id
+                 WHERE (v.qr_code = ? OR v.pin_code = ?)
+                 LIMIT 1"
             );
-            $keyId = (int)$key['id'];
-            $updateStmt->bind_param('i', $keyId);
-            $updateStmt->execute();
+            $visitorStmt->bind_param('ss', $code, $code);
+            $visitorStmt->execute();
+            $visitorResult = $visitorStmt->get_result();
 
-            // If one_time key, deactivate after use
-            if ($key['key_type'] === 'one_time') {
-                $deactivateStmt = $this->conn->prepare(
-                    "UPDATE tbl_digital_key SET is_active = 0 WHERE id = ?"
-                );
-                $deactivateStmt->bind_param('i', $keyId);
-                $deactivateStmt->execute();
+            if ($visitorResult->num_rows > 0) {
+                $visitor = $visitorResult->fetch_assoc();
+
+                // Check validity
+                if (!empty($visitor['valid_from']) && strtotime($visitor['valid_from']) > time()) {
+                    $this->logAccess($accessPointId, null, null, (int)$visitor['id'],
+                        'qr_pin', $direction, 'denied', $userId, 'Pass not yet active');
+                    ApiResponse::error('Visitor pass not active yet', 403);
+                }
+                if (!empty($visitor['valid_until']) && strtotime($visitor['valid_until']) < time()) {
+                    $this->logAccess($accessPointId, null, null, (int)$visitor['id'],
+                        'qr_pin', $direction, 'denied', $userId, 'Pass expired');
+                    ApiResponse::error('Visitor pass expired', 403);
+                }
+
+                $allowedStatuses = ['approved', 'checked_in', 'expected'];
+                if (!in_array($visitor['status'], $allowedStatuses)) {
+                    $this->logAccess($accessPointId, null, null, (int)$visitor['id'],
+                        'qr_pin', $direction, 'denied', $userId, 'Invalid status: ' . $visitor['status']);
+                    ApiResponse::error('Visitor status invalid: ' . $visitor['status'], 403);
+                }
+
+                // Auto check-in if expected
+                if ($visitor['status'] === 'expected') {
+                    $updateVisitor = $this->conn->prepare(
+                        "UPDATE tbl_visitor SET status = 'checked_in', checked_in_at = NOW() WHERE id = ?"
+                    );
+                    $updateVisitor->bind_param('i', $visitor['id']);
+                    $updateVisitor->execute();
+                }
+
+                $this->logAccess($accessPointId, null, null, (int)$visitor['id'],
+                    'qr_pin', $direction, 'granted', $userId, null);
+
+                ApiResponse::success([
+                    'status' => 'granted',
+                    'type' => 'visitor',
+                    'visitor_id' => (int)$visitor['id'],
+                    'visitor_name' => $visitor['visitor_name'],
+                    'phone' => $visitor['phone'],
+                    'purpose' => $visitor['purpose'],
+                    'flat_number' => $visitor['flat_number'],
+                    'tower_name' => $visitor['tower_name'],
+                    'vehicle_number' => $visitor['vehicle_number'],
+                    'access_point_name' => $accessPoint['name'],
+                    'direction' => $direction
+                ], 'Visitor access granted');
             }
 
-            // Log granted access
-            $this->logAccess(
-                $accessPointId, (int)$key['issued_to'], $keyId, null,
-                'qr_pin', $direction, 'granted', $userId, null
+            // --- Try Digital Key ---
+            $keyStmt = $this->conn->prepare(
+                "SELECT dk.id, dk.access_point_id, dk.issued_to, dk.key_type,
+                        dk.valid_from, dk.valid_until, dk.is_active, dk.max_uses, dk.used_count,
+                        u.name as user_name
+                 FROM tbl_digital_key dk
+                 LEFT JOIN tbl_user u ON u.id = dk.issued_to
+                 WHERE (dk.qr_code = ? OR dk.pin_code = ?)
+                 AND dk.is_active = 1
+                 AND dk.valid_from <= NOW() AND dk.valid_until >= NOW()
+                 LIMIT 1"
             );
+            $keyStmt->bind_param('ss', $code, $code);
+            $keyStmt->execute();
+            $keyResult = $keyStmt->get_result();
 
-            ApiResponse::success([
-                'status' => 'granted',
-                'type' => 'resident_key',
-                'user_name' => $key['user_name'],
-                'access_point_name' => $accessPoint['name'],
-                'key_type' => $key['key_type'],
-                'direction' => $direction
-            ], 'Access granted');
-        }
-
-        // --- Try tbl_visitor ---
-        $visitorStmt = $this->conn->prepare(
-            "SELECT v.id, v.name AS visitor_name, v.status
-             FROM tbl_visitor v
-             WHERE (v.qr_code = ? OR v.pin_code = ?)"
-        );
-        $visitorStmt->bind_param('ss', $code, $code);
-        $visitorStmt->execute();
-        $visitorResult = $visitorStmt->get_result();
-
-        if ($visitorResult->num_rows > 0) {
-            $visitor = $visitorResult->fetch_assoc();
-
-            if ($visitor['status'] !== 'approved' && $visitor['status'] !== 'checked_in') {
-                // Log denied visitor access
-                $this->logAccess(
-                    $accessPointId, null, null, (int)$visitor['id'],
-                    'qr_pin', $direction, 'denied', $userId, 'Visitor status: ' . $visitor['status']
+            if ($keyResult->num_rows > 0) {
+                $key = $keyResult->fetch_assoc();
+                if ($key['max_uses'] > 0 && $key['used_count'] >= $key['max_uses']) {
+                    $this->logAccess($accessPointId, (int)$key['issued_to'], (int)$key['id'], null,
+                        'qr_pin', $direction, 'denied', $userId, 'Max uses exceeded');
+                    ApiResponse::error('Key usage limit exceeded', 403);
+                }
+                $updateKey = $this->conn->prepare(
+                    "UPDATE tbl_digital_key SET used_count = used_count + 1 WHERE id = ?"
                 );
-                ApiResponse::error('Visitor access denied. Status: ' . $visitor['status'], 403);
+                $updateKey->bind_param('i', $key['id']);
+                $updateKey->execute();
+
+                $this->logAccess($accessPointId, (int)$key['issued_to'], (int)$key['id'], null,
+                    'qr_pin', $direction, 'granted', $userId, null);
+
+                ApiResponse::success([
+                    'status' => 'granted',
+                    'type' => 'digital_key',
+                    'key_id' => (int)$key['id'],
+                    'user_name' => $key['user_name'],
+                    'key_type' => $key['key_type'],
+                    'access_point_name' => $accessPoint['name'],
+                    'direction' => $direction
+                ], 'Digital key access granted');
             }
 
-            // Log granted visitor access
-            $this->logAccess(
-                $accessPointId, null, null, (int)$visitor['id'],
-                'qr_pin', $direction, 'granted', $userId, null
-            );
+            // Not found
+            $this->logAccess($accessPointId, null, null, null,
+                'qr_pin', $direction, 'denied', $userId, 'Code not recognized: ' . $code);
 
-            ApiResponse::success([
-                'status' => 'granted',
-                'type' => 'visitor',
-                'visitor_name' => $visitor['visitor_name'],
-                'access_point_name' => $accessPoint['name'],
-                'direction' => $direction
-            ], 'Visitor access granted');
+            ApiResponse::error('Access denied. Code not recognized.', 403);
+
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Verification error: ' . $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            exit;
         }
-
-        // --- Not found in either table ---
-        $this->logAccess(
-            $accessPointId, null, null, null,
-            'qr_pin', $direction, 'denied', $userId, 'Code not recognized: ' . $code
-        );
-
-        ApiResponse::error('Access denied. Code not recognized.', 403);
     }
 
     // =========================================================================
     //  POST /access/unlock
     // =========================================================================
-
-    /**
-     * Software unlock — placeholder for future IoT integration.
-     * Logs an access entry with access_type='app'.
-     * Requires the user to have a valid permanent key for the access point.
-     */
     private function unlock() {
         $user = $this->auth->authenticate();
         $userId = $this->auth->getUserId();
         $societyId = $this->auth->requireSociety();
 
         $accessPointId = isset($this->input['access_point_id']) ? (int)$this->input['access_point_id'] : 0;
-
         if ($accessPointId <= 0) {
             ApiResponse::error('Valid access_point_id is required');
         }
 
-        // Verify access point belongs to user's society
         $apStmt = $this->conn->prepare(
             "SELECT id, name FROM tbl_access_point WHERE id = ? AND society_id = ?"
         );
@@ -405,10 +370,8 @@ class AccessHandler {
         if ($apResult->num_rows === 0) {
             ApiResponse::notFound('Access point not found in your society');
         }
-
         $accessPoint = $apResult->fetch_assoc();
 
-        // Check user has a valid active key for this access point
         $keyStmt = $this->conn->prepare(
             "SELECT id FROM tbl_digital_key
              WHERE issued_to = ? AND access_point_id = ?
@@ -422,14 +385,10 @@ class AccessHandler {
         if ($keyResult->num_rows === 0) {
             ApiResponse::forbidden('No valid key found for this access point');
         }
-
         $key = $keyResult->fetch_assoc();
 
-        // Log the app-based unlock
-        $this->logAccess(
-            $accessPointId, $userId, (int)$key['id'], null,
-            'app', 'entry', 'granted', $userId, 'Software unlock via app'
-        );
+        $this->logAccess($accessPointId, $userId, (int)$key['id'], null,
+            'app', 'entry', 'granted', $userId, 'Software unlock via app');
 
         ApiResponse::success([
             'status' => 'unlocked',
@@ -441,60 +400,40 @@ class AccessHandler {
     // =========================================================================
     //  GET /access/logs
     // =========================================================================
-
-    /**
-     * Access log history. Paginated.
-     * Privacy rules:
-     *   - Flat (door) logs: only visible to flat members
-     *   - Non-door logs: primary/committee see all; others see only own
-     *   - Guards see all society logs
-     * Filters: access_point_id, direction, date_from, date_to.
-     */
     private function getLogs() {
         $user = $this->auth->authenticate();
         $userId = $this->auth->getUserId();
         $societyId = $this->auth->requireSociety();
         $isGuard = $this->auth->isGuard();
-        $isPrimary = $this->auth->getUser()['is_primary'] ?? false;
 
         $page = getPage($this->input);
         $perPage = getPerPage($this->input);
         $offset = getOffset($page, $perPage);
 
-        // Build WHERE conditions
         $conditions = ["ap.society_id = ?"];
         $params = [$societyId];
         $types = 'i';
 
-        // Privacy: guards and primary see all; residents see restricted view
-        if (!$isGuard && !$isPrimary) {
-            // Residents see: (1) their own flat door logs, (2) their own logs on other access points
-            $flatId = $this->auth->getFlatId();
-            $conditions[] = "((ap.type = 'door' AND ap.flat_id = ?) OR (ap.type != 'door' AND al.user_id = ?))";
-            $params[] = $flatId;
+        if (!$isGuard) {
+            $conditions[] = "al.user_id = ?";
             $params[] = $userId;
-            $types .= 'ii';
+            $types .= 'i';
         }
-
-        // Optional filters
         if (!empty($this->input['access_point_id'])) {
             $conditions[] = "al.access_point_id = ?";
             $params[] = (int)$this->input['access_point_id'];
             $types .= 'i';
         }
-
         if (!empty($this->input['direction']) && in_array($this->input['direction'], ['entry', 'exit'])) {
             $conditions[] = "al.direction = ?";
             $params[] = $this->input['direction'];
             $types .= 's';
         }
-
         if (!empty($this->input['date_from'])) {
             $conditions[] = "al.timestamp >= ?";
             $params[] = sanitizeInput($this->input['date_from']);
             $types .= 's';
         }
-
         if (!empty($this->input['date_to'])) {
             $conditions[] = "al.timestamp <= ?";
             $params[] = sanitizeInput($this->input['date_to']) . ' 23:59:59';
@@ -503,33 +442,27 @@ class AccessHandler {
 
         $whereClause = implode(' AND ', $conditions);
 
-        // Count total matching records
         $countSql = "SELECT COUNT(*) AS total
                      FROM tbl_access_log al
                      INNER JOIN tbl_access_point ap ON ap.id = al.access_point_id
                      WHERE {$whereClause}";
-
         $countStmt = $this->conn->prepare($countSql);
         $countStmt->bind_param($types, ...$params);
         $countStmt->execute();
         $total = $countStmt->get_result()->fetch_assoc()['total'];
 
-        // Fetch paginated logs
-        $dataSql = "SELECT al.id, al.access_point_id, ap.name AS access_point_name, ap.type AS access_point_type,
+        $dataSql = "SELECT al.id, al.access_point_id, ap.name AS access_point_name,
                            al.user_id, u.name AS user_name,
                            al.key_id, al.visitor_id, v.name AS visitor_name,
                            al.access_type, al.direction, al.status,
-                           al.verified_by, al.manual_logged_by, mlb.name AS manual_logged_by_name,
-                           al.notes, al.timestamp
+                           al.verified_by, al.notes, al.timestamp
                     FROM tbl_access_log al
                     INNER JOIN tbl_access_point ap ON ap.id = al.access_point_id
                     LEFT JOIN tbl_user u ON u.id = al.user_id
                     LEFT JOIN tbl_visitor v ON v.id = al.visitor_id
-                    LEFT JOIN tbl_user mlb ON mlb.id = al.manual_logged_by
                     WHERE {$whereClause}
                     ORDER BY al.timestamp DESC
                     LIMIT ? OFFSET ?";
-
         $dataTypes = $types . 'ii';
         $dataParams = array_merge($params, [$perPage, $offset]);
 
@@ -546,7 +479,6 @@ class AccessHandler {
             $row['key_id'] = $row['key_id'] !== null ? (int)$row['key_id'] : null;
             $row['visitor_id'] = $row['visitor_id'] !== null ? (int)$row['visitor_id'] : null;
             $row['verified_by'] = $row['verified_by'] !== null ? (int)$row['verified_by'] : null;
-            $row['manual_logged_by'] = $row['manual_logged_by'] !== null ? (int)$row['manual_logged_by'] : null;
             $logs[] = $row;
         }
 
@@ -556,18 +488,12 @@ class AccessHandler {
     // =========================================================================
     //  GET /access/points
     // =========================================================================
-
-    /**
-     * List access points in the user's society.
-     */
     private function getPoints() {
         $user = $this->auth->authenticate();
         $societyId = $this->auth->requireSociety();
 
         $stmt = $this->conn->prepare(
-            "SELECT id, society_id, name, type, location, device_id, status,
-                    tuya_device_id, tuya_home_id, device_category, is_common,
-                    flat_id, facility_id, requires_individual_access, bound_by
+            "SELECT id, society_id, name, type, location, device_id, status
              FROM tbl_access_point
              WHERE society_id = ?
              ORDER BY name ASC"
@@ -580,11 +506,6 @@ class AccessHandler {
         while ($row = $result->fetch_assoc()) {
             $row['id'] = (int)$row['id'];
             $row['society_id'] = (int)$row['society_id'];
-            $row['is_common'] = isset($row['is_common']) ? (bool)$row['is_common'] : false;
-            $row['flat_id'] = $row['flat_id'] !== null ? (int)$row['flat_id'] : null;
-            $row['facility_id'] = $row['facility_id'] !== null ? (int)$row['facility_id'] : null;
-            $row['requires_individual_access'] = (bool)($row['requires_individual_access'] ?? false);
-            $row['bound_by'] = $row['bound_by'] !== null ? (int)$row['bound_by'] : null;
             $points[] = $row;
         }
 
@@ -594,11 +515,6 @@ class AccessHandler {
     // =========================================================================
     //  POST /access/points
     // =========================================================================
-
-    /**
-     * Create a new access point. Only primary owners can do this.
-     * Input: name, type (main_gate/tower_gate/door/parking_gate), location.
-     */
     private function createPoint() {
         $user = $this->auth->authenticate();
         $societyId = $this->auth->requireSociety();
@@ -611,12 +527,9 @@ class AccessHandler {
         if (empty($name)) {
             ApiResponse::error('Access point name is required');
         }
-
-        $allowedTypes = ['main_gate', 'tower_gate', 'door', 'parking_gate',
-                         'community_hall', 'gym', 'swimming_pool', 'temple',
-                         'garden', 'clubhouse', 'custom_facility'];
+        $allowedTypes = ['main_gate', 'tower_gate', 'door', 'parking_gate'];
         if (!in_array($type, $allowedTypes)) {
-            ApiResponse::error('Invalid type. Allowed: ' . implode(', ', $allowedTypes));
+            ApiResponse::error('Invalid type. Allowed: main_gate, tower_gate, door, parking_gate');
         }
 
         $stmt = $this->conn->prepare(
@@ -626,9 +539,8 @@ class AccessHandler {
         $stmt->bind_param('isss', $societyId, $name, $type, $location);
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to create access point', 500);
+            ApiResponse::error('Failed to create access point: ' . $stmt->error, 500);
         }
-
         $pointId = $stmt->insert_id;
 
         ApiResponse::created([
@@ -644,11 +556,6 @@ class AccessHandler {
     // =========================================================================
     //  PUT /access/points/{id}
     // =========================================================================
-
-    /**
-     * Update an access point. Only primary owners can do this.
-     * Input: name, type, location, status.
-     */
     private function updatePoint($pointId) {
         $user = $this->auth->authenticate();
         $societyId = $this->auth->requireSociety();
@@ -656,7 +563,6 @@ class AccessHandler {
 
         $pointId = (int)$pointId;
 
-        // Verify access point belongs to user's society
         $checkStmt = $this->conn->prepare(
             "SELECT id, name, type, location, status FROM tbl_access_point WHERE id = ? AND society_id = ?"
         );
@@ -667,22 +573,17 @@ class AccessHandler {
         if ($checkResult->num_rows === 0) {
             ApiResponse::notFound('Access point not found in your society');
         }
-
         $existing = $checkResult->fetch_assoc();
 
-        // Build update fields
         $name = sanitizeInput($this->input['name'] ?? $existing['name']);
         $type = sanitizeInput($this->input['type'] ?? $existing['type']);
         $location = sanitizeInput($this->input['location'] ?? $existing['location']);
         $status = sanitizeInput($this->input['status'] ?? $existing['status']);
 
-        $allowedTypes = ['main_gate', 'tower_gate', 'door', 'parking_gate',
-                         'community_hall', 'gym', 'swimming_pool', 'temple',
-                         'garden', 'clubhouse', 'custom_facility'];
+        $allowedTypes = ['main_gate', 'tower_gate', 'door', 'parking_gate'];
         if (!in_array($type, $allowedTypes)) {
-            ApiResponse::error('Invalid type. Allowed: ' . implode(', ', $allowedTypes));
+            ApiResponse::error('Invalid type. Allowed: main_gate, tower_gate, door, parking_gate');
         }
-
         $allowedStatuses = ['active', 'inactive', 'maintenance'];
         if (!in_array($status, $allowedStatuses)) {
             ApiResponse::error('Invalid status. Allowed: active, inactive, maintenance');
@@ -694,7 +595,7 @@ class AccessHandler {
         $stmt->bind_param('ssssi', $name, $type, $location, $status, $pointId);
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to update access point', 500);
+            ApiResponse::error('Failed to update access point: ' . $stmt->error, 500);
         }
 
         ApiResponse::success([
@@ -710,11 +611,6 @@ class AccessHandler {
     // =========================================================================
     //  PUT /access/keys/{id}/revoke
     // =========================================================================
-
-    /**
-     * Revoke (deactivate) a digital key.
-     * Only the issuer or a primary owner can revoke.
-     */
     private function revokeKey($keyId) {
         $user = $this->auth->authenticate();
         $userId = $this->auth->getUserId();
@@ -722,7 +618,6 @@ class AccessHandler {
 
         $keyId = (int)$keyId;
 
-        // Fetch the key and verify it belongs to the user's society
         $stmt = $this->conn->prepare(
             "SELECT dk.id, dk.issued_by, dk.issued_to, dk.is_active, ap.society_id
              FROM tbl_digital_key dk
@@ -736,32 +631,27 @@ class AccessHandler {
         if ($result->num_rows === 0) {
             ApiResponse::notFound('Digital key not found');
         }
-
         $key = $result->fetch_assoc();
 
-        // Verify the key belongs to the user's society
         if ((int)$key['society_id'] !== $societyId) {
             ApiResponse::forbidden('This key does not belong to your society');
         }
 
-        // Only the issuer or a primary owner can revoke
         $isPrimary = $this->auth->getUser()['is_primary'];
         if ((int)$key['issued_by'] !== $userId && !$isPrimary) {
             ApiResponse::forbidden('Only the key issuer or a primary owner can revoke this key');
         }
-
         if (!$key['is_active']) {
             ApiResponse::error('Key is already deactivated');
         }
 
-        // Deactivate the key
         $updateStmt = $this->conn->prepare(
             "UPDATE tbl_digital_key SET is_active = 0 WHERE id = ?"
         );
         $updateStmt->bind_param('i', $keyId);
 
         if (!$updateStmt->execute()) {
-            ApiResponse::error('Failed to revoke key', 500);
+            ApiResponse::error('Failed to revoke key: ' . $updateStmt->error, 500);
         }
 
         ApiResponse::success([
@@ -771,13 +661,37 @@ class AccessHandler {
     }
 
     // =========================================================================
-    //  Helper: Log access entry
+    //  Helper: Log access entry (FIXED: VARCHAR access_type, AUTO_INCREMENT id)
     // =========================================================================
+    private function logAccess($accessPointId, $userId, $keyId, $visitorId,
+                              $accessType, $direction, $status, $verifiedBy, $notes) {
+        // Ensure table exists with VARCHAR access_type and AUTO_INCREMENT id
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_access_log (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                access_point_id INT NOT NULL,
+                user_id INT DEFAULT NULL,
+                key_id INT DEFAULT NULL,
+                visitor_id INT DEFAULT NULL,
+                access_type VARCHAR(20) DEFAULT 'qr_pin',
+                direction ENUM('entry','exit') DEFAULT 'entry',
+                status ENUM('granted','denied') DEFAULT 'granted',
+                verified_by INT DEFAULT NULL,
+                notes VARCHAR(255),
+                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX(access_point_id),
+                INDEX(user_id),
+                INDEX(visitor_id),
+                INDEX(timestamp)
+            )"
+        );
 
-    /**
-     * Insert a record into tbl_access_log.
-     */
-    private function logAccess($accessPointId, $userId, $keyId, $visitorId, $accessType, $direction, $status, $verifiedBy, $notes) {
+        // Force AUTO_INCREMENT on id (in case table existed without it)
+        $this->conn->query("ALTER TABLE tbl_access_log MODIFY id INT AUTO_INCREMENT");
+
+        // Force VARCHAR on access_type (in case table existed as ENUM)
+        $this->conn->query("ALTER TABLE tbl_access_log MODIFY access_type VARCHAR(20) DEFAULT 'qr_pin'");
+
         $stmt = $this->conn->prepare(
             "INSERT INTO tbl_access_log
                 (access_point_id, user_id, key_id, visitor_id, access_type, direction, status, verified_by, notes)
@@ -791,74 +705,5 @@ class AccessHandler {
         $stmt->execute();
         return $stmt->insert_id;
     }
-
-    // =========================================================================
-    //  POST /access/manual-log
-    // =========================================================================
-
-    /**
-     * Log manual access (guard opens door physically, committee logs manual entry).
-     * Only guards or primary owners can create manual logs.
-     * Input: access_point_id, user_id (who accessed), direction, notes.
-     */
-    private function manualLog() {
-        $user = $this->auth->authenticate();
-        $currentUserId = $this->auth->getUserId();
-        $societyId = $this->auth->requireSociety();
-
-        $isGuard = $this->auth->isGuard();
-        $isPrimary = $this->auth->getUser()['is_primary'] ?? false;
-
-        if (!$isGuard && !$isPrimary) {
-            ApiResponse::forbidden('Only guards or committee members can log manual access');
-        }
-
-        $accessPointId = isset($this->input['access_point_id']) ? (int)$this->input['access_point_id'] : 0;
-        $targetUserId = isset($this->input['user_id']) ? (int)$this->input['user_id'] : null;
-        $direction = sanitizeInput($this->input['direction'] ?? 'entry');
-        $notes = sanitizeInput($this->input['notes'] ?? 'Manual access');
-
-        if ($accessPointId <= 0) {
-            ApiResponse::error('Valid access_point_id is required');
-        }
-        if (!in_array($direction, ['entry', 'exit'])) {
-            ApiResponse::error('Direction must be entry or exit');
-        }
-
-        // Verify access point belongs to society
-        $apStmt = $this->conn->prepare(
-            "SELECT id, name FROM tbl_access_point WHERE id = ? AND society_id = ?"
-        );
-        $apStmt->bind_param('ii', $accessPointId, $societyId);
-        $apStmt->execute();
-        $apResult = $apStmt->get_result();
-
-        if ($apResult->num_rows === 0) {
-            ApiResponse::notFound('Access point not found in your society');
-        }
-
-        $accessPoint = $apResult->fetch_assoc();
-
-        // Insert manual log
-        $stmt = $this->conn->prepare(
-            "INSERT INTO tbl_access_log
-                (access_point_id, user_id, key_id, visitor_id, access_type, direction, status, verified_by, manual_logged_by, notes)
-             VALUES (?, ?, NULL, NULL, 'manual', ?, 'granted', ?, ?, ?)"
-        );
-        $stmt->bind_param('iissis', $accessPointId, $targetUserId, $direction, $currentUserId, $currentUserId, $notes);
-
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to log manual access', 500);
-        }
-
-        ApiResponse::created([
-            'id' => $stmt->insert_id,
-            'access_point_id' => $accessPointId,
-            'access_point_name' => $accessPoint['name'],
-            'access_type' => 'manual',
-            'direction' => $direction,
-            'manual_logged_by' => $currentUserId,
-            'notes' => $notes
-        ], 'Manual access logged successfully');
-    }
 }
+?>

@@ -3,7 +3,7 @@ session_start();
 
 // --- Added URL per Tech Lead request ---
 
-$base_url = "https://xrda3_society-backend.onrender.com/";
+$base_url = "https://securisglobal.com/community/";
 
 if (isset($_SESSION['admin_id']) && $_SESSION['admin_role'] === 'super_admin') {
     header('Location: ' . $base_url . 'admin/dashboard.php');

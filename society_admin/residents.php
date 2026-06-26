@@ -51,7 +51,7 @@ function revokeAllShares($conn, $userId, $societyId) {
     $stmt->close();
 }
 
-// Handle approve/reject/delete
+// Handle approve/reject/delete/edit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $resident_id = intval($_POST['resident_id'] ?? 0);
@@ -109,6 +109,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // Handle Edit/Update
+    if ($action === 'edit_save' && $resident_id > 0) {
+        $name          = trim($_POST['name'] ?? '');
+        $phone         = trim($_POST['phone'] ?? '');
+        $email         = trim($_POST['email'] ?? '');
+        $resident_type = trim($_POST['resident_type'] ?? '');
+
+        $stmt = $conn->prepare("SELECT user_id FROM tbl_resident WHERE id = ? AND society_id = ?");
+        $stmt->bind_param('ii', $resident_id, $society_id);
+        $stmt->execute();
+        $editRes = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($editRes) {
+            $u_id = (int)$editRes['user_id'];
+            $conn->begin_transaction();
+            try {
+                $stmtU = $conn->prepare("UPDATE tbl_user SET name = ?, phone = ?, email = ?, updated_at = NOW() WHERE id = ?");
+                $stmtU->bind_param('sssi', $name, $phone, $email, $u_id);
+                $stmtU->execute();
+                $stmtU->close();
+
+                $stmtR = $conn->prepare("UPDATE tbl_resident SET resident_type = ?, updated_at = NOW() WHERE id = ? AND society_id = ?");
+                $stmtR->bind_param('sii', $resident_type, $resident_id, $society_id);
+                $stmtR->execute();
+                $stmtR->close();
+
+                $conn->commit();
+                $_SESSION['flash_success'] = 'Resident updated successfully.';
+            } catch (Exception $e) {
+                $conn->rollback();
+                $_SESSION['flash_error'] = 'Update failed: ' . $e->getMessage();
+            }
+        } else {
+            $_SESSION['flash_error'] = 'Resident not found.';
+        }
+        header('Location: residents.php?' . http_build_query($_GET));
+        exit;
+    }
+
     if ($resident_id > 0 && in_array($action, ['approve', 'reject'])) {
         $new_status = ($action === 'approve') ? 'approved' : 'rejected';
         $stmt = $conn->prepare("SELECT id, flat_id, user_id FROM tbl_resident WHERE id = ? AND society_id = ?");
@@ -158,6 +198,34 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'lock_history') {
     $logs = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
 
     echo json_encode(['devices' => $devices, 'logs' => $logs]);
+    exit;
+}
+
+// AJAX: Get resident data for edit modal
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'get_resident') {
+    $r_id = intval($_GET['resident_id'] ?? 0);
+    header('Content-Type: application/json');
+    if ($r_id <= 0) { echo json_encode(['error' => 'Invalid resident_id']); exit; }
+
+    $stmt = $conn->prepare(
+        "SELECT r.id, r.resident_type, r.status, u.name, u.phone, u.email, 
+                f.flat_number, tw.name AS tower_name
+         FROM tbl_resident r
+         JOIN tbl_user u ON r.user_id = u.id
+         JOIN tbl_flat f ON r.flat_id = f.id
+         JOIN tbl_tower tw ON f.tower_id = tw.id
+         WHERE r.id = ? AND r.society_id = ?"
+    );
+    $stmt->bind_param('ii', $r_id, $society_id);
+    $stmt->execute();
+    $data = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if ($data) {
+        echo json_encode($data);
+    } else {
+        echo json_encode(['error' => 'Resident not found']);
+    }
     exit;
 }
 
@@ -367,6 +435,14 @@ $tableHeading = strtoupper($filterLabels[$filter] ?? 'All Residents');
                     <td class="px-3 py-3 text-xs text-slate-400"><?php echo date('M d, Y', strtotime($r['created_at'])); ?></td>
                     <td class="px-5 py-3 text-right">
                         <div class="flex items-center justify-end gap-1.5">
+                            <!-- Edit Button -->
+                            <button type="button"
+                                onclick="openEditModal(<?php echo $r['id']; ?>)"
+                                class="w-7 h-7 rounded-lg flex items-center justify-center text-brand-600 bg-brand-50 hover:bg-brand-100 transition-colors"
+                                title="Edit">
+                                <i class="fa-solid fa-pen text-[10px]"></i>
+                            </button>
+                            <!-- Delete Button -->
                             <form method="POST" class="inline">
                                 <input type="hidden" name="resident_id" value="<?php echo $r['id']; ?>">
                                 <input type="hidden" name="action" value="delete">
@@ -392,5 +468,129 @@ $tableHeading = strtoupper($filterLabels[$filter] ?? 'All Residents');
     </div>
     <?php endif; ?>
 </div>
+
+<!-- ===================== EDIT RESIDENT MODAL ===================== -->
+<div id="editResidentModal" class="fixed inset-0 z-50 flex items-center justify-center hidden">
+    <!-- Backdrop -->
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeEditModal()"></div>
+    <!-- Modal Panel -->
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 z-10 overflow-hidden">
+        <!-- Header -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+            <div>
+                <h2 class="text-base font-bold text-slate-800">Edit Resident</h2>
+                <p id="editModalUnit" class="text-xs text-slate-400 mt-0.5"></p>
+            </div>
+            <button onclick="closeEditModal()" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <!-- Loading State -->
+        <div id="editModalLoading" class="flex items-center justify-center py-16">
+            <div class="flex flex-col items-center gap-3">
+                <div class="w-8 h-8 border-2 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
+                <span class="text-sm text-slate-400">Loading resident details...</span>
+            </div>
+        </div>
+        <!-- Form -->
+        <form id="editResidentForm" method="POST" class="hidden">
+            <input type="hidden" name="action" value="edit_save">
+            <input type="hidden" name="resident_id" id="edit_resident_id">
+            <div class="px-6 py-5 space-y-4">
+                <!-- Name -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Full Name</label>
+                    <input type="text" name="name" id="edit_name" required
+                           class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                           placeholder="Enter full name">
+                </div>
+                <!-- Phone -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Phone Number</label>
+                    <input type="text" name="phone" id="edit_phone" required
+                           class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                           placeholder="Enter phone number">
+                </div>
+                <!-- Email -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Email Address</label>
+                    <input type="email" name="email" id="edit_email"
+                           class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                           placeholder="Enter email address">
+                </div>
+                <!-- Resident Type -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">Resident Type</label>
+                    <select name="resident_type" id="edit_resident_type"
+                            class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all bg-white">
+                        <option value="owner">Owner</option>
+                        <option value="tenant">Tenant</option>
+                        <option value="family">Family</option>
+                    </select>
+                </div>
+            </div>
+            <!-- Footer -->
+            <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+                <button type="button" onclick="closeEditModal()"
+                        class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                    Cancel
+                </button>
+                <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 transition-colors shadow-sm">
+                    <i class="fa-solid fa-check mr-1.5"></i> Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openEditModal(residentId) {
+    const modal = document.getElementById('editResidentModal');
+    const loading = document.getElementById('editModalLoading');
+    const form = document.getElementById('editResidentForm');
+    const unitLabel = document.getElementById('editModalUnit');
+
+    // Reset state
+    loading.classList.remove('hidden');
+    form.classList.add('hidden');
+    unitLabel.textContent = '';
+    modal.classList.remove('hidden');
+
+    // Fetch resident data via AJAX
+    fetch('residents.php?ajax=get_resident&resident_id=' + residentId)
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) {
+                alert('Error: ' + data.error);
+                closeEditModal();
+                return;
+            }
+            // Populate form fields
+            document.getElementById('edit_resident_id').value  = data.id;
+            document.getElementById('edit_name').value         = data.name || '';
+            document.getElementById('edit_phone').value        = data.phone || '';
+            document.getElementById('edit_email').value        = data.email || '';
+            document.getElementById('edit_resident_type').value = data.resident_type || 'owner';
+            unitLabel.textContent = data.tower_name + ' — Flat ' + data.flat_number;
+
+            loading.classList.add('hidden');
+            form.classList.remove('hidden');
+        })
+        .catch(() => {
+            alert('Failed to load resident data. Please try again.');
+            closeEditModal();
+        });
+}
+
+function closeEditModal() {
+    document.getElementById('editResidentModal').classList.add('hidden');
+}
+
+// Close on Escape key
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeEditModal();
+});
+</script>
 
 <?php require_once 'includes/footer.php'; ?>

@@ -1,11 +1,25 @@
 <?php
 /**
- * Securis Smart Society Platform — Resident Handler
- * Endpoints for managing family members and vehicles.
+ * Resident Handler – Family, Vehicles, Move-in
+ * FIXED: Syntax errors, method signatures, and manual ID generation.
  */
 
-require_once __DIR__ . '/../../../../include/security.php';
-require_once __DIR__ . '/../../../../include/helpers.php';
+// Ensure ApiResponse exists
+if (!class_exists('ApiResponse')) {
+    require_once __DIR__ . '/../ApiResponse.php';
+}
+
+// Inline helper functions (if helpers.php missing)
+if (!function_exists('sanitizeInput')) {
+    function sanitizeInput($input) {
+        return htmlspecialchars(strip_tags(trim($input)), ENT_QUOTES, 'UTF-8');
+    }
+}
+if (!function_exists('validatePhone')) {
+    function validatePhone($phone) {
+        return preg_match('/^[0-9]{10}$/', $phone);
+    }
+}
 
 class ResidentHandler {
     private $conn;
@@ -18,119 +32,107 @@ class ResidentHandler {
         $this->input = $input;
     }
 
-    /**
-     * Route: /api/v1/resident/{action}/{id}
-     *
-     * GET    /family          — List family members
-     * POST   /family          — Add family member
-     * PUT    /family/{id}     — Update family member
-     * DELETE /family/{id}     — Delete family member
-     * GET    /vehicles        — List vehicles
-     * POST   /vehicles        — Add vehicle
-     * PUT    /vehicles/{id}   — Update vehicle
-     * DELETE /vehicles/{id}   — Delete vehicle
-     */
     public function handle($method, $action, $id) {
-        switch ($action) {
-            case 'family':
-                $this->handleFamily($method, $id);
-                break;
+        try {
+            // If action is empty, default to 'move-requests'
+            if (empty($action)) {
+                $action = 'move-requests';
+            }
 
-            case 'vehicles':
-                $this->handleVehicles($method, $id);
-                break;
+            // Get resident_id for family/vehicle operations
+            $user = $this->auth->authenticate();
+            $residentId = $this->getResidentId($user);
 
-            case 'list':
-                $this->listResidents();
-                break;
-
-            default:
-                ApiResponse::notFound('Resident endpoint not found');
+            switch ($action) {
+                case 'family':
+                    $this->handleFamily($method, $id, $residentId);
+                    break;
+                case 'vehicles':
+                    $this->handleVehicles($method, $id, $residentId);
+                    break;
+                case 'move-in':
+                    if ($method !== 'POST') ApiResponse::error('Method not allowed', 405);
+                    $this->moveInRequest();
+                    break;
+                case 'move-requests':
+                    if ($method === 'POST') {
+                        $this->moveInRequest();
+                    } elseif ($method === 'GET') {
+                        $this->listMoveRequests();
+                    } else {
+                        ApiResponse::error('Method not allowed', 405);
+                    }
+                    break;
+                case 'status':
+                    if ($method !== 'PUT') ApiResponse::error('Method not allowed', 405);
+                    if (!$id) ApiResponse::error('Request ID is required', 400);
+                    $this->updateMoveRequestStatus($id);
+                    break;
+                default:
+                    ApiResponse::notFound('Resident endpoint not found');
+            }
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Internal server error: ' . $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+            exit;
         }
     }
 
-    // ─────────────────────────────────────────────
-    // List all approved residents in society
-    // ─────────────────────────────────────────────
-
-    private function listResidents() {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-
-        $stmt = $this->conn->prepare(
-            "SELECT u.id AS user_id, u.name, u.phone,
-                    CONCAT(t.name, '-', f.flat_number) AS flat_number,
-                    r.is_primary, r.is_guard
-             FROM tbl_resident r
-             JOIN tbl_user u ON u.id = r.user_id
-             JOIN tbl_flat f ON f.id = r.flat_id
-             JOIN tbl_tower t ON t.id = f.tower_id
-             WHERE r.society_id = ? AND r.status = 'approved'
-             ORDER BY u.name ASC"
-        );
-        $stmt->bind_param('i', $societyId);
+    private function getResidentId($user) {
+        // Check if resident_id already exists in auth user
+        if (isset($user['resident_id']) && $user['resident_id']) {
+            return (int)$user['resident_id'];
+        }
+        $userId = $user['id'] ?? 0;
+        if (!$userId) return null;
+        $stmt = $this->conn->prepare("SELECT id FROM tbl_resident WHERE user_id = ? AND status = 'approved' LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param('i', $userId);
         $stmt->execute();
-        $result = $stmt->get_result();
-
-        $residents = [];
-        while ($row = $result->fetch_assoc()) {
-            $row['user_id'] = (int)$row['user_id'];
-            $row['is_primary'] = (bool)$row['is_primary'];
-            $row['is_guard'] = (bool)$row['is_guard'];
-            $residents[] = $row;
+        $res = $stmt->get_result();
+        if ($row = $res->fetch_assoc()) {
+            return (int)$row['id'];
         }
-
-        ApiResponse::success($residents, 'Residents retrieved');
+        return null;
     }
 
-    // ─────────────────────────────────────────────
-    // Family Members
-    // ─────────────────────────────────────────────
+    // ─── FAMILY ─────────────────────────────────────────────────────
 
-    private function handleFamily($method, $id) {
+    private function handleFamily($method, $id, $residentId) {
+        if (!$residentId) {
+            ApiResponse::error('You must be an approved resident to manage family members', 403);
+            return;
+        }
         switch ($method) {
             case 'GET':
-                $this->listFamily();
+                $this->listFamily($residentId);
                 break;
             case 'POST':
-                $this->addFamily();
+                $this->addFamily($residentId);
                 break;
             case 'PUT':
-                if (!$id) ApiResponse::error('Family member ID is required');
-                $this->updateFamily($id);
+                if (!$id) ApiResponse::error('Family member ID is required', 400);
+                $this->updateFamily($id, $residentId);
                 break;
             case 'DELETE':
-                if (!$id) ApiResponse::error('Family member ID is required');
-                $this->deleteFamily($id);
+                if (!$id) ApiResponse::error('Family member ID is required', 400);
+                $this->deleteFamily($id, $residentId);
                 break;
             default:
                 ApiResponse::error('Method not allowed', 405);
         }
     }
 
-    /**
-     * GET /resident/family
-     * List all family members for the current resident.
-     */
-    private function listFamily() {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
-        $stmt = $this->conn->prepare(
-            "SELECT id, resident_id, name, relation, phone, age
-             FROM tbl_family_member
-             WHERE resident_id = ?
-             ORDER BY name ASC"
-        );
+    private function listFamily($residentId) {
+        $stmt = $this->conn->prepare("SELECT id, resident_id, name, relation, phone, age FROM tbl_family_member WHERE resident_id = ? ORDER BY name ASC");
         $stmt->bind_param('i', $residentId);
         $stmt->execute();
         $result = $stmt->get_result();
-
         $members = [];
         while ($row = $result->fetch_assoc()) {
             $row['id'] = (int)$row['id'];
@@ -138,108 +140,68 @@ class ResidentHandler {
             $row['age'] = $row['age'] !== null ? (int)$row['age'] : null;
             $members[] = $row;
         }
-
         ApiResponse::success($members, 'Family members retrieved');
     }
 
-    /**
-     * POST /resident/family
-     * Add a new family member.
-     */
-    private function addFamily() {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
+    private function addFamily($residentId) {
         $name = sanitizeInput($this->input['name'] ?? '');
         $relation = sanitizeInput($this->input['relation'] ?? '');
         $phone = sanitizeInput($this->input['phone'] ?? '');
         $age = isset($this->input['age']) ? (int)$this->input['age'] : null;
 
-        // Validation
-        if (empty($name)) {
-            ApiResponse::error('Name is required');
-        }
-        if (empty($relation)) {
-            ApiResponse::error('Relation is required');
-        }
-        if (!empty($phone) && !validatePhone($phone)) {
-            ApiResponse::error('Invalid phone number format');
-        }
-        if ($age !== null && ($age < 0 || $age > 150)) {
-            ApiResponse::error('Invalid age');
-        }
+        if (empty($name)) ApiResponse::error('Name is required', 400);
+        if (empty($relation)) ApiResponse::error('Relation is required', 400);
+        if (!empty($phone) && !validatePhone($phone)) ApiResponse::error('Invalid phone number (10 digits required)', 400);
+        if ($age !== null && ($age < 0 || $age > 150)) ApiResponse::error('Invalid age (0-150)', 400);
 
-        $stmt = $this->conn->prepare(
-            "INSERT INTO tbl_family_member (resident_id, name, relation, phone, age)
-             VALUES (?, ?, ?, ?, ?)"
-        );
-        $stmt->bind_param('isssi', $residentId, $name, $relation, $phone, $age);
+        $this->conn->begin_transaction();
+        try {
+            // Manual ID generation
+            $maxStmt = $this->conn->query("SELECT MAX(id) AS max_id FROM tbl_family_member");
+            $row = $maxStmt->fetch_assoc();
+            $newId = ($row['max_id'] ?? 0) + 1;
 
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to add family member', 500);
+            $stmt = $this->conn->prepare(
+                "INSERT INTO tbl_family_member (id, resident_id, name, relation, phone, age)
+                 VALUES (?, ?, ?, ?, ?, ?)"
+            );
+            if (!$stmt) throw new Exception('Prepare error: ' . $this->conn->error);
+            $stmt->bind_param('iisssi', $newId, $residentId, $name, $relation, $phone, $age);
+            if (!$stmt->execute()) throw new Exception('Execute error: ' . $stmt->error);
+            $stmt->close();
+            $this->conn->commit();
+
+            ApiResponse::created([
+                'id' => $newId,
+                'resident_id' => $residentId,
+                'name' => $name,
+                'relation' => $relation,
+                'phone' => $phone,
+                'age' => $age
+            ], 'Family member added successfully');
+
+        } catch (Exception $e) {
+            $this->conn->rollback();
+            ApiResponse::error('Failed to add family member: ' . $e->getMessage(), 500);
         }
-
-        $memberId = $stmt->insert_id;
-
-        ApiResponse::created([
-            'id' => $memberId,
-            'resident_id' => $residentId,
-            'name' => $name,
-            'relation' => $relation,
-            'phone' => $phone,
-            'age' => $age
-        ], 'Family member added successfully');
     }
 
-    /**
-     * PUT /resident/family/{id}
-     * Update an existing family member. Verifies ownership.
-     */
-    private function updateFamily($memberId) {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
-        // Verify ownership
+    private function updateFamily($memberId, $residentId) {
         $member = $this->verifyFamilyOwnership($memberId, $residentId);
-
         $name = sanitizeInput($this->input['name'] ?? $member['name']);
         $relation = sanitizeInput($this->input['relation'] ?? $member['relation']);
         $phone = sanitizeInput($this->input['phone'] ?? $member['phone']);
         $age = isset($this->input['age']) ? (int)$this->input['age'] : $member['age'];
 
-        if (empty($name)) {
-            ApiResponse::error('Name is required');
-        }
-        if (empty($relation)) {
-            ApiResponse::error('Relation is required');
-        }
-        if (!empty($phone) && !validatePhone($phone)) {
-            ApiResponse::error('Invalid phone number format');
-        }
-        if ($age !== null && ($age < 0 || $age > 150)) {
-            ApiResponse::error('Invalid age');
-        }
+        if (empty($name)) ApiResponse::error('Name is required', 400);
+        if (empty($relation)) ApiResponse::error('Relation is required', 400);
+        if (!empty($phone) && !validatePhone($phone)) ApiResponse::error('Invalid phone number', 400);
+        if ($age !== null && ($age < 0 || $age > 150)) ApiResponse::error('Invalid age', 400);
 
-        $stmt = $this->conn->prepare(
-            "UPDATE tbl_family_member SET name = ?, relation = ?, phone = ?, age = ?
-             WHERE id = ? AND resident_id = ?"
-        );
+        $stmt = $this->conn->prepare("UPDATE tbl_family_member SET name = ?, relation = ?, phone = ?, age = ? WHERE id = ? AND resident_id = ?");
+        if (!$stmt) ApiResponse::error('Prepare error: ' . $this->conn->error, 500);
         $stmt->bind_param('sssiii', $name, $relation, $phone, $age, $memberId, $residentId);
-
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to update family member', 500);
-        }
-
+        if (!$stmt->execute()) ApiResponse::error('Execute error: ' . $stmt->error, 500);
         ApiResponse::success([
             'id' => (int)$memberId,
             'resident_id' => $residentId,
@@ -250,98 +212,55 @@ class ResidentHandler {
         ], 'Family member updated successfully');
     }
 
-    /**
-     * DELETE /resident/family/{id}
-     * Delete a family member. Verifies ownership.
-     */
-    private function deleteFamily($memberId) {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
-        // Verify ownership
+    private function deleteFamily($memberId, $residentId) {
         $this->verifyFamilyOwnership($memberId, $residentId);
-
-        $stmt = $this->conn->prepare(
-            "DELETE FROM tbl_family_member WHERE id = ? AND resident_id = ?"
-        );
+        $stmt = $this->conn->prepare("DELETE FROM tbl_family_member WHERE id = ? AND resident_id = ?");
+        if (!$stmt) ApiResponse::error('Prepare error: ' . $this->conn->error, 500);
         $stmt->bind_param('ii', $memberId, $residentId);
-
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to delete family member', 500);
-        }
-
-        if ($stmt->affected_rows === 0) {
-            ApiResponse::notFound('Family member not found');
-        }
-
+        if (!$stmt->execute()) ApiResponse::error('Execute error: ' . $stmt->error, 500);
+        if ($stmt->affected_rows === 0) ApiResponse::notFound('Family member not found');
         ApiResponse::success(null, 'Family member deleted successfully');
     }
 
-    /**
-     * Verify that a family member belongs to the current resident.
-     */
     private function verifyFamilyOwnership($memberId, $residentId) {
-        $stmt = $this->conn->prepare(
-            "SELECT id, name, relation, phone, age
-             FROM tbl_family_member
-             WHERE id = ? AND resident_id = ?"
-        );
+        $stmt = $this->conn->prepare("SELECT id, name, relation, phone, age FROM tbl_family_member WHERE id = ? AND resident_id = ?");
         $stmt->bind_param('ii', $memberId, $residentId);
         $stmt->execute();
         $result = $stmt->get_result();
-
-        if ($result->num_rows === 0) {
-            ApiResponse::notFound('Family member not found or access denied');
-        }
-
+        if ($result->num_rows === 0) ApiResponse::notFound('Family member not found or access denied');
         return $result->fetch_assoc();
     }
 
-    // ─────────────────────────────────────────────
-    // Vehicles
-    // ─────────────────────────────────────────────
+    // ─── VEHICLES ──────────────────────────────────────────────────
 
-    private function handleVehicles($method, $id) {
+    private function handleVehicles($method, $id, $residentId) {
+        if (!$residentId) {
+            ApiResponse::error('You must be an approved resident to manage vehicles', 403);
+            return;
+        }
         switch ($method) {
             case 'GET':
-                $this->listVehicles();
+                $this->listVehicles($residentId);
                 break;
             case 'POST':
-                $this->addVehicle();
+                $this->addVehicle($residentId);
                 break;
             case 'PUT':
-                if (!$id) ApiResponse::error('Vehicle ID is required');
-                $this->updateVehicle($id);
+                if (!$id) ApiResponse::error('Vehicle ID is required', 400);
+                $this->updateVehicle($id, $residentId);
                 break;
             case 'DELETE':
-                if (!$id) ApiResponse::error('Vehicle ID is required');
-                $this->deleteVehicle($id);
+                if (!$id) ApiResponse::error('Vehicle ID is required', 400);
+                $this->deleteVehicle($id, $residentId);
                 break;
             default:
                 ApiResponse::error('Method not allowed', 405);
         }
     }
 
-    /**
-     * GET /resident/vehicles
-     * List all vehicles for the current resident.
-     */
-    private function listVehicles() {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
+    private function listVehicles($residentId) {
         $stmt = $this->conn->prepare(
-            "SELECT id, resident_id, vehicle_type, vehicle_number, model, color
+            "SELECT id, resident_id, vehicle_type, vehicle_number, model, color, created_at
              FROM tbl_vehicle
              WHERE resident_id = ?
              ORDER BY vehicle_number ASC"
@@ -349,28 +268,72 @@ class ResidentHandler {
         $stmt->bind_param('i', $residentId);
         $stmt->execute();
         $result = $stmt->get_result();
-
         $vehicles = [];
         while ($row = $result->fetch_assoc()) {
             $row['id'] = (int)$row['id'];
             $row['resident_id'] = (int)$row['resident_id'];
             $vehicles[] = $row;
         }
-
         ApiResponse::success($vehicles, 'Vehicles retrieved');
     }
 
-    /**
-     * POST /resident/vehicles
-     * Add a new vehicle.
-     */
-    private function addVehicle() {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
+    private function addVehicle($residentId) {
+        $vehicleType = sanitizeInput($this->input['vehicle_type'] ?? '');
+        $vehicleNumber = sanitizeInput($this->input['vehicle_number'] ?? '');
+        $model = sanitizeInput($this->input['model'] ?? '');
+        $color = sanitizeInput($this->input['color'] ?? '');
 
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
+        $allowedTypes = ['car', 'bike', 'scooter', 'bicycle', 'other'];
+        if (empty($vehicleType) || !in_array($vehicleType, $allowedTypes)) {
+            ApiResponse::error('Valid vehicle type is required (' . implode(', ', $allowedTypes) . ')', 400);
+        }
+        if (empty($vehicleNumber)) {
+            ApiResponse::error('Vehicle number is required', 400);
+        }
+
+        $dupStmt = $this->conn->prepare("SELECT id FROM tbl_vehicle WHERE vehicle_number = ?");
+        $dupStmt->bind_param('s', $vehicleNumber);
+        $dupStmt->execute();
+        if ($dupStmt->get_result()->num_rows > 0) {
+            ApiResponse::error('Vehicle number already registered', 400);
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $maxStmt = $this->conn->query("SELECT MAX(id) AS max_id FROM tbl_vehicle");
+            $row = $maxStmt->fetch_assoc();
+            $newId = ($row['max_id'] ?? 0) + 1;
+
+            $stmt = $this->conn->prepare(
+                "INSERT INTO tbl_vehicle (id, resident_id, vehicle_type, vehicle_number, model, color)
+                 VALUES (?, ?, ?, ?, ?, ?)"
+            );
+            $stmt->bind_param('iissss', $newId, $residentId, $vehicleType, $vehicleNumber, $model, $color);
+            if (!$stmt->execute()) throw new Exception('Execute error: ' . $stmt->error);
+            $stmt->close();
+            $this->conn->commit();
+
+            ApiResponse::created([
+                'id' => $newId,
+                'resident_id' => $residentId,
+                'vehicle_type' => $vehicleType,
+                'vehicle_number' => $vehicleNumber,
+                'model' => $model,
+                'color' => $color
+            ], 'Vehicle added successfully');
+
+        } catch (Exception $e) {
+            $this->conn->rollback();
+            ApiResponse::error('Failed to add vehicle: ' . $e->getMessage(), 500);
+        }
+    }
+
+    private function updateVehicle($vehicleId, $residentId) {
+        $checkStmt = $this->conn->prepare("SELECT id FROM tbl_vehicle WHERE id = ? AND resident_id = ?");
+        $checkStmt->bind_param('ii', $vehicleId, $residentId);
+        $checkStmt->execute();
+        if ($checkStmt->get_result()->num_rows === 0) {
+            ApiResponse::notFound('Vehicle not found or access denied');
         }
 
         $vehicleType = sanitizeInput($this->input['vehicle_type'] ?? '');
@@ -378,94 +341,42 @@ class ResidentHandler {
         $model = sanitizeInput($this->input['model'] ?? '');
         $color = sanitizeInput($this->input['color'] ?? '');
 
-        // Validation
         $allowedTypes = ['car', 'bike', 'scooter', 'bicycle', 'other'];
-        if (empty($vehicleType) || !in_array($vehicleType, $allowedTypes)) {
-            ApiResponse::error('Valid vehicle type is required (' . implode(', ', $allowedTypes) . ')');
+        if (!empty($vehicleType) && !in_array($vehicleType, $allowedTypes)) {
+            ApiResponse::error('Valid vehicle type required (' . implode(', ', $allowedTypes) . ')', 400);
         }
         if (empty($vehicleNumber)) {
-            ApiResponse::error('Vehicle number is required');
+            ApiResponse::error('Vehicle number is required', 400);
         }
 
-        // Check for duplicate vehicle number across the system
-        $dupStmt = $this->conn->prepare(
-            "SELECT id FROM tbl_vehicle WHERE vehicle_number = ?"
-        );
-        $dupStmt->bind_param('s', $vehicleNumber);
-        $dupStmt->execute();
-        if ($dupStmt->get_result()->num_rows > 0) {
-            ApiResponse::error('Vehicle number already registered');
-        }
-
-        $stmt = $this->conn->prepare(
-            "INSERT INTO tbl_vehicle (resident_id, vehicle_type, vehicle_number, model, color)
-             VALUES (?, ?, ?, ?, ?)"
-        );
-        $stmt->bind_param('issss', $residentId, $vehicleType, $vehicleNumber, $model, $color);
-
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to add vehicle', 500);
-        }
-
-        $vehicleId = $stmt->insert_id;
-
-        ApiResponse::created([
-            'id' => $vehicleId,
-            'resident_id' => $residentId,
-            'vehicle_type' => $vehicleType,
-            'vehicle_number' => $vehicleNumber,
-            'model' => $model,
-            'color' => $color
-        ], 'Vehicle added successfully');
-    }
-
-    /**
-     * PUT /resident/vehicles/{id}
-     * Update an existing vehicle. Verifies ownership.
-     */
-    private function updateVehicle($vehicleId) {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
-        // Verify ownership
-        $vehicle = $this->verifyVehicleOwnership($vehicleId, $residentId);
-
-        $vehicleType = sanitizeInput($this->input['vehicle_type'] ?? $vehicle['vehicle_type']);
-        $vehicleNumber = sanitizeInput($this->input['vehicle_number'] ?? $vehicle['vehicle_number']);
-        $model = sanitizeInput($this->input['model'] ?? $vehicle['model']);
-        $color = sanitizeInput($this->input['color'] ?? $vehicle['color']);
-
-        $allowedTypes = ['car', 'bike', 'scooter', 'bicycle', 'other'];
-        if (!in_array($vehicleType, $allowedTypes)) {
-            ApiResponse::error('Valid vehicle type is required (' . implode(', ', $allowedTypes) . ')');
-        }
-        if (empty($vehicleNumber)) {
-            ApiResponse::error('Vehicle number is required');
-        }
-
-        // Check for duplicate vehicle number (exclude current vehicle)
-        $dupStmt = $this->conn->prepare(
-            "SELECT id FROM tbl_vehicle WHERE vehicle_number = ? AND id != ?"
-        );
+        $dupStmt = $this->conn->prepare("SELECT id FROM tbl_vehicle WHERE vehicle_number = ? AND id != ?");
         $dupStmt->bind_param('si', $vehicleNumber, $vehicleId);
         $dupStmt->execute();
         if ($dupStmt->get_result()->num_rows > 0) {
-            ApiResponse::error('Vehicle number already registered to another vehicle');
+            ApiResponse::error('Vehicle number already registered to another vehicle', 400);
         }
 
-        $stmt = $this->conn->prepare(
-            "UPDATE tbl_vehicle SET vehicle_type = ?, vehicle_number = ?, model = ?, color = ?
-             WHERE id = ? AND resident_id = ?"
-        );
-        $stmt->bind_param('ssssii', $vehicleType, $vehicleNumber, $model, $color, $vehicleId, $residentId);
+        $updates = [];
+        $params = [];
+        $types = '';
+        if (!empty($vehicleType)) { $updates[] = 'vehicle_type = ?'; $params[] = $vehicleType; $types .= 's'; }
+        if (!empty($vehicleNumber)) { $updates[] = 'vehicle_number = ?'; $params[] = $vehicleNumber; $types .= 's'; }
+        if (!empty($model)) { $updates[] = 'model = ?'; $params[] = $model; $types .= 's'; }
+        if (!empty($color)) { $updates[] = 'color = ?'; $params[] = $color; $types .= 's'; }
 
+        if (empty($updates)) {
+            ApiResponse::error('No fields to update', 400);
+        }
+
+        $params[] = $vehicleId;
+        $params[] = $residentId;
+        $types .= 'ii';
+
+        $sql = "UPDATE tbl_vehicle SET " . implode(', ', $updates) . " WHERE id = ? AND resident_id = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to update vehicle', 500);
+            ApiResponse::error('Failed to update vehicle: ' . $stmt->error, 500);
         }
 
         ApiResponse::success([
@@ -478,55 +389,142 @@ class ResidentHandler {
         ], 'Vehicle updated successfully');
     }
 
-    /**
-     * DELETE /resident/vehicles/{id}
-     * Delete a vehicle. Verifies ownership.
-     */
-    private function deleteVehicle($vehicleId) {
-        $this->auth->authenticate();
-        $residentId = $this->auth->getResidentId();
-        $this->auth->requireSociety();
-
-        if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident');
-        }
-
-        // Verify ownership
-        $this->verifyVehicleOwnership($vehicleId, $residentId);
-
-        $stmt = $this->conn->prepare(
-            "DELETE FROM tbl_vehicle WHERE id = ? AND resident_id = ?"
-        );
-        $stmt->bind_param('ii', $vehicleId, $residentId);
-
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to delete vehicle', 500);
-        }
-
-        if ($stmt->affected_rows === 0) {
-            ApiResponse::notFound('Vehicle not found');
-        }
-
-        ApiResponse::success(null, 'Vehicle deleted successfully');
-    }
-
-    /**
-     * Verify that a vehicle belongs to the current resident.
-     */
-    private function verifyVehicleOwnership($vehicleId, $residentId) {
-        $stmt = $this->conn->prepare(
-            "SELECT id, vehicle_type, vehicle_number, model, color
-             FROM tbl_vehicle
-             WHERE id = ? AND resident_id = ?"
-        );
-        $stmt->bind_param('ii', $vehicleId, $residentId);
-        $stmt->execute();
-        $result = $stmt->get_result();
-
-        if ($result->num_rows === 0) {
+    private function deleteVehicle($vehicleId, $residentId) {
+        $checkStmt = $this->conn->prepare("SELECT id FROM tbl_vehicle WHERE id = ? AND resident_id = ?");
+        $checkStmt->bind_param('ii', $vehicleId, $residentId);
+        $checkStmt->execute();
+        if ($checkStmt->get_result()->num_rows === 0) {
             ApiResponse::notFound('Vehicle not found or access denied');
         }
 
-        return $result->fetch_assoc();
+        $stmt = $this->conn->prepare("DELETE FROM tbl_vehicle WHERE id = ? AND resident_id = ?");
+        $stmt->bind_param('ii', $vehicleId, $residentId);
+        if (!$stmt->execute()) {
+            ApiResponse::error('Failed to delete vehicle: ' . $stmt->error, 500);
+        }
+        ApiResponse::success(null, 'Vehicle deleted successfully');
+    }
+
+    // ─── MOVE-IN REQUESTS ──────────────────────────────────────────
+
+    private function moveInRequest() {
+        $user = $this->auth->authenticate();
+        $userId = $this->auth->getUserId();
+        $societyId = $this->auth->requireSociety();
+
+        $flatId = intval($this->input['flat_id'] ?? 0);
+        $residentType = sanitizeInput($this->input['resident_type'] ?? 'owner');
+        $isPrimary = isset($this->input['is_primary']) ? (int)$this->input['is_primary'] : 1;
+
+        if (!$flatId) ApiResponse::error('Flat ID is required', 400);
+        $allowedTypes = ['owner', 'tenant'];
+        if (!in_array($residentType, $allowedTypes)) {
+            ApiResponse::error('Invalid resident type. Allowed: owner, tenant', 400);
+        }
+
+        $checkFlat = $this->conn->prepare("SELECT id FROM tbl_flat WHERE id = ?");
+        if (!$checkFlat) ApiResponse::error('Failed to prepare flat check: ' . $this->conn->error, 500);
+        $checkFlat->bind_param('i', $flatId);
+        $checkFlat->execute();
+        if ($checkFlat->get_result()->num_rows === 0) ApiResponse::error('Invalid flat selected', 400);
+
+        if ($isPrimary) {
+            $checkPrimary = $this->conn->prepare("SELECT id FROM tbl_resident WHERE flat_id = ? AND is_primary = 1 AND status = 'approved'");
+            if (!$checkPrimary) ApiResponse::error('Failed to prepare primary check: ' . $this->conn->error, 500);
+            $checkPrimary->bind_param('i', $flatId);
+            $checkPrimary->execute();
+            if ($checkPrimary->get_result()->num_rows > 0) {
+                ApiResponse::error('This flat already has a primary resident', 400);
+            }
+        }
+
+        $stmt = $this->conn->prepare(
+            "INSERT INTO tbl_resident (user_id, society_id, flat_id, resident_type, is_primary, is_guard, move_in_date, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 0, NOW(), 'pending', NOW(), NOW())"
+        );
+        if (!$stmt) ApiResponse::error('Failed to prepare insert: ' . $this->conn->error, 500);
+        $stmt->bind_param('iiisi', $userId, $societyId, $flatId, $residentType, $isPrimary);
+        if (!$stmt->execute()) ApiResponse::error('Failed to execute insert: ' . $stmt->error, 500);
+        $newResidentId = $stmt->insert_id;
+
+        ApiResponse::created([
+            'resident_id' => $newResidentId,
+            'flat_id' => $flatId,
+            'resident_type' => $residentType,
+            'is_primary' => $isPrimary,
+            'status' => 'pending',
+            'message' => 'Move-in request submitted successfully.'
+        ], 'Move-in request sent');
+    }
+
+    private function listMoveRequests() {
+        $user = $this->auth->authenticate();
+        $userId = $this->auth->getUserId();
+
+        $stmt = $this->conn->prepare(
+            "SELECT r.id, r.flat_id, r.resident_type, r.is_primary, r.status, r.created_at,
+                    f.flat_number, t.name as tower_name
+             FROM tbl_resident r
+             LEFT JOIN tbl_flat f ON f.id = r.flat_id
+             LEFT JOIN tbl_tower t ON t.id = f.tower_id
+             WHERE r.user_id = ?
+             ORDER BY r.created_at DESC"
+        );
+        if (!$stmt) ApiResponse::error('Failed to prepare list query: ' . $this->conn->error, 500);
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $requests = [];
+        while ($row = $result->fetch_assoc()) {
+            $requests[] = [
+                'id' => (int)$row['id'],
+                'flat_id' => (int)$row['flat_id'],
+                'flat_number' => $row['flat_number'],
+                'tower_name' => $row['tower_name'],
+                'resident_type' => $row['resident_type'],
+                'is_primary' => (bool)$row['is_primary'],
+                'status' => $row['status'],
+                'created_at' => $row['created_at'],
+            ];
+        }
+        ApiResponse::success($requests, 'Move-in requests retrieved');
+    }
+
+    private function updateMoveRequestStatus($requestId) {
+        $user = $this->auth->authenticate();
+        $userId = $this->auth->getUserId();
+        $societyId = $this->auth->requireSociety();
+
+        $stmt = $this->conn->prepare("SELECT flat_id, status FROM tbl_resident WHERE id = ? AND society_id = ?");
+        $stmt->bind_param('ii', $requestId, $societyId);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        if ($result->num_rows === 0) ApiResponse::notFound('Request not found');
+        $request = $result->fetch_assoc();
+
+        $primaryStmt = $this->conn->prepare(
+            "SELECT id FROM tbl_resident WHERE flat_id = ? AND user_id = ? AND is_primary = 1 AND status = 'approved'"
+        );
+        $primaryStmt->bind_param('ii', $request['flat_id'], $userId);
+        $primaryStmt->execute();
+        if ($primaryStmt->get_result()->num_rows === 0) {
+            ApiResponse::forbidden('Only primary resident can approve/reject requests');
+        }
+
+        $newStatus = sanitizeInput($this->input['status'] ?? '');
+        if (!in_array($newStatus, ['approved', 'rejected'])) {
+            ApiResponse::error('Invalid status. Allowed: approved, rejected', 400);
+        }
+        if ($request['status'] !== 'pending') {
+            ApiResponse::error('Request already processed', 400);
+        }
+
+        $updateStmt = $this->conn->prepare("UPDATE tbl_resident SET status = ? WHERE id = ?");
+        $updateStmt->bind_param('si', $newStatus, $requestId);
+        if (!$updateStmt->execute()) {
+            ApiResponse::error('Failed to update request: ' . $updateStmt->error, 500);
+        }
+        ApiResponse::success(['status' => $newStatus], 'Request ' . $newStatus . ' successfully');
     }
 }
+?>

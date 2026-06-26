@@ -9,7 +9,7 @@ $activePage = 'societies';
 $societyId = intval($_GET['id'] ?? 0);
 if ($societyId <= 0) {
     $_SESSION['flash_error'] = 'Invalid society ID.';
-    header('Location: societies');
+    header('Location: societies.php');
     exit;
 }
 
@@ -38,7 +38,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['flash_error'] = 'An admin with this email already exists.';
             } else {
                 $hashedPassword = hashPassword($adminPassword);
-                $role = 'society_admin';
+                $role = trim($_POST['role'] ?? '');
+
+if (empty($role)) {
+    $_SESSION['flash_error'] = 'Please select a role.';
+}
 
                 $stmt = $conn->prepare("INSERT INTO tbl_admin (name, email, password_hash, role, society_id, phone, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
                 $stmt->bind_param('ssssis', $adminName, $adminEmail, $hashedPassword, $role, $societyId, $adminPhone);
@@ -61,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $checkStmt->close();
         }
-        header('Location: society_detail?id=' . $societyId);
+       header('Location: society_detail.php?id=' . $societyId);
         exit;
     }
 }
@@ -101,14 +105,14 @@ $residentCount = $resStmt->get_result()->fetch_assoc()['cnt'];
 $resStmt->close();
 
 // Subscription
-$subStmt = $conn->prepare("SELECT * FROM tbl_subscription WHERE society_id = ? ORDER BY end_date DESC LIMIT 1");
+$subStmt = $conn->prepare("SELECT * FROM tbl_subscription WHERE society_id = ? ORDER BY end_date ASC LIMIT 1");
 $subStmt->bind_param('i', $societyId);
 $subStmt->execute();
 $subscription = $subStmt->get_result()->fetch_assoc();
 $subStmt->close();
 
 // Society admins
-$adminStmt = $conn->prepare("SELECT * FROM tbl_admin WHERE society_id = ? ORDER BY created_at DESC");
+$adminStmt = $conn->prepare("SELECT * FROM tbl_admin WHERE society_id = ? ORDER BY created_at ASC");
 $adminStmt->bind_param('i', $societyId);
 $adminStmt->execute();
 $admins = $adminStmt->get_result();
@@ -119,13 +123,62 @@ $pageTitle = htmlspecialchars($society['name']);
 include __DIR__ . '/includes/header.php';
 include __DIR__ . '/includes/sidebar.php';
 ?>
+<style>
+.table-card thead th {
+    font-size: 11px;
+    font-weight: 700;
+    color: #202122;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 9px 18px;
+    background: #f9fafb;
+    border-bottom: 1px solid #e9ecef;
+    white-space: nowrap;
+}
+.table-card tbody td {
+    font-size: 14px;
+    color: #141c23;
+    padding: 11px 18px;
+    border-bottom: 1px solid #f3f4f6;
+    vertical-align: middle;
+}
+.table-card .t-header-title i {
+    color: #49a1b8;
+    font-size: 16px;
+}
+.stat-value{
+    font-size: 1.6rem !important;
+    font-weight: 500 !important;
+    color: #1f2937;
+}
 
+.stat-label{
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+}
+.badge-active{
+    background:#ecfdf5;
+    color:#059669;
+    border:1px solid #a7f3d0;
+    padding:4px 10px;
+    border-radius:999px;
+}
+
+.badge-suspended{
+    background:#fef2f2;
+    color:#dc2626;
+    border:1px solid #fecaca;
+    padding:4px 10px;
+    border-radius:999px;
+}
+</style>
 <div class="page-header">
     <h1><i class="fas fa-building me-2"></i><?php echo htmlspecialchars($society['name']); ?></h1>
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="dashboard">Dashboard</a></li>
-            <li class="breadcrumb-item"><a href="societies">Societies</a></li>
+            <li class="breadcrumb-item"><a href="dashboard.php">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="societies.php">Societies</a></li>
             <li class="breadcrumb-item active"><?php echo htmlspecialchars($society['name']); ?></li>
         </ol>
     </nav>
@@ -232,7 +285,7 @@ include __DIR__ . '/includes/sidebar.php';
         <div class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead>
-                    <tr><th>#</th><th>Name</th><th>Floors</th><th>Flats</th><th>Created</th></tr>
+                    <tr><th>Sr No.</th><th>Name</th><th>Floors</th><th>Flats</th><th>Created</th></tr>
                 </thead>
                 <tbody>
                     <?php if ($towers->num_rows > 0): ?>
@@ -258,15 +311,15 @@ include __DIR__ . '/includes/sidebar.php';
 <div class="card table-card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="fas fa-users-cog me-2"></i>Society Admins</span>
-        <button class="btn btn-sm btn-xrda3" data-bs-toggle="modal" data-bs-target="#createAdminModal">
-            <i class="fas fa-plus me-1"></i>Create Admin
-        </button>
+        <button class="btn btn-primary text-white" data-bs-toggle="modal" data-bs-target="#createAdminModal">
+    <i class="fas fa-plus me-1"></i>Create Admin
+</button>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead>
-                    <tr><th>#</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th></tr>
+                    <tr><th>Sr No.</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th></tr>
                 </thead>
                 <tbody>
                     <?php if ($admins->num_rows > 0): ?>
@@ -309,6 +362,15 @@ include __DIR__ . '/includes/sidebar.php';
                         <input type="email" name="admin_email" class="form-control" required>
                     </div>
                     <div class="mb-3">
+    <label class="form-label">Role <span class="text-danger">*</span></label>
+    <select name="role" class="form-select" required>
+        <option value="">Select Role</option>
+        <option value="society_admin">Society Admin</option>
+        <option value="manager">Manager</option>
+        <option value="committee_member">Committee Member</option>
+    </select>
+</div>
+                    <div class="mb-3">
                         <label class="form-label">Password <span class="text-danger">*</span></label>
                         <input type="password" name="admin_password" class="form-control" minlength="6" required>
                     </div>
@@ -318,14 +380,28 @@ include __DIR__ . '/includes/sidebar.php';
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-xrda3">Create Admin</button>
+                    <button type="button" class="btn btn-secondary text-white" data-bs-dismiss="modal">Cancel</button>
+                   <button type="submit" id="createAdminBtn" class="btn btn-success text-white">
+    Create Admin
+</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.querySelector('#createAdminModal form');
+    const btn = document.getElementById('createAdminBtn');
+
+    form.addEventListener('submit', function () {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Creating...';
+    });
+});
+</script>
 <?php
 $conn->close();
 include __DIR__ . '/includes/footer.php';

@@ -21,8 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['flash_error'] = 'Name, email, and password are required.';
         } elseif (!validateEmail($email)) {
             $_SESSION['flash_error'] = 'Invalid email address.';
-        } elseif (strlen($password) < 6) {
-            $_SESSION['flash_error'] = 'Password must be at least 6 characters.';
+        } elseif (strlen($password) < 5) {
+            $_SESSION['flash_error'] = 'Password must be at least 5 characters.';
         } elseif (!in_array($role, ['super_admin', 'society_admin', 'committee_member'])) {
             $_SESSION['flash_error'] = 'Invalid role.';
         } else {
@@ -55,28 +55,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $checkStmt->close();
         }
-        header('Location: admins');
+        header('Location: admins.php');
         exit;
     }
 
     if ($action === 'reset_password') {
-        $adminId = intval($_POST['admin_id'] ?? 0);
+        $adminId     = intval($_POST['admin_id'] ?? 0);
+        $oldPassword = $_POST['old_password'] ?? '';
         $newPassword = $_POST['new_password'] ?? '';
 
-        if ($adminId <= 0 || strlen($newPassword) < 6) {
-            $_SESSION['flash_error'] = 'Valid admin and password (min 6 chars) required.';
+        if ($adminId <= 0 || empty($oldPassword) || strlen($newPassword) < 5) {
+            $_SESSION['flash_error'] = 'Valid admin and password (min 5 chars) required.';
         } else {
-            $hashed = hashPassword($newPassword);
-            $stmt = $conn->prepare("UPDATE tbl_admin SET password_hash = ? WHERE id = ?");
-            $stmt->bind_param('si', $hashed, $adminId);
-            if ($stmt->execute()) {
-                $_SESSION['flash_success'] = 'Password reset successfully.';
+            $fetchStmt = $conn->prepare("SELECT password_hash FROM tbl_admin WHERE id = ?");
+            $fetchStmt->bind_param('i', $adminId);
+            $fetchStmt->execute();
+            $fetchResult = $fetchStmt->get_result()->fetch_assoc();
+            $fetchStmt->close();
+
+            if (!$fetchResult) {
+                $_SESSION['flash_error'] = 'Admin not found.';
+            } elseif (!password_verify($oldPassword, $fetchResult['password_hash'])) {
+                $_SESSION['flash_error'] = 'Old password is incorrect.';
+            } elseif ($oldPassword === $newPassword) {
+                $_SESSION['flash_error'] = 'New password must be different from old password.';
             } else {
-                $_SESSION['flash_error'] = 'Failed to reset password.';
+                $hashed = hashPassword($newPassword);
+                $stmt = $conn->prepare("UPDATE tbl_admin SET password_hash = ?, updated_at = NOW() WHERE id = ?");
+                $stmt->bind_param('si', $hashed, $adminId);
+                if ($stmt->execute()) {
+                    $_SESSION['flash_success'] = 'Password reset successfully.';
+                } else {
+                    $_SESSION['flash_error'] = 'Failed to reset password.';
+                }
+                $stmt->close();
             }
-            $stmt->close();
         }
-        header('Location: admins');
+        header('Location: admins.php');
         exit;
     }
 
@@ -85,7 +100,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newStatus = $_POST['new_status'] ?? '';
 
         if ($adminId > 0 && in_array($newStatus, ['active', 'inactive'])) {
-            // Prevent deactivating self
             if ($adminId === (int)$_SESSION['admin_id'] && $newStatus !== 'active') {
                 $_SESSION['flash_error'] = 'You cannot deactivate your own account.';
             } else {
@@ -97,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
             }
         }
-        header('Location: admins');
+        header('Location: admins.php');
         exit;
     }
 }
@@ -114,7 +128,7 @@ $totalPages = max(1, ceil($totalRows / $perPage));
 $stmt = $conn->prepare("SELECT a.*, s.name AS society_name
     FROM tbl_admin a
     LEFT JOIN tbl_society s ON a.society_id = s.id
-    ORDER BY a.created_at DESC LIMIT ? OFFSET ?");
+    ORDER BY a.created_at ASC LIMIT ? OFFSET ?");
 $stmt->bind_param('ii', $perPage, $offset);
 $stmt->execute();
 $adminList = $stmt->get_result();
@@ -126,19 +140,102 @@ $societyList = $conn->query("SELECT id, name FROM tbl_society ORDER BY name");
 include __DIR__ . '/includes/header.php';
 include __DIR__ . '/includes/sidebar.php';
 ?>
+<style>
+    .table-card thead th {
+    font-size: 11px;
+    font-weight: 700;
+    color: #202122;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 9px 18px;
+    background: #f9fafb;
+    border-bottom: 1px solid #e9ecef;
+    white-space: nowrap;
+}
+.table-card tbody td {
+    font-size: 14px;
+    color: #141c23;
+    padding: 11px 18px;
+    border-bottom: 1px solid #f3f4f6;
+    vertical-align: middle;
+}
+.btn-primary{
+    background:#0d6efd;
+    border-color:#0d6efd;
+    color:#fff;
+    font-weight:600;
+}
 
-<div class="page-header d-flex justify-content-between align-items-center">
+.btn-primary:hover{
+    background:#0b5ed7;
+    border-color:#0a58ca;
+    color:#fff;
+}
+.badge-active{
+    background:#e8f7ee;
+    color:#1e7e34;
+    font-weight:600;
+    padding:6px 12px;
+    border-radius:20px;
+}
+
+.badge-inactive{
+    background:#fdeaea;
+    color:#dc3545;
+    font-weight:600;
+    padding:6px 12px;
+    border-radius:20px;
+}
+.role-super-admin,
+.role-society-admin,
+.role-committee-member{
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 20px;
+    display: inline-block;
+    font-size: 13px;
+}
+
+.role-super-admin{
+    background: #fdeaea;
+    color: #d00217;
+}
+
+.role-society-admin{
+    background: #d0c6fc;
+    color: #150460;
+}
+
+.role-committee-member{
+    background: #fabece;
+    color: #4b0216;
+}
+.action-btn{
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 4px 8px;
+}
+
+.action-btn:hover{
+    background: transparent !important;
+}
+
+.btn-group .btn:hover{
+    background: transparent;
+}
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 -mt-4">
     <div>
-        <h1><i class="fas fa-users-cog me-2"></i>Admin Users</h1>
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="dashboard">Dashboard</a></li>
-                <li class="breadcrumb-item active">Admin Users</li>
-            </ol>
-        </nav>
+        <h1 class="text-xl font-bold text-slate-800">Admin</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Admin User</p>
     </div>
-    <button class="btn btn-xrda3" data-bs-toggle="modal" data-bs-target="#addAdminModal">
-        <i class="fas fa-plus me-1"></i>Add Admin
+
+    <button class="btn btn-primary"
+            data-bs-toggle="modal"
+            data-bs-target="#addAdminModal">
+        <i class="fas fa-plus me-1"></i> Add Admin
     </button>
 </div>
 
@@ -148,7 +245,7 @@ include __DIR__ . '/includes/sidebar.php';
             <table class="table table-hover mb-0">
                 <thead>
                     <tr>
-                        <th>#</th>
+                        <th>Sr No.</th>
                         <th>Name</th>
                         <th>Email</th>
                         <th>Role</th>
@@ -167,9 +264,15 @@ include __DIR__ . '/includes/sidebar.php';
                             <td><?php echo htmlspecialchars($row['email']); ?></td>
                             <td>
                                 <?php
-                                $roleBadge = $row['role'] === 'super_admin' ? 'bg-danger' : ($row['role'] === 'society_admin' ? 'bg-primary' : 'bg-info');
-                                ?>
-                                <span class="badge <?php echo $roleBadge; ?>"><?php echo htmlspecialchars($row['role']); ?></span>
+$roleBadge = $row['role'] === 'super_admin'
+    ? 'role-super-admin'
+    : ($row['role'] === 'society_admin'
+        ? 'role-society-admin'
+        : 'role-committee-member');
+?>
+<span class="<?php echo $roleBadge; ?>">
+    <?php echo ucwords(str_replace('_', ' ', $row['role'])); ?>
+</span>
                             </td>
                             <td>
                                 <?php if ($row['society_name']): ?>
@@ -181,14 +284,16 @@ include __DIR__ . '/includes/sidebar.php';
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <span class="badge badge-<?php echo $row['status']; ?>"><?php echo ucfirst($row['status']); ?></span>
+                                <span class="badge-<?php echo strtolower($row['status']); ?>">
+    <?php echo ucfirst($row['status']); ?>
+</span>
                             </td>
                             <td><?php echo $row['last_login'] ? date('d M Y H:i', strtotime($row['last_login'])) : 'Never'; ?></td>
                             <td>
                                 <div class="btn-group btn-group-sm">
-                                    <button class="btn btn-outline-warning reset-pwd-btn"
-                                        data-id="<?php echo (int)$row['id']; ?>"
-                                        data-name="<?php echo htmlspecialchars($row['name']); ?>"
+                                    <button type="button"
+                                        class="btn action-btn text-warning"
+                                        onclick="openResetModal(<?php echo (int)$row['id']; ?>)"
                                         title="Reset Password">
                                         <i class="fas fa-key"></i>
                                     </button>
@@ -198,14 +303,14 @@ include __DIR__ . '/includes/sidebar.php';
                                                 <input type="hidden" name="action" value="toggle_status">
                                                 <input type="hidden" name="admin_id" value="<?php echo (int)$row['id']; ?>">
                                                 <input type="hidden" name="new_status" value="inactive">
-                                                <button type="submit" class="btn btn-outline-danger" title="Deactivate"><i class="fas fa-user-slash"></i></button>
+                                                <button type="submit" class="btn action-btn text-danger" title="Deactivate"><i class="fas fa-user-slash"></i></button>
                                             </form>
                                         <?php else: ?>
                                             <form method="POST" class="d-inline" onsubmit="return confirm('Activate this admin?');">
                                                 <input type="hidden" name="action" value="toggle_status">
                                                 <input type="hidden" name="admin_id" value="<?php echo (int)$row['id']; ?>">
                                                 <input type="hidden" name="new_status" value="active">
-                                                <button type="submit" class="btn btn-outline-success" title="Activate"><i class="fas fa-user-check"></i></button>
+                                                <button type="submit" class="btn action-btn text-success" title="Activate"><i class="fas fa-user-check"></i></button>
                                             </form>
                                         <?php endif; ?>
                                     <?php endif; ?>
@@ -297,57 +402,129 @@ include __DIR__ . '/includes/sidebar.php';
 
 <!-- Reset Password Modal -->
 <div class="modal fade" id="resetPwdModal" tabindex="-1">
-    <div class="modal-dialog modal-sm">
+    <div class="modal-dialog">
         <div class="modal-content">
+
             <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-key me-2"></i>Reset Password</h5>
+                <h5 class="modal-title">
+                    <i class="fas fa-key me-2"></i>Reset Password
+                </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
+
             <form method="POST">
                 <div class="modal-body">
+
                     <input type="hidden" name="action" value="reset_password">
                     <input type="hidden" name="admin_id" id="reset_admin_id">
-                    <p class="text-muted small">Resetting password for: <strong id="reset_admin_name"></strong></p>
+
+                    <div class="mb-3">
+                        <label class="form-label">Old Password <span class="text-danger">*</span></label>
+                        <input type="password"
+                               name="old_password"
+                               id="old_password"
+                               class="form-control"
+                               required>
+                        <small class="text-primary">Forgot Password?</small>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label">New Password <span class="text-danger">*</span></label>
-                        <input type="password" name="new_password" class="form-control" minlength="6" required>
+                        <input type="password"
+                               name="new_password"
+                               id="new_password"
+                               class="form-control"
+                               minlength="5"
+                               required>
                     </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Confirm Password <span class="text-danger">*</span></label>
+                        <input type="password"
+                               name="confirm_password"
+                               id="confirm_password"
+                               class="form-control"
+                               minlength="5"
+                               required>
+                        <small id="matchMsg" class="text-danger"></small>
+                    </div>
+
                 </div>
+
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-warning">Reset</button>
+                    <button type="submit" class="btn btn-warning" id="resetBtn">Reset Password</button>
                 </div>
             </form>
+
         </div>
     </div>
 </div>
 
-<?php
-$conn->close();
-
-$extraScripts = <<<'JS'
+<!-- Scripts placed directly here, NOT in $extraScripts -->
 <script>
-$(document).ready(function() {
-    // Show/hide society dropdown based on role
-    $('#adminRoleSelect').on('change', function() {
-        if ($(this).val() === 'super_admin') {
-            $('#societySelectGroup').hide();
-            $('#adminSocietySelect').val('0');
-        } else {
-            $('#societySelectGroup').show();
-        }
-    });
+function openResetModal(adminId) {
+    document.getElementById('reset_admin_id').value  = adminId;
+    document.getElementById('old_password').value    = '';
+    document.getElementById('new_password').value    = '';
+    document.getElementById('confirm_password').value = '';
+    document.getElementById('matchMsg').innerHTML     = '';
+    var modal = new bootstrap.Modal(document.getElementById('resetPwdModal'));
+    modal.show();
+}
 
-    // Reset password modal
-    $('.reset-pwd-btn').on('click', function() {
-        $('#reset_admin_id').val($(this).data('id'));
-        $('#reset_admin_name').text($(this).data('name'));
-        var modal = new bootstrap.Modal(document.getElementById('resetPwdModal'));
-        modal.show();
-    });
+document.addEventListener('DOMContentLoaded', function () {
+
+    // Role change
+    const roleSelect   = document.getElementById('adminRoleSelect');
+    const societyGroup = document.getElementById('societySelectGroup');
+    const societySelect = document.getElementById('adminSocietySelect');
+
+    function toggleSociety() {
+        if (!roleSelect) return;
+        if (roleSelect.value === 'super_admin') {
+            societyGroup.style.display = 'none';
+            societySelect.value = '0';
+        } else {
+            societyGroup.style.display = 'block';
+        }
+    }
+
+    if (roleSelect) {
+        toggleSociety();
+        roleSelect.addEventListener('change', toggleSociety);
+    }
+
+    // Reset Password validation
+    const resetBtn = document.getElementById('resetBtn');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function(e) {
+
+            const oldPass     = document.getElementById('old_password').value;
+            const newPass     = document.getElementById('new_password').value;
+            const confirmPass = document.getElementById('confirm_password').value;
+            const matchMsg    = document.getElementById('matchMsg');
+
+            if (oldPass === newPass) {
+                e.preventDefault();
+                matchMsg.innerHTML = "New password must be different from the old password.";
+                return;
+            }
+
+            if (newPass !== confirmPass) {
+                e.preventDefault();
+                matchMsg.innerHTML = "New Password and Confirm Password do not match.";
+                return;
+            }
+
+            matchMsg.innerHTML = "";
+        });
+    }
+
 });
 </script>
-JS;
 
+<?php
 include __DIR__ . '/includes/footer.php';
+$conn->close();
 ?>

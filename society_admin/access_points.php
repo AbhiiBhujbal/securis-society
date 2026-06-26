@@ -16,8 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($device_category === '') $device_category = null;
         if ($name !== '') {
             $stmt = $conn->prepare(
-                "INSERT INTO tbl_access_point (society_id, name, type, location, device_id, device_category, is_common)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)"
+               "INSERT INTO tbl_access_point (society_id, name, type, location, tuya_device_id, device_category, is_common)
+VALUES (?, ?, ?, ?, ?, ?, ?)"
             );
             $stmt->bind_param('isssssi', $society_id, $name, $type, $location, $device_id, $device_category, $is_common);
             $stmt->execute();
@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($device_category === '') $device_category = null;
         if ($ap_id > 0 && $name !== '') {
             $stmt = $conn->prepare(
-                "UPDATE tbl_access_point SET name = ?, type = ?, location = ?, device_id = ?, status = ?, device_category = ?, is_common = ? WHERE id = ? AND society_id = ?"
+                "UPDATE tbl_access_point SET name = ?, type = ?, location = ?, tuya_device_id = ?, status = ?, device_category = ?, is_common = ? WHERE id = ? AND society_id = ?"
             );
             $stmt->bind_param('ssssssiii', $name, $type, $location, $device_id, $status, $device_category, $is_common, $ap_id, $society_id);
             $stmt->execute();
@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    header('Location: access_points');
+    header('Location: access_points.php');
     exit;
 }
 
@@ -240,10 +240,10 @@ require_once 'includes/sidebar.php';
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     <?php
     $ap_stats = [
-        ['Total Gates',   $stat_gates,         'fa-door-closed',      'text-indigo-600', 'bg-indigo-50',  'access_points', 'border-indigo-200', 'hover:bg-indigo-50/60',  'hover:border-indigo-400', 'group-hover:bg-indigo-600 group-hover:text-white'],
-        ['Smart Locks',   $stat_smart_gates,   'fa-lock',             'text-emerald-600','bg-emerald-50', 'access_points', 'border-emerald-200','hover:bg-emerald-50/60', 'hover:border-emerald-400','group-hover:bg-emerald-600 group-hover:text-white'],
-        ['Entries Today', $stat_entries_today, 'fa-right-to-bracket', 'text-blue-600',   'bg-blue-50',    'access_points', 'border-blue-200',   'hover:bg-blue-50/60',    'hover:border-blue-400',   'group-hover:bg-blue-600 group-hover:text-white'],
-        ['Denied Today',  $stat_denied_today,  'fa-shield-halved',    'text-red-600',    'bg-red-50',     'access_points', 'border-red-200',    'hover:bg-red-50/60',     'hover:border-red-400',    'group-hover:bg-red-600 group-hover:text-white'],
+        ['Total Gates',   $stat_gates,         'fa-door-closed',      'text-indigo-600', 'bg-indigo-50',  'access_points.php', 'border-indigo-200', 'hover:bg-indigo-50/60',  'hover:border-indigo-400', 'group-hover:bg-indigo-600 group-hover:text-white'],
+        ['Smart Locks',   $stat_smart_gates,   'fa-lock',             'text-emerald-600','bg-emerald-50', 'access_points.php', 'border-emerald-200','hover:bg-emerald-50/60', 'hover:border-emerald-400','group-hover:bg-emerald-600 group-hover:text-white'],
+        ['Entries Today', $stat_entries_today, 'fa-right-to-bracket', 'text-blue-600',   'bg-blue-50',    'access_points.php', 'border-blue-200',   'hover:bg-blue-50/60',    'hover:border-blue-400',   'group-hover:bg-blue-600 group-hover:text-white'],
+        ['Denied Today',  $stat_denied_today,  'fa-shield-halved',    'text-red-600',    'bg-red-50',     'access_points.php', 'border-red-200',    'hover:bg-red-50/60',     'hover:border-red-400',    'group-hover:bg-red-600 group-hover:text-white'],
     ];
     foreach ($ap_stats as $s): ?>
     <a href="<?php echo $s[5]; ?>" class="bg-white rounded-xl border <?php echo $s[6]; ?> p-4 shadow-md hover:shadow-lg hover:-translate-y-0.5 <?php echo $s[7]; ?> <?php echo $s[8]; ?> transition-all no-underline block group">
@@ -309,7 +309,7 @@ require_once 'includes/sidebar.php';
                             data-name="<?php echo htmlspecialchars($ap['name']); ?>"
                             data-type="<?php echo $ap['type']; ?>"
                             data-location="<?php echo htmlspecialchars($ap['location'] ?? ''); ?>"
-                            data-device="<?php echo htmlspecialchars($ap['device_id'] ?? ''); ?>"
+                            data-device="<?php echo htmlspecialchars($ap['tuya_device_id'] ?? ''); ?>"
                             data-status="<?php echo $ap['status']; ?>"
                             data-category="<?php echo htmlspecialchars($ap['device_category'] ?? ''); ?>"
                             data-common="<?php echo $ap['is_common'] ?? 0; ?>">
@@ -538,7 +538,11 @@ if (!empty($common_aps)):
                 </div>
                 <div class="modal-footer border-t border-slate-100 px-5 py-3">
                     <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">Add</button>
+                   <button type="submit"
+        id="addAPBtn"
+        class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">
+    Add
+</button>
                 </div>
             </form>
     </div>
@@ -613,19 +617,29 @@ if (!empty($common_aps)):
 
 <script>
 $(document).ready(function() {
-    // Modal interaction logic removed. 
-    // If you plan to handle editing via a separate page, 
-    // you can use the code below:
+
+    // Existing Edit Modal Code
     $('.edit-ap').on('click', function() {
-        const id = $(this).data('id');
-        // window.location.href = 'edit_access.php?id=' + id;
+        $('#edit_ap_id').val($(this).data('id'));
+        $('#edit_ap_name').val($(this).data('name'));
+        $('#edit_ap_type').val($(this).data('type'));
+        $('#edit_ap_location').val($(this).data('location'));
+        $('#edit_ap_device').val($(this).data('device'));
+        $('#edit_ap_status').val($(this).data('status'));
+        $('#edit_device_category').val($(this).data('category'));
+
+        $('#edit_is_common').prop('checked', $(this).data('common') == 1);
+
+        $('#editAPModal').removeClass('hidden');
     });
 
-    // Delete functionality logic can be placed here
-    $('.delete-ap').on('click', function() {
-        if(confirm('Are you sure you want to delete this access point?')) {
-            // Your delete logic
-        }
+    // Add Access Point Loading
+    $('#addAPModal form').on('submit', function() {
+        const btn = $('#addAPBtn');
+
+        btn.prop('disabled', true);
+        btn.html('<i class="fas fa-spinner fa-spin mr-2"></i>Adding...');
     });
+
 });
-</script> 
+</script>

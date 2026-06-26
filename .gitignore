@@ -1,0 +1,7 @@
+include/dbconfig.php
+.env
+*.log
+uploads/
+*.save
+*.backup*
+test.txt

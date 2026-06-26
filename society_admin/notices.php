@@ -4,8 +4,37 @@ require_once __DIR__ . '/../include/dbconfig.php';
 require_once __DIR__ . '/../include/helpers.php';
 
 // Set Timezone for accurate expiry comparison
-date_default_timezone_set('Asia/Kolkata');
-$current_time = date('Y-m-d H:i:s');
+$dt = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
+$current_time = $dt->format('Y-m-d H:i:s');
+$current_datetime_local = $dt->format('Y-m-d\TH:i');
+
+
+// Auto update notice status
+$stmt = $conn->prepare("
+    UPDATE tbl_notice 
+    SET is_active = CASE 
+        WHEN expires_at IS NULL THEN 1
+        WHEN expires_at > ? THEN 1 
+        ELSE 0 
+    END
+    WHERE society_id = ?
+");
+$stmt->bind_param('si', $current_time, $society_id);
+$stmt->execute();
+$stmt->close();
+
+// Auto update poll status
+$stmt = $conn->prepare("
+    UPDATE tbl_poll 
+    SET is_active = CASE 
+        WHEN end_date > ? THEN 1 
+        ELSE 0 
+    END
+    WHERE society_id = ?
+");
+$stmt->bind_param('si', $current_time, $society_id);
+$stmt->execute();
+$stmt->close();
 
 $view = $_GET['view'] ?? 'all';
 
@@ -18,7 +47,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $type = $_POST['type'] ?? 'general';
         $tower_id = intval($_POST['tower_id'] ?? 0) ?: null;
         $expires_at = $_POST['expires_at'] ?? null;
-        if ($expires_at === '') $expires_at = null;
+       if ($expires_at !== null && $expires_at !== '') {
+    $expires_at = str_replace('T', ' ', $expires_at) . ':00';
+
+    if ($expires_at <= $current_time) {
+        $_SESSION['flash_error'] = 'Please select future date and time only.';
+        header("Location: notices.php?view=" . urlencode($view));
+        exit;
+    }
+} else {
+    $expires_at = null;
+}
 
         if ($title !== '' && $content !== '') {
             $stmt = $conn->prepare(
@@ -30,38 +69,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
             $_SESSION['flash_success'] = 'Notice posted successfully.';
         }
-    } elseif ($action === 'edit_notice') {
-        $notice_id = intval($_POST['notice_id'] ?? 0);
-        $title = trim($_POST['title'] ?? '');
-        $content = trim($_POST['content'] ?? '');
-        $type = $_POST['type'] ?? 'general';
-        $tower_id = intval($_POST['tower_id'] ?? 0) ?: null;
-        $is_active = isset($_POST['is_active']) ? 1 : 0;
-        $expires_at = $_POST['expires_at'] ?? null;
-        if ($expires_at === '') $expires_at = null;
+} elseif ($action === 'edit_notice') {
+    $notice_id = intval($_POST['notice_id'] ?? 0);
+    $title = trim($_POST['title'] ?? '');
+    $content = trim($_POST['content'] ?? '');
+    $type = $_POST['type'] ?? 'general';
+    $tower_id = intval($_POST['tower_id'] ?? 0) ?: null;
+    $expires_at = $_POST['expires_at'] ?? null;
 
-        if ($notice_id > 0 && $title !== '') {
-            $stmt = $conn->prepare(
-                "UPDATE tbl_notice SET title = ?, content = ?, type = ?, tower_id = ?, is_active = ?, expires_at = ? WHERE id = ? AND society_id = ?"
-            );
-            $stmt->bind_param('sssiiisi', $title, $content, $type, $tower_id, $is_active, $expires_at, $notice_id, $society_id);
-            $stmt->execute();
-            $stmt->close();
-            $_SESSION['flash_success'] = 'Notice updated.';
-        }
-    } elseif ($action === 'delete_notice') {
-        $notice_id = intval($_POST['notice_id'] ?? 0);
-        if ($notice_id > 0) {
-            $stmt = $conn->prepare("DELETE FROM tbl_notice WHERE id = ? AND society_id = ?");
-            $stmt->bind_param('ii', $notice_id, $society_id);
-            $stmt->execute();
-            $stmt->close();
-            $_SESSION['flash_success'] = 'Notice deleted.';
-        }
+  if ($expires_at !== null && $expires_at !== '') {
+    $expires_at = str_replace('T', ' ', $expires_at) . ':00';
+
+    if ($expires_at <= $current_time) {
+        $_SESSION['flash_error'] = 'Please select future date and time only.';
+        header("Location: notices.php?view=" . urlencode($view));
+        exit;
+    }
+} else {
+    $expires_at = null;
+}
+
+    $is_active = ($expires_at === null || $expires_at > $current_time) ? 1 : 0;
+
+    if ($notice_id > 0 && $title !== '') {
+        $stmt = $conn->prepare(
+            "UPDATE tbl_notice 
+             SET title = ?, content = ?, type = ?, tower_id = ?, is_active = ?, expires_at = ? 
+             WHERE id = ? AND society_id = ?"
+        );
+       $stmt->bind_param('sssiisii', $title, $content, $type, $tower_id, $is_active, $expires_at, $notice_id, $society_id);
+        $stmt->execute();
+        $stmt->close();
+        $_SESSION['flash_success'] = 'Notice updated.';
+    }
     } elseif ($action === 'add_poll') {
         $question = trim($_POST['question'] ?? '');
         $options = array_filter(array_map('trim', $_POST['options'] ?? []), function($v) { return $v !== ''; });
-        $end_date = $_POST['end_date'] ?? '';
+       $end_date = $_POST['end_date'] ?? '';
+
+if ($end_date !== '') {
+    $end_date = str_replace('T', ' ', $end_date) . ':00';
+
+    if ($end_date <= $current_time) {
+        $_SESSION['flash_error'] = 'Please select future date and time only.';
+        header("Location: notices.php?view=" . urlencode($view));
+        exit;
+    }
+}
 
         if ($question !== '' && count($options) >= 2 && $end_date !== '') {
             $options_json = json_encode(array_values($options));
@@ -74,31 +128,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
             $_SESSION['flash_success'] = 'Poll created successfully.';
         }
-    } elseif ($action === 'edit_poll') {
-        $poll_id = intval($_POST['poll_id'] ?? 0);
-        $question = trim($_POST['question'] ?? '');
-        $options = array_filter(array_map('trim', $_POST['options'] ?? []), function($v) { return $v !== ''; });
-        $end_date = $_POST['end_date'] ?? '';
+   } elseif ($action === 'edit_poll') {
+    $poll_id = intval($_POST['poll_id'] ?? 0);
+    $question = trim($_POST['question'] ?? '');
+    $options = array_filter(array_map('trim', $_POST['options'] ?? []), function($v) {
+        return $v !== '';
+    });
+    $end_date = $_POST['end_date'] ?? '';
 
-        if ($poll_id > 0 && $question !== '' && count($options) >= 2) {
-            $options_json = json_encode(array_values($options));
-            $stmt = $conn->prepare(
-                "UPDATE tbl_poll SET question = ?, options_json = ?, end_date = ? WHERE id = ? AND society_id = ?"
-            );
-            $stmt->bind_param('sssii', $question, $options_json, $end_date, $poll_id, $society_id);
-            $stmt->execute();
-            $stmt->close();
+    if ($end_date !== '') {
+        $end_date = str_replace('T', ' ', $end_date);
+
+        if (strlen($end_date) === 16) {
+            $end_date .= ':00';
+        }
+
+        if ($end_date <= $current_time) {
+            $_SESSION['flash_error'] = 'Please select future date and time only.';
+            header("Location: notices.php?view=" . urlencode($view));
+            exit;
+        }
+    }
+
+    if ($poll_id > 0 && $question !== '' && count($options) >= 2 && $end_date !== '') {
+        $options_json = json_encode(array_values($options));
+        $is_active = ($end_date > $current_time) ? 1 : 0;
+
+        $stmt = $conn->prepare(
+            "UPDATE tbl_poll 
+             SET question = ?, options_json = ?, end_date = ?, is_active = ?
+             WHERE id = ? AND society_id = ?"
+        );
+        $stmt->bind_param('sssiii', $question, $options_json, $end_date, $is_active, $poll_id, $society_id);
+        $stmt->execute();
+
+        if ($stmt->affected_rows >= 0) {
             $_SESSION['flash_success'] = 'Poll updated successfully.';
+        } else {
+            $_SESSION['flash_error'] = 'Poll not updated.';
         }
-    } elseif ($action === 'delete_poll') {
-        $poll_id = intval($_POST['poll_id'] ?? 0);
-        if ($poll_id > 0) {
-            $stmt = $conn->prepare("DELETE FROM tbl_poll WHERE id = ? AND society_id = ?");
-            $stmt->bind_param('ii', $poll_id, $society_id);
-            $stmt->execute();
-            $stmt->close();
-            $_SESSION['flash_success'] = 'Poll deleted.';
-        }
+
+        $stmt->close();
+    }
+} elseif ($action === 'delete_poll') {
+    $poll_id = intval($_POST['poll_id'] ?? 0);
+
+    if ($poll_id > 0) {
+        $stmt = $conn->prepare("DELETE FROM tbl_poll WHERE id = ? AND society_id = ?");
+        $stmt->bind_param('ii', $poll_id, $society_id);
+        $stmt->execute();
+        $stmt->close();
+
+        $_SESSION['flash_success'] = 'Poll deleted.';
+    }
     }
 
     header("Location: notices.php?view=" . urlencode($view));
@@ -119,7 +201,7 @@ $offset = ($page - 1) * $per_page;
 
 $notice_condition = "";
 if ($view === 'active_notices') {
-    $notice_condition = "AND is_active = 1 AND (expires_at IS NULL OR expires_at > '$current_time')";
+    $notice_condition = "AND n.is_active = 1 AND (n.expires_at IS NULL OR n.expires_at > '$current_time')";
 }
 
 $limit_notice = ($view === 'all') ? "LIMIT 3" : "";
@@ -134,14 +216,14 @@ $stmt = $conn->prepare(
      $limit_notice"
 );
 
-$stmt->bind_param('i', $society_id); 
+$stmt->bind_param('i', $society_id);
 $stmt->execute();
 $notices = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
 $poll_condition = "";
 if ($view === 'active_polls') {
-    $poll_condition = "AND end_date > '$current_time'";
+    $poll_condition = "AND p.is_active = 1 AND p.end_date > '$current_time'";
 }
 
 $limit_poll = ($view === 'all') ? "LIMIT 3" : "";
@@ -175,14 +257,28 @@ unset($poll);
 
 // Stat Counts
 $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_notice WHERE society_id = ?");
-$stmt->bind_param('i', $society_id); $stmt->execute(); $stat_total_notices = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
-$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_notice WHERE society_id = ? AND is_active = 1 AND (expires_at IS NULL OR expires_at > ?)");
-$stmt->bind_param('is', $society_id, $current_time); $stmt->execute(); $stat_active_notices = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
-$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_poll WHERE society_id = ?");
-$stmt->bind_param('i', $society_id); $stmt->execute(); $stat_polls = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
-$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_poll WHERE society_id = ? AND end_date > ?");
-$stmt->bind_param('is', $society_id, $current_time); $stmt->execute(); $stat_active_polls = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
+$stmt->bind_param('i', $society_id);
+$stmt->execute();
+$stat_total_notices = $stmt->get_result()->fetch_assoc()['cnt'];
+$stmt->close();
 
+$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_notice WHERE society_id = ? AND is_active = 1 AND (expires_at IS NULL OR expires_at > ?)");
+$stmt->bind_param('is', $society_id, $current_time);
+$stmt->execute();
+$stat_active_notices = $stmt->get_result()->fetch_assoc()['cnt'];
+$stmt->close();
+
+$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_poll WHERE society_id = ?");
+$stmt->bind_param('i', $society_id);
+$stmt->execute();
+$stat_polls = $stmt->get_result()->fetch_assoc()['cnt'];
+$stmt->close();
+
+$stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_poll WHERE society_id = ? AND is_active = 1 AND end_date > ?");
+$stmt->bind_param('is', $society_id, $current_time);
+$stmt->execute();
+$stat_active_polls = $stmt->get_result()->fetch_assoc()['cnt'];
+$stmt->close();
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
@@ -257,7 +353,15 @@ require_once 'includes/sidebar.php';
 </a>
     <?php endif; ?>
 
-    <h3 class="text-sm font-semibold text-slate-800">Notices</h3>
+    <h3 class="text-sm font-semibold text-slate-800">
+<?php
+if ($view === 'active_notices') {
+    echo 'Active Notices';
+} else {
+    echo 'All Notices';
+}
+?>
+</h3>
 </div>
             <div class="overflow-x-auto">
                 <table class="w-full">
@@ -276,11 +380,14 @@ require_once 'includes/sidebar.php';
                             <tr><td colspan="6" class="text-center text-slate-400 py-6 text-sm">No notices found.</td></tr>
                         <?php else: ?>
                             <?php foreach ($notices as $n): 
-                                $expired = (!empty($n['expires_at']) && $n['expires_at'] < $current_time);
+                               $expired = (!empty($n['expires_at']) && $n['expires_at'] <= $current_time);
                                 $is_really_active = ($n['is_active'] == 1 && !$expired);
                             ?>
                                 <tr class="border-b border-slate-50 hover:bg-slate-50/50">
-                                    <td class="px-5 py-2.5 text-sm text-slate-700 font-medium max-w-[200px] truncate"><?php echo htmlspecialchars($n['title']); ?></td>
+                               <td class="px-5 py-2.5 text-sm text-slate-700 font-medium max-w-[200px] truncate"
+    title="<?php echo htmlspecialchars($n['content']); ?>">
+    <?php echo htmlspecialchars($n['title']); ?>
+</td>
                                     <td class="px-5 py-2.5 text-sm"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500"><?php echo ucfirst($n['type']); ?></span></td>
                                     <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo $n['tower_name'] ? htmlspecialchars($n['tower_name']) : 'All'; ?></td>
                                     <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo formatDate($n['created_at']); ?></td>
@@ -288,7 +395,7 @@ require_once 'includes/sidebar.php';
                                         <?php if ($is_really_active): ?>
                                             <i class="fas fa-check-circle text-emerald-500"></i>
                                         <?php else: ?>
-                                            <i class="fas fa-times-circle text-slate-300"></i>
+                                            <i class="fas fa-times-circle text-orange-500"></i>
                                         <?php endif; ?>
                                     </td>
                                     <td class="px-5 py-2.5 text-sm">
@@ -336,14 +443,22 @@ require_once 'includes/sidebar.php';
 
     <?php endif; ?>
 
-    <h3 class="text-sm font-semibold text-slate-800">Polls</h3>
+    <h3 class="text-sm font-semibold text-slate-800">
+<?php
+if ($view === 'active_polls') {
+    echo 'Active Polls';
+} else {
+    echo 'All Polls';
+}
+?>
+</h3>
 </div>
             <div class="p-5">
                 <?php if (empty($polls)): ?>
                     <p class="text-slate-400 text-sm text-center">No polls found.</p>
                 <?php else: ?>
                     <?php foreach ($polls as $poll): 
-                        $poll_expired = ($poll['end_date'] < $current_time);
+$poll_expired = ($poll['end_date'] <= $current_time);
                     ?>
                         <div class="border border-slate-100 rounded-xl p-4 mb-3">
                             <div class="flex items-start justify-between mb-2">
@@ -369,12 +484,11 @@ require_once 'includes/sidebar.php';
                             <p class="text-xs text-slate-400 mb-2 flex items-center gap-2">
                                 Ends: <?php echo formatDate($poll['end_date']); ?> | Votes: <?php echo $poll['total_votes']; ?> |
                                 <?php if (!$poll_expired): ?>
-                                    <span class="text-emerald-500 font-semibold">Active</span>
-                                <?php else: ?>
-                                    <span class="text-red-400 font-semibold">Inactive</span>
-                                <?php endif; ?>
-                            </p>
-                            
+    <span class="text-emerald-500 font-semibold">Active</span>
+<?php else: ?>
+    <span class="text-orange-500 font-semibold">Inactive</span>
+<?php endif; ?>
+</p>
                             <?php if ($poll['total_votes'] > 0): ?>
                                 <div class="space-y-1.5">
                                     <?php foreach ($poll['options'] as $idx => $opt): ?>
@@ -505,10 +619,7 @@ require_once 'includes/sidebar.php';
                         <input type="datetime-local" name="expires_at" id="edit_notice_expires" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400">
                     </div>
                 </div>
-                <div class="flex items-center gap-2 mt-2">
-                    <input type="checkbox" name="is_active" id="edit_notice_active" class="rounded border-slate-300 text-indigo-500" value="1">
-                    <label for="edit_notice_active" class="text-sm text-slate-600 font-semibold">Active</label>
-                </div>
+                
             </div>
             <div class="modal-footer border-t border-slate-100 px-5 py-3 text-right">
                 <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
@@ -618,7 +729,7 @@ $(document).ready(function() {
         $('#edit_notice_type').val($(this).data('type'));
         $('#edit_notice_tower').val($(this).data('tower'));
         $('#edit_notice_expires').val($(this).data('expires'));
-        $('#edit_notice_active').prop('checked', $(this).data('active') == 1);
+      
         $('#editNoticeModal').removeClass('hidden');
     });
 
@@ -653,5 +764,27 @@ $(document).ready(function() {
             </div>
         `);
     });
+});
+$('form').on('submit', function() {
+    const btn = $(this).find('button[type="submit"]');
+    const action = $(this).find('input[name="action"]').val();
+
+    if (btn.length) {
+        if (action === 'edit_poll') {
+            btn.html('Updating...');
+        } else if (action === 'add_poll') {
+            btn.html('Creating...');
+        } else if (action === 'edit_notice') {
+            btn.html('Saving...');
+        } else if (action === 'add_notice') {
+            btn.html('Posting...');
+        }
+
+        btn.addClass('opacity-60 cursor-not-allowed');
+
+        setTimeout(function() {
+            btn.prop('disabled', true);
+        }, 100);
+    }
 });
 </script>

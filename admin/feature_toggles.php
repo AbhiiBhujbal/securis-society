@@ -26,7 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  VALUES (?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE is_enabled = ?, updated_by = ?"
             );
-            $stmt->bind_param('isiiii', $societyId, $featureKey, $isEnabled, $_SESSION['admin_id'], $isEnabled, $_SESSION['admin_id']);
+           $adminId = (int)($_SESSION['admin_id'] ?? 0);
+$stmt->bind_param('isiiii', $societyId, $featureKey, $isEnabled, $adminId, $isEnabled, $adminId);
             $stmt->execute();
             $stmt->close();
             $_SESSION['flash_success'] = "Override added for society #$societyId.";
@@ -42,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    header('Location: feature_toggles');
+    header('Location: feature_toggles.php');
     exit;
 }
 
@@ -83,9 +84,39 @@ $featureLabels = [
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
+<style>
+.table-card thead th,
+.table thead th {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    color: #202122 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 9px 18px !important;
+    background: #f9fafb !important;
+    border-bottom: 1px solid #e9ecef !important;
+    white-space: nowrap;
+}
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0"><i class="fas fa-toggle-on me-2"></i>Feature Toggles</h4>
+.table-card tbody td,
+.table tbody td {
+    font-size: 14px !important;
+    color: #141c23 !important;
+    padding: 11px 18px !important;
+    border-bottom: 1px solid #f3f4f6 !important;
+    vertical-align: middle;
+    background: #fff !important;
+}
+
+.table-hover tbody tr:hover td {
+    background: #f9fafb !important;
+}
+</style>
+<div class="flex items-center justify-between mb-8 -mt-4">
+    <div>
+        <h1 class="text-xl font-bold text-slate-800">Feature Toggle</h1>
+        <p class="text-sm text-slate-500 mt-0.5"> Feature Control & Management</p>
+    </div>
 </div>
 
 <!-- Global Defaults -->
@@ -96,7 +127,7 @@ require_once 'includes/sidebar.php';
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+           <table class="table table-hover table-card mb-0">
                 <thead>
                     <tr>
                         <th style="width:40%">Feature</th>
@@ -161,7 +192,7 @@ require_once 'includes/sidebar.php';
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover table-card mb-0">
                 <thead>
                     <tr>
                         <th>Society</th>

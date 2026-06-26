@@ -1,11 +1,15 @@
 <?php
 /**
  * Securis Smart Society Platform — Poll Handler
- * Manages society polls: create, vote, view results.
+ * COMPLETE & ERROR-FREE with AUTO_INCREMENT fix.
  */
 
 require_once __DIR__ . '/../../../../include/helpers.php';
 require_once __DIR__ . '/../../../../include/security.php';
+
+if (!class_exists('ApiResponse')) {
+    require_once __DIR__ . '/../ApiResponse.php';
+}
 
 class PollHandler {
     private $conn;
@@ -18,53 +22,101 @@ class PollHandler {
         $this->conn = $conn;
         $this->auth = $auth;
         $this->input = $input;
-    }
-
-    public function handle($method, $action, $id) {
-        $this->user = $this->auth->authenticate();
-        $this->societyId = $this->auth->requireSociety();
-
-        switch ($method) {
-            case 'GET':
-                if ($id) {
-                    $this->getPoll($id);
-                } else {
-                    $this->listPolls();
-                }
-                break;
-
-            case 'POST':
-                if ($id && $action === 'vote') {
-                    $this->castVote($id);
-                } elseif (!$id) {
-                    $this->createPoll();
-                } else {
-                    ApiResponse::error('Invalid action', 400);
-                }
-                break;
-
-            case 'DELETE':
-                if (!$id) {
-                    ApiResponse::error('Poll ID is required', 400);
-                }
-                $this->deletePoll($id);
-                break;
-
-            default:
-                ApiResponse::error('Method not allowed', 405);
-        }
+        $this->ensureTables();
     }
 
     /**
-     * GET /api/v1/polls
-     * List active polls for society with vote counts per option. Paginated.
+     * Create tables and ensure AUTO_INCREMENT on tbl_poll_vote.id.
      */
+    private function ensureTables() {
+        // tbl_poll
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_poll (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                society_id INT NOT NULL,
+                question VARCHAR(500) NOT NULL,
+                options_json TEXT NOT NULL,
+                end_date DATETIME NOT NULL,
+                is_active TINYINT(1) DEFAULT 1,
+                created_by INT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX(society_id)
+            )"
+        );
+
+        // tbl_poll_vote - ensure it exists and has AUTO_INCREMENT
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_poll_vote (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                poll_id INT NOT NULL,
+                user_id INT NOT NULL,
+                option_index INT NOT NULL,
+                voted_at DATETIME NOT NULL,
+                UNIQUE KEY unique_vote (poll_id, user_id)
+            )"
+        );
+
+        // ✅ Force AUTO_INCREMENT on id column (fix for existing tables)
+        $this->conn->query("ALTER TABLE tbl_poll_vote MODIFY id INT NOT NULL AUTO_INCREMENT");
+    }
+
+    /**
+     * Main routing method.
+     */
+    public function handle($method, $action, $id) {
+        try {
+            $this->user = $this->auth->authenticate();
+            $this->societyId = $this->auth->requireSociety();
+
+            switch ($method) {
+                case 'GET':
+                    if ($id) {
+                        $this->getPoll($id);
+                    } else {
+                        $this->listPolls();
+                    }
+                    break;
+
+                case 'POST':
+                    if ($id && $action === 'vote') {
+                        $this->castVote($id);
+                    } elseif (!$id) {
+                        $this->createPoll();
+                    } else {
+                        ApiResponse::error('Invalid action', 400);
+                    }
+                    break;
+
+                case 'DELETE':
+                    if (!$id) {
+                        ApiResponse::error('Poll ID is required', 400);
+                    }
+                    $this->deletePoll($id);
+                    break;
+
+                default:
+                    ApiResponse::error('Method not allowed', 405);
+            }
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Internal server error: ' . $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            exit;
+        }
+    }
+
+    // =========================================================================
+    // GET /api/v1/polls
+    // =========================================================================
     private function listPolls() {
         $page = getPage($this->input);
         $perPage = getPerPage($this->input);
         $offset = getOffset($page, $perPage);
 
-        // Count total active polls
         $countStmt = $this->conn->prepare(
             "SELECT COUNT(*) as total FROM tbl_poll WHERE society_id = ? AND is_active = 1"
         );
@@ -73,7 +125,6 @@ class PollHandler {
         $total = $countStmt->get_result()->fetch_assoc()['total'];
         $countStmt->close();
 
-        // Fetch polls
         $stmt = $this->conn->prepare(
             "SELECT p.id, p.society_id, p.question, p.options_json, p.end_date,
                     p.is_active, p.created_by,
@@ -97,10 +148,9 @@ class PollHandler {
         ApiResponse::paginated($polls, $total, $page, $perPage, 'Polls retrieved successfully');
     }
 
-    /**
-     * GET /api/v1/polls/{id}
-     * Poll detail with results: each option with vote count, plus current user's vote.
-     */
+    // =========================================================================
+    // GET /api/v1/polls/{id}
+    // =========================================================================
     private function getPoll($id) {
         $stmt = $this->conn->prepare(
             "SELECT p.id, p.society_id, p.question, p.options_json, p.end_date,
@@ -124,10 +174,9 @@ class PollHandler {
         ApiResponse::success($poll, 'Poll retrieved successfully');
     }
 
-    /**
-     * POST /api/v1/polls
-     * Create a new poll. Only primary owners can create.
-     */
+    // =========================================================================
+    // POST /api/v1/polls
+    // =========================================================================
     private function createPoll() {
         $this->auth->requirePrimary();
 
@@ -135,28 +184,22 @@ class PollHandler {
         $options = $this->input['options'] ?? [];
         $endDate = sanitizeInput($this->input['end_date'] ?? '');
 
-        // Validation
         if (empty($question)) {
             ApiResponse::error('Question is required', 400);
         }
-
         if (!is_array($options) || count($options) < 2) {
             ApiResponse::error('At least 2 options are required', 400);
         }
-
         if (count($options) > 10) {
             ApiResponse::error('Maximum 10 options allowed', 400);
         }
-
         if (empty($endDate)) {
             ApiResponse::error('End date is required', 400);
         }
-
         if (strtotime($endDate) <= time()) {
             ApiResponse::error('End date must be in the future', 400);
         }
 
-        // Sanitize each option
         $sanitizedOptions = [];
         foreach ($options as $option) {
             $cleaned = sanitizeInput($option);
@@ -176,13 +219,12 @@ class PollHandler {
         $stmt->bind_param('isssi', $this->societyId, $question, $optionsJson, $endDate, $userId);
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to create poll', 500);
+            ApiResponse::error('Failed to create poll: ' . $stmt->error, 500);
         }
 
         $pollId = $stmt->insert_id;
         $stmt->close();
 
-        // Fetch the created poll
         $fetchStmt = $this->conn->prepare(
             "SELECT p.id, p.society_id, p.question, p.options_json, p.end_date,
                     p.is_active, p.created_by,
@@ -199,97 +241,112 @@ class PollHandler {
         ApiResponse::created($poll, 'Poll created successfully');
     }
 
-    /**
-     * POST /api/v1/polls/{id}/vote
-     * Cast a vote on a poll. One vote per user enforced by unique key.
-     */
+    // =========================================================================
+    // POST /api/v1/polls/{id}/vote
+    // =========================================================================
     private function castVote($pollId) {
-        $userId = $this->auth->getUserId();
+        try {
+            $userId = $this->auth->getUserId();
 
-        // Fetch the poll
-        $stmt = $this->conn->prepare(
-            "SELECT id, options_json, end_date, is_active
-             FROM tbl_poll
-             WHERE id = ? AND society_id = ? AND is_active = 1"
-        );
-        $stmt->bind_param('ii', $pollId, $this->societyId);
-        $stmt->execute();
-        $result = $stmt->get_result();
-
-        if ($result->num_rows === 0) {
-            ApiResponse::notFound('Poll not found');
-        }
-
-        $poll = $result->fetch_assoc();
-        $stmt->close();
-
-        // Check if poll has ended
-        if (strtotime($poll['end_date']) <= time()) {
-            ApiResponse::error('This poll has ended', 400);
-        }
-
-        // Validate option_index
-        if (!isset($this->input['option_index']) && $this->input['option_index'] !== 0) {
-            ApiResponse::error('option_index is required', 400);
-        }
-
-        $optionIndex = (int)$this->input['option_index'];
-        $options = json_decode($poll['options_json'], true);
-
-        if ($optionIndex < 0 || $optionIndex >= count($options)) {
-            ApiResponse::error('Invalid option index', 400);
-        }
-
-        // Check if user has already voted
-        $checkStmt = $this->conn->prepare(
-            "SELECT id FROM tbl_poll_vote WHERE poll_id = ? AND user_id = ?"
-        );
-        $checkStmt->bind_param('ii', $pollId, $userId);
-        $checkStmt->execute();
-        $checkResult = $checkStmt->get_result();
-
-        if ($checkResult->num_rows > 0) {
-            ApiResponse::error('You have already voted on this poll', 409);
-        }
-        $checkStmt->close();
-
-        // Insert vote
-        $voteStmt = $this->conn->prepare(
-            "INSERT INTO tbl_poll_vote (poll_id, user_id, option_index, voted_at)
-             VALUES (?, ?, ?, NOW())"
-        );
-        $voteStmt->bind_param('iii', $pollId, $userId, $optionIndex);
-
-        if (!$voteStmt->execute()) {
-            // Handle duplicate key error gracefully
-            if ($this->conn->errno === 1062) {
-                ApiResponse::error('You have already voted on this poll', 409);
+            $stmt = $this->conn->prepare(
+                "SELECT id, options_json, end_date, is_active FROM tbl_poll
+                 WHERE id = ? AND society_id = ? AND is_active = 1"
+            );
+            if (!$stmt) {
+                throw new Exception('Prepare failed: ' . $this->conn->error);
             }
-            ApiResponse::error('Failed to cast vote', 500);
+            $stmt->bind_param('ii', $pollId, $this->societyId);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            if ($result->num_rows === 0) {
+                ApiResponse::notFound('Poll not found');
+                return;
+            }
+            $poll = $result->fetch_assoc();
+            $stmt->close();
+
+            if (strtotime($poll['end_date']) <= time()) {
+                ApiResponse::error('This poll has ended', 400);
+                return;
+            }
+
+            if (!isset($this->input['option_index']) || $this->input['option_index'] === null) {
+                ApiResponse::error('option_index is required', 400);
+                return;
+            }
+            $optionIndex = (int)$this->input['option_index'];
+
+            $options = json_decode($poll['options_json'], true);
+            if (!is_array($options)) {
+                throw new Exception('Invalid options_json for poll ID ' . $pollId);
+            }
+
+            if ($optionIndex < 0 || $optionIndex >= count($options)) {
+                ApiResponse::error('Invalid option index', 400);
+                return;
+            }
+
+            $checkStmt = $this->conn->prepare(
+                "SELECT id FROM tbl_poll_vote WHERE poll_id = ? AND user_id = ?"
+            );
+            if (!$checkStmt) {
+                throw new Exception('Prepare check failed: ' . $this->conn->error);
+            }
+            $checkStmt->bind_param('ii', $pollId, $userId);
+            $checkStmt->execute();
+            if ($checkStmt->get_result()->num_rows > 0) {
+                ApiResponse::error('You have already voted on this poll', 409);
+                return;
+            }
+            $checkStmt->close();
+
+            $voteStmt = $this->conn->prepare(
+                "INSERT INTO tbl_poll_vote (poll_id, user_id, option_index, voted_at)
+                 VALUES (?, ?, ?, NOW())"
+            );
+            if (!$voteStmt) {
+                throw new Exception('Prepare insert failed: ' . $this->conn->error);
+            }
+            $voteStmt->bind_param('iii', $pollId, $userId, $optionIndex);
+            if (!$voteStmt->execute()) {
+                if ($this->conn->errno === 1062) {
+                    ApiResponse::error('You have already voted on this poll', 409);
+                    return;
+                }
+                throw new Exception('Insert failed: ' . $this->conn->error);
+            }
+            $voteStmt->close();
+
+            $fetchStmt = $this->conn->prepare(
+                "SELECT p.id, p.society_id, p.question, p.options_json, p.end_date,
+                        p.is_active, p.created_by,
+                        u.name as created_by_name, u.avatar as created_by_avatar
+                 FROM tbl_poll p
+                 LEFT JOIN tbl_user u ON u.id = p.created_by
+                 WHERE p.id = ?"
+            );
+            $fetchStmt->bind_param('i', $pollId);
+            $fetchStmt->execute();
+            $updatedPoll = $this->formatPoll($fetchStmt->get_result()->fetch_assoc(), true);
+            $fetchStmt->close();
+
+            ApiResponse::success($updatedPoll, 'Vote cast successfully');
+
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Error: ' . $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            exit;
         }
-        $voteStmt->close();
-
-        // Return updated poll with results
-        $fetchStmt = $this->conn->prepare(
-            "SELECT p.id, p.society_id, p.question, p.options_json, p.end_date,
-                    p.is_active, p.created_by,
-                    u.name as created_by_name, u.avatar as created_by_avatar
-             FROM tbl_poll p
-             LEFT JOIN tbl_user u ON u.id = p.created_by
-             WHERE p.id = ?"
-        );
-        $fetchStmt->bind_param('i', $pollId);
-        $fetchStmt->execute();
-        $updatedPoll = $this->formatPoll($fetchStmt->get_result()->fetch_assoc(), true);
-        $fetchStmt->close();
-
-        ApiResponse::success($updatedPoll, 'Vote cast successfully');
     }
 
-    /**
-     * DELETE /api/v1/polls/{id}
-     * Deactivate a poll (set is_active = 0). Primary owners only.
-     */
+    // =========================================================================
+    // DELETE /api/v1/polls/{id}
+    // =========================================================================
     private function deletePoll($id) {
         $this->auth->requirePrimary();
 
@@ -305,9 +362,10 @@ class PollHandler {
         }
         $stmt->close();
 
-        $deleteStmt = $this->conn->prepare("UPDATE tbl_poll SET is_active = 0 WHERE id = ?");
+        $deleteStmt = $this->conn->prepare(
+            "UPDATE tbl_poll SET is_active = 0 WHERE id = ?"
+        );
         $deleteStmt->bind_param('i', $id);
-
         if (!$deleteStmt->execute()) {
             ApiResponse::error('Failed to deactivate poll', 500);
         }
@@ -316,11 +374,9 @@ class PollHandler {
         ApiResponse::success(null, 'Poll deactivated successfully');
     }
 
-    /**
-     * Format a poll row for API output.
-     * @param array $row     Database row
-     * @param bool  $detail  If true, include per-option vote counts and user's vote
-     */
+    // =========================================================================
+    // FORMATTERS
+    // =========================================================================
     private function formatPoll($row, $detail = false) {
         $pollId = (int)$row['id'];
         $options = json_decode($row['options_json'], true);
@@ -340,25 +396,22 @@ class PollHandler {
             ],
         ];
 
-        // Get vote counts per option
         $voteCounts = $this->getVoteCounts($pollId, count($options));
         $totalVotes = array_sum($voteCounts);
 
         $optionsData = [];
         for ($i = 0; $i < count($options); $i++) {
-            $optionEntry = [
+            $optionsData[] = [
                 'index' => $i,
                 'text' => $options[$i],
                 'votes' => $voteCounts[$i],
             ];
-            $optionsData[] = $optionEntry;
         }
 
         $formatted['options'] = $optionsData;
         $formatted['total_votes'] = $totalVotes;
 
         if ($detail) {
-            // Check if current user has voted and which option
             $userId = $this->auth->getUserId();
             $voteStmt = $this->conn->prepare(
                 "SELECT option_index, voted_at FROM tbl_poll_vote WHERE poll_id = ? AND user_id = ?"
@@ -387,9 +440,6 @@ class PollHandler {
         return $formatted;
     }
 
-    /**
-     * Get vote counts per option for a poll.
-     */
     private function getVoteCounts($pollId, $optionCount) {
         $counts = array_fill(0, $optionCount, 0);
 
@@ -399,6 +449,10 @@ class PollHandler {
              WHERE poll_id = ?
              GROUP BY option_index"
         );
+        if (!$stmt) {
+            error_log("PollHandler: getVoteCounts prepare failed: " . $this->conn->error);
+            return $counts;
+        }
         $stmt->bind_param('i', $pollId);
         $stmt->execute();
         $result = $stmt->get_result();

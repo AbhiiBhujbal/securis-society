@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'generate_bills') {
         $bill_month = intval($_POST['bill_month'] ?? 0);
         $bill_year = intval($_POST['bill_year'] ?? 0);
-        $due_date = $_POST['due_date'] ?? '';
+      $due_date = date('Y-m-t', strtotime($bill_year . '-' . $bill_month . '-01'));
 
         if ($bill_month >= 1 && $bill_month <= 12 && $bill_year >= 2020 && $due_date !== '') {
             // Get active maintenance heads
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             "INSERT INTO tbl_maintenance_bill (society_id, flat_id, month, year, total_amount, due_date)
                              VALUES (?, ?, ?, ?, ?, ?)"
                         );
-                        $stmt->bind_param('iiiisd', $society_id, $flat['flat_id'], $bill_month, $bill_year, $total_amount, $due_date);
+                        $stmt->bind_param('iiiids', $society_id, $flat['flat_id'], $bill_month, $bill_year, $total_amount, $due_date);
                         $stmt->execute();
                         $bill_id = $stmt->insert_id;
                         $stmt->close();
@@ -81,7 +81,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $conn->prepare("INSERT INTO tbl_maintenance_head (society_id, name, amount, frequency) VALUES (?, ?, ?, ?)");
             $stmt->bind_param('isds', $society_id, $name, $amount, $frequency);
             $stmt->execute();
+            $new_head_id = $stmt->insert_id;
             $stmt->close();
+
+            // ── NEW: if the head is monthly, update all existing unpaid bills for
+            //         this society by adding the new head's amount ──────────────────
+            if ($frequency === 'monthly' && $amount > 0) {
+                // Find all unpaid/pending/overdue bills for this society
+                $stmt = $conn->prepare(
+                    "SELECT id FROM tbl_maintenance_bill
+                     WHERE society_id = ? AND status IN ('pending','overdue')"
+                );
+                $stmt->bind_param('i', $society_id);
+                $stmt->execute();
+                $existing_bills = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $stmt->close();
+
+                foreach ($existing_bills as $eb) {
+                    $bill_id = $eb['id'];
+
+                    // Check head not already added to this bill
+                    $stmt = $conn->prepare("SELECT id FROM tbl_bill_item WHERE bill_id = ? AND head_id = ?");
+                    $stmt->bind_param('ii', $bill_id, $new_head_id);
+                    $stmt->execute();
+                    $already = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+
+                    if (!$already) {
+                        // Insert bill item
+                        $stmt = $conn->prepare("INSERT INTO tbl_bill_item (bill_id, head_id, amount) VALUES (?, ?, ?)");
+                        $stmt->bind_param('iid', $bill_id, $new_head_id, $amount);
+                        $stmt->execute();
+                        $stmt->close();
+
+                        // Update bill total_amount
+                        $stmt = $conn->prepare("UPDATE tbl_maintenance_bill SET total_amount = total_amount + ? WHERE id = ?");
+                        $stmt->bind_param('di', $amount, $bill_id);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                }
+            }
+            // ─────────────────────────────────────────────────────────────────────
+
             $_SESSION['flash_success'] = 'Maintenance head added.';
         }
     } elseif ($action === 'edit_head') {
@@ -108,8 +150,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    header('Location: billing?' . http_build_query($_GET));
-    exit;
+   if ($action === 'generate_bills') {
+    header('Location: billing.php?month=' . $bill_month . '&year=' . $bill_year);
+} else {
+    header('Location: billing.php?month=' . ($_GET['month'] ?? date('n')) . '&year=' . ($_GET['year'] ?? date('Y')));
+}
+exit;
 }
 
 // Filters
@@ -324,10 +370,11 @@ require_once 'includes/sidebar.php';
     </div>
 </div>
 
+<!-- ── Generate Bills Modal ───────────────────────────────────────────────── -->
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden modal-blur" id="generateBillModal">
     <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm modal-overlay" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-3xl shadow-2xl shadow-slate-900/30 w-full max-w-md mx-4 overflow-hidden border border-white transition-all transform scale-90 modal-container">
-            <form method="POST">
+            <form method="POST" id="generateBillForm">
                 <input type="hidden" name="action" value="generate_bills">
                 <div class="modal-header border-b border-slate-100 px-6 py-4 bg-slate-50/50">
                     <h5 class="text-sm font-semibold text-slate-800">Generate Monthly Bills</h5>
@@ -338,7 +385,7 @@ require_once 'includes/sidebar.php';
                         <label class="block text-xs font-semibold text-slate-600 mb-1.5">Month</label>
                         <select name="bill_month" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10 shadow-inner" required>
                             <?php for ($m = 1; $m <= 12; $m++): ?>
-                                <option value="<?php echo $m; ?>" <?php echo $m == date('n') ? 'selected' : ''; ?>>
+                              <option value="<?php echo $m; ?>" <?php echo $m == $filter_month ? 'selected' : ''; ?>>
                                     <?php echo date('F', mktime(0, 0, 0, $m)); ?>
                                 </option>
                             <?php endfor; ?>
@@ -348,7 +395,7 @@ require_once 'includes/sidebar.php';
                         <label class="block text-xs font-semibold text-slate-600 mb-1.5">Year</label>
                         <select name="bill_year" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10 shadow-inner" required>
                             <?php for ($y = date('Y') - 1; $y <= date('Y') + 1; $y++): ?>
-                                <option value="<?php echo $y; ?>" <?php echo $y == date('Y') ? 'selected' : ''; ?>><?php echo $y; ?></option>
+                             <option value="<?php echo $y; ?>" <?php echo $y == $filter_year ? 'selected' : ''; ?>><?php echo $y; ?></option>
                             <?php endfor; ?>
                         </select>
                     </div>
@@ -359,10 +406,27 @@ require_once 'includes/sidebar.php';
                     <div class="bg-blue-50 text-blue-700 text-xs rounded-xl p-4 border border-blue-100 shadow-inner">
                         <i class="fa-solid fa-circle-info mr-1.5"></i> Bills will be generated for all non-locked flats using active monthly maintenance heads.
                     </div>
+
+                    <!-- ── Generating progress bar (hidden until submit) ── -->
+                    <div id="generatingProgress" class="hidden">
+                        <div class="flex items-center gap-2 text-indigo-600 text-xs font-semibold mb-2">
+                            <svg class="animate-spin h-4 w-4 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+                            </svg>
+                            Generating bills, please wait…
+                        </div>
+                        <div class="w-full bg-indigo-100 rounded-full h-1.5 overflow-hidden">
+                            <div class="bg-indigo-500 h-1.5 rounded-full animate-progress-bar" style="width:0%" id="progressBarFill"></div>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer border-t border-slate-100 px-6 py-4 bg-slate-50/50 flex justify-end gap-3">
-                    <button type="button" class="px-5 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-100 hover:shadow-inner" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600 shadow-lg shadow-indigo-100 hover:scale-105 transition-transform">Generate Bills</button>
+                    <button type="button" id="generateCancelBtn" class="px-5 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-100 hover:shadow-inner" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
+                    <button type="submit" id="generateSubmitBtn" class="px-5 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600 shadow-lg shadow-indigo-100 hover:scale-105 transition-transform flex items-center gap-2">
+                        <i class="fa-solid fa-receipt" id="generateBtnIcon"></i>
+                        <span id="generateBtnText">Generate Bills</span>
+                    </button>
                 </div>
             </form>
     </div>
@@ -446,10 +510,24 @@ require_once 'includes/sidebar.php';
 </div>
 <div class="fixed bottom-0 left-0 w-full h-6 bg-gradient-to-t from-slate-300/40 to-transparent pointer-events-none z-40"></div>
 
+<style>
+/* Smooth animated progress bar */
+@keyframes progressFill {
+    0%   { width: 0%; }
+    20%  { width: 30%; }
+    50%  { width: 60%; }
+    80%  { width: 85%; }
+    95%  { width: 92%; }
+}
+.animate-progress-bar {
+    animation: progressFill 8s ease-in-out forwards;
+}
+</style>
 
 <?php require_once 'includes/footer.php'; ?>
 <script>
 $(document).ready(function() {
+    // ── Edit head modal population ────────────────────────────────────────
     $('.edit-head').on('click', function() {
         $('#edit_head_id').val($(this).data('id'));
         $('#edit_head_name').val($(this).data('name'));
@@ -461,6 +539,32 @@ $(document).ready(function() {
             $('#edit_head_active').prop('checked', false);
         }
         $('#editHeadModal').removeClass('hidden');
+    });
+
+    // ── Generate Bills: show loading state on submit ──────────────────────
+    $('#generateBillForm').on('submit', function() {
+        var $btn     = $('#generateSubmitBtn');
+        var $cancel  = $('#generateCancelBtn');
+        var $icon    = $('#generateBtnIcon');
+        var $text    = $('#generateBtnText');
+        var $prog    = $('#generatingProgress');
+
+        // Disable button & show spinner icon
+        $btn.prop('disabled', true)
+            .removeClass('hover:bg-indigo-600 hover:scale-105')
+            .addClass('opacity-80 cursor-not-allowed');
+
+        $icon.removeClass('fa-receipt').addClass('fa-spinner fa-spin');
+        $text.text('Generating…');
+
+        // Disable cancel so user cannot close mid-flight
+        $cancel.prop('disabled', true).addClass('opacity-50 cursor-not-allowed');
+
+        // Show animated progress bar
+        $prog.removeClass('hidden');
+
+        // Allow form to submit normally (page will redirect when done)
+        return true;
     });
 });
 </script>

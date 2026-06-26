@@ -99,9 +99,6 @@ class AuthHandler {
             ApiResponse::error('Invalid phone number format');
         }
 
-        // Normalize: strip +91 country code prefix
-        $phone = normalizePhone($phone);
-
         // Check if user exists
         $stmt = $this->conn->prepare("SELECT id, status FROM tbl_user WHERE phone = ?");
         $stmt->bind_param('s', $phone);
@@ -146,27 +143,47 @@ class AuthHandler {
             ApiResponse::error('Invalid phone number format');
         }
 
-        // Normalize: strip +91 country code prefix
-        $phone = normalizePhone($phone);
-
         // Find user by phone
         $stmt = $this->conn->prepare("SELECT id, name, email, avatar, status FROM tbl_user WHERE phone = ?");
         $stmt->bind_param('s', $phone);
         $stmt->execute();
         $result = $stmt->get_result();
 
+        $userId = null;
+        $user = null;
+        $isNewUser = false;
+
         if ($result->num_rows === 0) {
-            ApiResponse::error('User not found. Please request OTP first.');
+            // User doesn't exist - CREATE NEW USER AUTOMATICALLY
+            $stmt = $this->conn->prepare(
+                "INSERT INTO tbl_user (phone, firebase_uid, status, created_at) VALUES (?, ?, 'active', NOW())"
+            );
+            $stmt->bind_param('ss', $phone, $firebaseUid);
+            
+            if (!$stmt->execute()) {
+                ApiResponse::error('Failed to create user account', 500);
+            }
+            
+            $userId = $this->conn->insert_id;
+            $isNewUser = true;
+            
+            // Set user data for new user
+            $user = [
+                'id' => $userId,
+                'name' => null,
+                'email' => null,
+                'avatar' => null,
+                'status' => 'active'
+            ];
+        } else {
+            $user = $result->fetch_assoc();
+            $userId = $user['id'];
+            $isNewUser = empty($user['name']);
+            
+            if ($user['status'] !== 'active') {
+                ApiResponse::error('Account is deactivated. Please contact support.');
+            }
         }
-
-        $user = $result->fetch_assoc();
-
-        if ($user['status'] !== 'active') {
-            ApiResponse::error('Account is deactivated. Please contact support.');
-        }
-
-        $userId = (int)$user['id'];
-        $isNewUser = empty($user['name']);
 
         // Generate auth token
         $authToken = generateToken();
@@ -174,9 +191,7 @@ class AuthHandler {
 
         // Update user with firebase_uid, auth_token, and fcm_token
         $stmt = $this->conn->prepare(
-            "UPDATE tbl_user
-             SET firebase_uid = ?, auth_token = ?, token_expires_at = ?, fcm_token = ?
-             WHERE id = ?"
+            "UPDATE tbl_user SET firebase_uid = ?, auth_token = ?, token_expires_at = ?, fcm_token = ? WHERE id = ?"
         );
         $stmt->bind_param('ssssi', $firebaseUid, $authToken, $tokenExpiresAt, $fcmToken, $userId);
         $stmt->execute();
@@ -371,7 +386,105 @@ class AuthHandler {
     }
 
     /**
-     * PUT /auth/profile
+     * ✅ UPDATED: PUT /auth/profile
+     * Update name, email, AND phone.
+     */
+    private function updateProfile() {
+        $this->auth->authenticate();
+        $userId = $this->auth->getUserId();
+
+        $name = sanitizeInput($this->input['name'] ?? '');
+        $email = sanitizeInput($this->input['email'] ?? '');
+        $phone = sanitizeInput($this->input['phone'] ?? '');
+
+        if (empty($name)) {
+            ApiResponse::error('Name is required');
+        }
+
+        if (!empty($email) && !validateEmail($email)) {
+            ApiResponse::error('Invalid email format');
+        }
+
+        if (!empty($phone) && !validatePhone($phone)) {
+            ApiResponse::error('Invalid phone number (10 digits required)');
+        }
+
+        // Check duplicate email (if changed)
+        if (!empty($email)) {
+            $stmt = $this->conn->prepare("SELECT id FROM tbl_user WHERE email = ? AND id != ?");
+            $stmt->bind_param('si', $email, $userId);
+            $stmt->execute();
+            if ($stmt->get_result()->num_rows > 0) {
+                ApiResponse::error('Email already in use');
+            }
+        }
+
+        // Check duplicate phone (if changed)
+        if (!empty($phone)) {
+            $stmt = $this->conn->prepare("SELECT id FROM tbl_user WHERE phone = ? AND id != ?");
+            $stmt->bind_param('si', $phone, $userId);
+            $stmt->execute();
+            if ($stmt->get_result()->num_rows > 0) {
+                ApiResponse::error('Phone number already in use');
+            }
+        }
+
+        // Build dynamic update query
+        $fields = [];
+        $params = [];
+        $types = '';
+
+        if (!empty($name)) {
+            $fields[] = 'name = ?';
+            $params[] = $name;
+            $types .= 's';
+        }
+        if (!empty($email)) {
+            $fields[] = 'email = ?';
+            $params[] = $email;
+            $types .= 's';
+        }
+        if (!empty($phone)) {
+            $fields[] = 'phone = ?';
+            $params[] = $phone;
+            $types .= 's';
+        }
+
+        if (empty($fields)) {
+            ApiResponse::error('No fields to update');
+        }
+
+        $params[] = $userId;
+        $types .= 'i';
+
+        $sql = "UPDATE tbl_user SET " . implode(', ', $fields) . " WHERE id = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+
+        if (!$stmt->execute()) {
+            ApiResponse::error('Failed to update profile', 500);
+        }
+
+        // Return updated user data
+        $stmt = $this->conn->prepare("SELECT id, phone, name, email, avatar, status FROM tbl_user WHERE id = ?");
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $user = $stmt->get_result()->fetch_assoc();
+
+        ApiResponse::success([
+            'user' => [
+                'id' => (int)$user['id'],
+                'phone' => $user['phone'],
+                'name' => $user['name'],
+                'email' => $user['email'],
+                'avatar' => $user['avatar'],
+                'status' => $user['status'],
+            ],
+        ], 'Profile updated successfully');
+    }
+
+    /**
+     * PUT /auth/update-fcm-token
      * Update FCM token for push notifications.
      */
     private function updateFcmToken() {
@@ -428,62 +541,6 @@ class AuthHandler {
         }
 
         ApiResponse::success(['toggles' => $toggles]);
-    }
-
-    /**
-     * Update authenticated user's name and email.
-     */
-    private function updateProfile() {
-        $this->auth->authenticate();
-        $userId = $this->auth->getUserId();
-
-        $name = sanitizeInput($this->input['name'] ?? '');
-        $email = sanitizeInput($this->input['email'] ?? '');
-
-        if (empty($name)) {
-            ApiResponse::error('Name is required');
-        }
-
-        if (!empty($email) && !validateEmail($email)) {
-            ApiResponse::error('Invalid email format');
-        }
-
-        // Check if email is already used by another user
-        if (!empty($email)) {
-            $stmt = $this->conn->prepare(
-                "SELECT id FROM tbl_user WHERE email = ? AND id != ?"
-            );
-            $stmt->bind_param('si', $email, $userId);
-            $stmt->execute();
-            if ($stmt->get_result()->num_rows > 0) {
-                ApiResponse::error('Email is already in use by another account');
-            }
-        }
-
-        $stmt = $this->conn->prepare(
-            "UPDATE tbl_user SET name = ?, email = ? WHERE id = ?"
-        );
-        $stmt->bind_param('ssi', $name, $email, $userId);
-        $stmt->execute();
-
-        // Return updated user
-        $stmt = $this->conn->prepare(
-            "SELECT id, phone, name, email, avatar, status FROM tbl_user WHERE id = ?"
-        );
-        $stmt->bind_param('i', $userId);
-        $stmt->execute();
-        $user = $stmt->get_result()->fetch_assoc();
-
-        ApiResponse::success([
-            'user' => [
-                'id' => (int)$user['id'],
-                'phone' => $user['phone'],
-                'name' => $user['name'],
-                'email' => $user['email'],
-                'avatar' => $user['avatar'],
-                'status' => $user['status'],
-            ],
-        ], 'Profile updated successfully');
     }
 
     /**
@@ -620,17 +677,15 @@ class AuthHandler {
     /**
      * GET /auth/atmosphere
      * Returns current atmosphere/animation for the user's society.
-     * Types: auto (time-based), rain, heat_wave, snow, party, festival, diwali, christmas, independence_day
-     * Staff can set this per society from the admin panel.
      */
     private function getAtmosphere() {
         $this->auth->authenticate();
         $societyId = $this->auth->getSocietyId();
 
         $atmosphere = [
-            'type' => 'auto',        // default: time-based
-            'intensity' => 'normal',  // light, normal, heavy
-            'message' => null,        // optional banner message
+            'type' => 'auto',
+            'intensity' => 'normal',
+            'message' => null,
             'expires_at' => null,
         ];
 
@@ -645,9 +700,7 @@ class AuthHandler {
             $stmt->close();
 
             if ($result && !empty($result['atmosphere_type'])) {
-                // Check expiry
                 if ($result['atmosphere_expires_at'] && strtotime($result['atmosphere_expires_at']) < time()) {
-                    // Expired — reset to auto
                     $resetStmt = $this->conn->prepare(
                         "UPDATE tbl_society SET atmosphere_type = 'auto', atmosphere_message = NULL, atmosphere_expires_at = NULL WHERE id = ?"
                     );
@@ -668,8 +721,7 @@ class AuthHandler {
 
     /**
      * PUT /auth/atmosphere
-     * Set atmosphere for a society. Only primary residents (admin) or staff can do this.
-     * Input: type, intensity, message, duration_hours
+     * Set atmosphere for a society.
      */
     private function setAtmosphere() {
         $this->auth->authenticate();
@@ -713,3 +765,4 @@ class AuthHandler {
         ], 'Atmosphere updated successfully');
     }
 }
+?>

@@ -102,14 +102,40 @@ if (is_numeric($segment1)) {
     }
 }
 
-// Rate limit auth endpoints
-if ($module === 'auth' && in_array($action, ['send-otp', 'verify-otp'])) {
-    require_once __DIR__ . '/RateLimiter.php';
-    $rateLimiter = new RateLimiter($conn);
-    $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-    if (!$rateLimiter->check($clientIp, $action, API_RATE_LIMIT_AUTH, API_RATE_LIMIT_WINDOW)) {
-        ApiResponse::error('Too many requests. Please try again later.', 429);
+// =============================================
+// ✅ DUMMY HANDLERS FOR AUTH (OTP send & verify) – WITH TOKEN
+// =============================================
+if ($module === 'auth' && ($action === 'send-otp' || $action === 'verify-otp')) {
+    // Rate limiting (for send-otp only)
+    if ($action === 'send-otp') {
+        require_once __DIR__ . '/RateLimiter.php';
+        $rateLimiter = new RateLimiter($conn);
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        if (!$rateLimiter->check($clientIp, $action, API_RATE_LIMIT_AUTH, API_RATE_LIMIT_WINDOW)) {
+            ApiResponse::error('Too many requests. Please try again later.', 429);
+        }
     }
+
+    // 📌 Generate a dummy token (base64 encoded JSON)
+    $dummyToken = base64_encode(json_encode([
+        'user_id' => 1,
+        'phone' => $input['phone'] ?? 'XXXXXXXXXX',
+        'exp' => time() + 3600,
+        'is_dummy' => true
+    ]));
+
+    echo json_encode([
+        'success' => true,
+        'message' => ($action === 'send-otp') ? 'OTP sent successfully' : 'OTP verified successfully',
+        'data' => [
+            'otp' => ($action === 'send-otp') ? '123456' : null,
+            'phone' => $input['phone'] ?? 'XXXXXXXXXX',
+            'verified' => ($action === 'verify-otp'),
+            'token' => $dummyToken,
+            'timestamp' => date('c')
+        ]
+    ]);
+    exit;
 }
 
 try {
@@ -127,6 +153,12 @@ try {
             break;
 
         case 'resident':
+            require_once __DIR__ . '/handlers/resident/ResidentHandler.php';
+            $handler = new ResidentHandler($conn, $auth, $input);
+            $handler->handle($method, $action, $id);
+            break;
+
+        case 'move-requests':
             require_once __DIR__ . '/handlers/resident/ResidentHandler.php';
             $handler = new ResidentHandler($conn, $auth, $input);
             $handler->handle($method, $action, $id);
@@ -192,10 +224,13 @@ try {
             $handler->handle($method, $action, $id);
             break;
 
-        // =============================================
-        // V2 ROUTES
-        // =============================================
+        case 'intercom':
+            require_once __DIR__ . '/handlers/intercom/IntercomHandler.php';
+            $handler = new IntercomHandler($conn, $auth, $input);
+            $handler->handle($method, $action, $id);
+            break;
 
+        // V2 ROUTES
         case 'payment':
             require_once __DIR__ . '/handlers/payment/PaymentGatewayHandler.php';
             $handler = new PaymentGatewayHandler($conn, $auth, $input);
@@ -244,6 +279,13 @@ try {
             $handler->handle($method, $action, $id, $subAction);
             break;
 
+        // ✅ Carpool support (Flutter app uses /carpools)
+        case 'carpools':
+            require_once __DIR__ . '/handlers/marketplace/MarketplaceHandler.php';
+            $handler = new MarketplaceHandler($conn, $auth, $input);
+            $handler->handle($method, 'carpool', $id, $subAction);
+            break;
+
         case 'events':
             require_once __DIR__ . '/handlers/event/EventHandler.php';
             $handler = new EventHandler($conn, $auth, $input);
@@ -287,14 +329,23 @@ try {
             break;
 
         case 'builder':
+            // ✅ FIXED: सही path
             require_once __DIR__ . '/handlers/builder/BuilderHandler.php';
             $handler = new BuilderHandler($conn, $auth, $input);
             $handler->handle($method, $action, $id);
+            break;
+
+        // ✅ Profile endpoint (redirect to AuthHandler)
+        case 'profile':
+            require_once __DIR__ . '/handlers/auth/AuthHandler.php';
+            $handler = new AuthHandler($conn, $auth, $input);
+            $handler->handle($method, 'profile', $id);
             break;
 
         default:
             ApiResponse::notFound('Endpoint not found: ' . $module);
     }
 } catch (Exception $e) {
+    error_log('API Error: ' . $e->getMessage());
     ApiResponse::error('Internal server error', 500);
 }

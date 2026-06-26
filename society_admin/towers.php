@@ -39,22 +39,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
             $_SESSION['flash_success'] = 'Tower deleted successfully.';
         }
-    } elseif ($action === 'add_flat') {
-        $tower_id = intval($_POST['tower_id'] ?? 0);
-        $flat_number = trim($_POST['flat_number'] ?? '');
-        $floor = intval($_POST['floor'] ?? 0);
-        $type = trim($_POST['flat_type'] ?? '');
-        $area = floatval($_POST['area_sqft'] ?? 0);
+  } elseif ($action === 'add_flat') {
+    $tower_id = intval($_POST['tower_id'] ?? 0);
+    $flat_number = trim($_POST['flat_number'] ?? '');
+    $floor = intval($_POST['floor'] ?? 0);
+    $type = trim($_POST['flat_type'] ?? '');
+    $area = floatval($_POST['area_sqft'] ?? 0);
 
-        if ($tower_id > 0 && $flat_number !== '') {
+    if ($tower_id > 0 && $flat_number !== '') {
+
+        // Check tower floor limit
+        $floorStmt = $conn->prepare("SELECT total_floors FROM tbl_tower WHERE id = ? AND society_id = ?");
+        $floorStmt->bind_param('ii', $tower_id, $society_id);
+        $floorStmt->execute();
+        $towerData = $floorStmt->get_result()->fetch_assoc();
+        $floorStmt->close();
+
+        if (!$towerData) {
+            $_SESSION['flash_error'] = "Invalid tower selected.";
+        } elseif ($floor > intval($towerData['total_floors'])) {
+            $_SESSION['flash_error'] = "This tower has only " . intval($towerData['total_floors']) . " floors. You cannot add a flat on floor " . $floor . ".";
+        } else {
+
             $checkStmt = $conn->prepare("SELECT id FROM tbl_flat WHERE tower_id = ? AND LOWER(TRIM(flat_number)) = LOWER(?)");
             $checkStmt->bind_param('is', $tower_id, $flat_number);
             $checkStmt->execute();
             $checkResult = $checkStmt->get_result();
-            
+
             if ($checkResult->num_rows > 0) {
                 $_SESSION['flash_error'] = "Flat Number '$flat_number' already exists in this tower.";
             } else {
+
                 $stmt = $conn->prepare("INSERT INTO tbl_flat (tower_id, flat_number, floor, type, area_sqft) VALUES (?, ?, ?, ?, ?)");
                 $stmt->bind_param('isisd', $tower_id, $flat_number, $floor, $type, $area);
                 $stmt->execute();
@@ -64,10 +79,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param('ii', $tower_id, $tower_id);
                 $stmt->execute();
                 $stmt->close();
+
                 $_SESSION['flash_success'] = 'Flat added successfully.';
             }
+
             $checkStmt->close();
         }
+    }
+
     } elseif ($action === 'edit_flat') {
         $flat_id = intval($_POST['flat_id'] ?? 0);
         $flat_number = trim($_POST['flat_number'] ?? '');
@@ -352,10 +371,33 @@ require_once 'includes/sidebar.php';
                 <div><label class="block text-xs font-semibold text-slate-600 mb-1">Tower Name</label><input type="text" name="tower_name" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400" required></div>
                 <div><label class="block text-xs font-semibold text-slate-600 mb-1">Total Floors</label><input type="number" name="total_floors" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400" value="0"></div>
             </div>
-            <div class="px-6 py-4 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onclick="this.closest('[id]').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">Cancel</button>
-                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold">Add Tower</button>
-            </div>
+          <?php if (!empty($_SESSION['flash_error'])): ?>
+<div class="mx-6 mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
+    <?php
+    echo $_SESSION['flash_error'];
+    unset($_SESSION['flash_error']);
+    ?>
+</div>
+<?php endif; ?>
+
+<?php if (!empty($_SESSION['flash_success'])): ?>
+<div class="mx-6 mb-3 p-3 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm font-medium">
+    <?php
+    echo $_SESSION['flash_success'];
+    unset($_SESSION['flash_success']);
+    ?>
+</div>
+<?php endif; ?>
+
+<div class="px-6 py-4 border-t border-slate-100 flex justify-end gap-2">
+    <button type="button" onclick="closeGlobalAddFlatModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold">
+        Cancel
+    </button>
+
+    <button type="submit" id="gaf_submit_btn" class="px-4 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold">
+        Add Flat
+    </button>
+</div>
         </form>
     </div>
 </div>
@@ -434,7 +476,17 @@ require_once 'includes/sidebar.php';
                 </div>
                 <div id="gaf_fields" class="space-y-4 hidden">
                     <div><label class="block text-xs font-semibold text-slate-600 mb-1">Flat Number <span class="text-red-500">*</span></label><input type="text" name="flat_number" id="gaf_flat_number" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400" placeholder="e.g. 101"><p id="gaf_flatnumber_error" class="text-[11px] text-red-500 mt-1 hidden">Flat number is required.</p></div>
-                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Floor <span class="text-red-500">*</span> <span id="gaf_floor_hint_label" class="text-slate-400 font-normal ml-1 text-[11px]"></span></label><input type="number" name="floor" id="gaf_floor" min="0" value="0" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400" oninput="validateGafFloor(this)"></div>
+                 <div>
+    <label class="block text-xs font-semibold text-slate-600 mb-1">
+        Floor <span class="text-red-500">*</span>
+        <span id="gaf_floor_hint_label" class="text-slate-400 font-normal ml-1 text-[11px]"></span>
+    </label>
+
+    <input type="number" name="floor" id="gaf_floor" min="0" value="0"
+       class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400">
+
+    <p id="gaf_floor_error" class="text-[12px] text-red-600 mt-1 hidden"></p>
+</div>
                     <div><label class="block text-xs font-semibold text-slate-600 mb-1">Type</label><input type="text" name="flat_type" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400" placeholder="e.g. 2BHK"></div>
                     <div><label class="block text-xs font-semibold text-slate-600 mb-1">Area (sqft)</label><input type="number" name="area_sqft" step="0.01" value="0" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400"></div>
                 </div>
@@ -486,8 +538,25 @@ function onGafTowerChange(sel) {
     var floorLabel = document.getElementById('gaf_floor_hint_label');
     if (sel.value) { fields.classList.remove('hidden'); flatInput.value = ''; floorLabel.textContent = gafMaxFloors > 0 ? '(max floor: ' + gafMaxFloors + ')' : ''; flatInput.focus(); } else { fields.classList.add('hidden'); }
 }
-function validateGafFloor(input) {
-    if (gafMaxFloors > 0 && parseInt(input.value) > gafMaxFloors) { input.classList.add('border-red-400'); } else { input.classList.remove('border-red-400'); }
+function validateGafFloor(input, showError = false) {
+    var floor = parseInt(input.value) || 0;
+    var err = document.getElementById('gaf_floor_error');
+
+    if (gafMaxFloors > 0 && floor > gafMaxFloors) {
+
+        if (showError) {
+            input.classList.add('border-red-400');
+            err.innerText = 'This tower has only ' + gafMaxFloors + ' floors. You cannot add a flat on floor ' + floor + '.';
+            err.classList.remove('hidden');
+        }
+
+        return false;
+    }
+
+    input.classList.remove('border-red-400');
+    err.innerText = '';
+    err.classList.add('hidden');
+    return true;
 }
 function validateGlobalFlatForm() {
     var towerSel = document.getElementById('gaf_tower_id');
@@ -497,7 +566,17 @@ function validateGlobalFlatForm() {
     var valid = true;
     if (!towerSel.value) valid = false;
     if (flatNum.value.trim() === '') { errEl.classList.remove('hidden'); valid = false; } else { errEl.classList.add('hidden'); }
-    if (valid) { submitBtn.disabled = true; submitBtn.innerText = 'Processing...'; }
+ var floorInput = document.getElementById('gaf_floor');
+
+if (!validateGafFloor(floorInput, true)) {
+    valid = false;
+}
+
+if (valid) {
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Processing...';
+}
+
     return valid;
 }
 </script>

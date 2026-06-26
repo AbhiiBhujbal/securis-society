@@ -3,6 +3,8 @@
  * Securis Smart Society Platform — Maintenance & Billing Handler
  * Handles maintenance head management, bill generation, payments,
  * receipts, and society billing summaries.
+ * 
+ * FIXED: recordPayment() now manually generates `id` for tbl_payment.
  */
 
 require_once __DIR__ . '/../../../../include/security.php';
@@ -453,7 +455,7 @@ class MaintenanceHandler {
     }
 
     // =========================================================================
-    // Payments
+    // Payments – FIXED: Manual ID generation
     // =========================================================================
 
     /**
@@ -462,6 +464,8 @@ class MaintenanceHandler {
      * Input: amount, payment_mode, transaction_id, notes.
      * Creates tbl_payment, generates receipt_number.
      * Updates bill status to 'paid' if fully paid, 'partially_paid' otherwise.
+     * 
+     * 🔥 FIX: Uses MAX(id)+1 to manually generate a new ID for tbl_payment.
      */
     private function recordPayment($billId) {
         $this->auth->authenticate();
@@ -519,24 +523,29 @@ class MaintenanceHandler {
         $remaining = $billTotal - $totalPaid;
 
         if ($amount > $remaining) {
-            ApiResponse::error('Payment amount exceeds remaining balance of ' . formatCurrency($remaining));
+            ApiResponse::error('Payment amount exceeds remaining balance of ₹' . number_format($remaining, 2));
         }
 
         $receiptNumber = generateReceiptNumber();
         $recordedBy = $this->auth->getUserId();
 
+        // 🔥 MANUAL ID GENERATION – get next available ID
         $this->conn->begin_transaction();
 
         try {
-            // Create payment record
+            // Get max id from tbl_payment
+            $maxStmt = $this->conn->query("SELECT MAX(id) AS max_id FROM tbl_payment");
+            $row = $maxStmt->fetch_assoc();
+            $newPaymentId = ($row['max_id'] ?? 0) + 1;
+
+            // Insert with explicit id
             $stmt = $this->conn->prepare(
                 "INSERT INTO tbl_payment
-                 (bill_id, resident_id, amount, payment_mode, transaction_id, payment_date, receipt_number, recorded_by, notes)
-                 VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?)"
+                 (id, bill_id, resident_id, amount, payment_mode, transaction_id, payment_date, receipt_number, recorded_by, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?)"
             );
-            $stmt->bind_param('iidsssis', $billId, $residentId, $amount, $paymentMode, $transactionId, $receiptNumber, $recordedBy, $notes);
+            $stmt->bind_param('iiidsssss', $newPaymentId, $billId, $residentId, $amount, $paymentMode, $transactionId, $receiptNumber, $recordedBy, $notes);
             $stmt->execute();
-            $paymentId = $this->conn->insert_id;
 
             // Determine new bill status
             $newTotalPaid = $totalPaid + $amount;
@@ -561,7 +570,7 @@ class MaintenanceHandler {
         }
 
         ApiResponse::created([
-            'payment_id' => $paymentId,
+            'payment_id' => $newPaymentId,
             'receipt_number' => $receiptNumber,
             'amount' => $amount,
             'payment_mode' => $paymentMode,
@@ -934,3 +943,4 @@ class MaintenanceHandler {
         ], 'Billing summary retrieved successfully');
     }
 }
+?>

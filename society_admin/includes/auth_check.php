@@ -3,13 +3,13 @@ session_start();
 
 if (!isset($_SESSION['admin_id']) || !isset($_SESSION['society_id'])) {
     $_SESSION['flash_error'] = 'Please login to continue.';
-    header('Location: index');
+    header('Location: index.php');
     exit;
 }
 
 if (!in_array($_SESSION['admin_role'], ['society_admin', 'committee_member'])) {
     session_destroy();
-    header('Location: index');
+    header('Location: index.php');
     exit;
 }
 

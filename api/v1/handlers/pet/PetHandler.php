@@ -1,11 +1,21 @@
 <?php
 /**
- * Securis Smart Society Platform — Pet Registration Handler
- * Manages pet registration, updates, and listing for society residents.
+ * Securis Smart Society Platform — Pet Handler
+ * CLEAN: No warnings, pure JSON response.
  */
+
+// Suppress all warnings and deprecations
+error_reporting(0);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+ini_set('error_log', __DIR__ . '/pets_errors.log');
 
 require_once __DIR__ . '/../../../../include/security.php';
 require_once __DIR__ . '/../../../../include/helpers.php';
+
+if (!class_exists('ApiResponse')) {
+    require_once __DIR__ . '/../ApiResponse.php';
+}
 
 class PetHandler {
     private $conn;
@@ -18,118 +28,130 @@ class PetHandler {
         $this->conn = $conn;
         $this->auth = $auth;
         $this->input = $input;
+        $this->ensureTables();
     }
+
+    private function ensureTables() {
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_pets (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                resident_id INT NOT NULL,
+                name VARCHAR(100) NOT NULL,
+                species ENUM('dog','cat','bird','fish','rabbit','other') NOT NULL,
+                breed VARCHAR(100) DEFAULT NULL,
+                age_years INT DEFAULT NULL,
+                color VARCHAR(50) DEFAULT NULL,
+                photo VARCHAR(500) DEFAULT NULL,
+                vaccination_json TEXT DEFAULT NULL,
+                registration_number VARCHAR(100) DEFAULT NULL,
+                is_neutered TINYINT(1) DEFAULT 0,
+                notes TEXT DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX(resident_id)
+            )"
+        );
+        $this->conn->query("ALTER TABLE tbl_pets MODIFY id INT NOT NULL AUTO_INCREMENT");
+    }
+
+    private function uploadFile($file, $folder = 'pets') {
+        if (function_exists('uploadFile')) {
+            return uploadFile($file, $folder);
+        }
+        $uploadDir = $_SERVER['DOCUMENT_ROOT'] . '/community/uploads/' . $folder . '/';
+        if (!file_exists($uploadDir)) mkdir($uploadDir, 0777, true);
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg','jpeg','png','webp','gif'];
+        if (!in_array($ext, $allowed)) {
+            return ['error' => 'Invalid file type. Allowed: ' . implode(', ', $allowed)];
+        }
+        $fileName = uniqid() . '.' . $ext;
+        $targetPath = $uploadDir . $fileName;
+        if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+            return ['path' => '/community/uploads/' . $folder . '/' . $fileName, 'name' => $fileName];
+        }
+        return ['error' => 'Failed to upload file'];
+    }
+
+    // ======================================================================
+    // ROUTING
+    // ======================================================================
 
     public function handle($method, $action, $id) {
-        $this->user = $this->auth->authenticate();
-        $this->societyId = $this->auth->requireSociety();
+        try {
+            $this->user = $this->auth->authenticate();
+            $this->societyId = $this->auth->requireSociety();
 
-        switch ($method) {
-            case 'GET':
-                if ($action === 'my') {
-                    // GET /pets/my
-                    $this->listMyPets();
-                } elseif ($action === 'society') {
-                    // GET /pets/society
-                    $this->listSocietyPets();
-                } elseif ($id) {
-                    // GET /pets/{id}
-                    $this->getPet($id);
-                } else {
-                    // GET /pets
-                    $this->listPets();
-                }
-                break;
+            switch ($method) {
+                case 'GET':
+                    if ($action === 'society') {
+                        $this->getSocietyPets();
+                    } elseif ($id) {
+                        $this->getPetDetail($id);
+                    } else {
+                        $this->listMyPets();
+                    }
+                    break;
 
-            case 'POST':
-                // POST /pets
-                $this->createPet();
-                break;
+                case 'POST':
+                    if ($id && $action === 'vaccinations') {
+                        $this->addVaccination($id);
+                    } elseif (!$id) {
+                        $this->registerPet();
+                    } else {
+                        ApiResponse::error('Invalid action', 400);
+                    }
+                    break;
 
-            case 'PUT':
-                if (!$id) {
-                    ApiResponse::error('Pet ID is required', 400);
-                }
-                // Check for sub-action (approve)
-                $uri = $_SERVER['REQUEST_URI'] ?? '';
-                if (strpos($uri, '/approve') !== false) {
-                    $this->approvePet($id);
-                } else {
-                    // PUT /pets/{id}
-                    $this->updatePet($id);
-                }
-                break;
+                case 'PUT':
+                    if ($id) {
+                        $this->updatePet($id);
+                    } else {
+                        ApiResponse::error('Pet ID is required', 400);
+                    }
+                    break;
 
-            case 'DELETE':
-                if (!$id) {
-                    ApiResponse::error('Pet ID is required', 400);
-                }
-                // DELETE /pets/{id}
-                $this->deletePet($id);
-                break;
+                case 'DELETE':
+                    if ($id) {
+                        $this->deletePet($id);
+                    } else {
+                        ApiResponse::error('Pet ID is required', 400);
+                    }
+                    break;
 
-            default:
-                ApiResponse::error('Method not allowed', 405);
+                default:
+                    ApiResponse::error('Method not allowed', 405);
+            }
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Error: ' . $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+            exit;
         }
     }
 
-    // ---------------------------------------------------------------
-    //  GET /pets
-    // ---------------------------------------------------------------
-    private function listPets() {
-        $page = getPage($this->input);
-        $perPage = getPerPage($this->input);
-        $offset = getOffset($page, $perPage);
+    // ======================================================================
+    // GET /pets/society
+    // ======================================================================
 
-        $where = "r.society_id = ?";
-        $params = [$this->societyId];
-        $types = 'i';
+    private function getSocietyPets() {
+        $societyId = $this->societyId;
 
-        // Filter by species
-        if (!empty($this->input['species'])) {
-            $species = sanitizeInput($this->input['species']);
-            $allowedSpecies = ['dog', 'cat', 'bird', 'fish', 'rabbit', 'other'];
-            if (in_array($species, $allowedSpecies)) {
-                $where .= " AND p.species = ?";
-                $params[] = $species;
-                $types .= 's';
-            }
-        }
-
-        // Count total
-        $countStmt = $this->conn->prepare(
-            "SELECT COUNT(*) AS total FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             WHERE $where"
-        );
-        $countStmt->bind_param($types, ...$params);
-        $countStmt->execute();
-        $total = $countStmt->get_result()->fetch_assoc()['total'];
-        $countStmt->close();
-
-        // Fetch pets
-        $sql = "SELECT p.id, p.resident_id, p.name, p.species, p.breed, p.age_years,
-                       p.weight_kg, p.color, p.photo, p.vaccination_json, p.registration_number,
-                       p.is_neutered, p.notes, p.approval_status,
-                       p.last_vaccination_date, p.last_vet_visit, p.vet_name, p.vet_phone,
-                       p.created_at,
-                       u.name AS owner_name, u.avatar AS owner_avatar,
-                       f.flat_number, t.name AS tower_name
-                FROM tbl_pet p
-                INNER JOIN tbl_resident r ON r.id = p.resident_id
-                LEFT JOIN tbl_user u ON u.id = r.user_id
-                LEFT JOIN tbl_flat f ON f.id = r.flat_id
-                LEFT JOIN tbl_tower t ON t.id = f.tower_id
-                WHERE $where
-                ORDER BY p.created_at DESC
-                LIMIT ? OFFSET ?";
-
-        $params[] = $perPage;
-        $params[] = $offset;
-        $types .= 'ii';
+        $sql = "SELECT p.*, 
+                       u.name as owner_name, f.flat_number,
+                       r.id as resident_id
+                FROM tbl_pets p
+                JOIN tbl_resident r ON r.id = p.resident_id
+                JOIN tbl_user u ON u.id = r.user_id
+                JOIN tbl_flat f ON f.id = r.flat_id
+                WHERE r.society_id = ? AND r.status = 'approved'
+                ORDER BY p.created_at DESC";
 
         $stmt = $this->conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
+        $stmt->bind_param('i', $societyId);
         $stmt->execute();
         $result = $stmt->get_result();
 
@@ -139,62 +161,27 @@ class PetHandler {
         }
         $stmt->close();
 
-        ApiResponse::paginated($pets, $total, $page, $perPage, 'Pets retrieved successfully');
+        ApiResponse::success(['pets' => $pets], 'Success');
     }
 
-    // ---------------------------------------------------------------
-    //  GET /pets/society — all pets in the society
-    // ---------------------------------------------------------------
-    private function listSocietyPets() {
-        $stmt = $this->conn->prepare(
-            "SELECT p.*, u.name AS owner_name, f.flat_number, t.name AS tower_name
-             FROM tbl_pet p
-             JOIN tbl_resident r ON r.id = p.resident_id
-             JOIN tbl_user u ON r.user_id = u.id
-             JOIN tbl_flat f ON r.flat_id = f.id
-             JOIN tbl_tower t ON f.tower_id = t.id
-             WHERE r.society_id = ? AND r.status = 'approved'
-             ORDER BY p.name"
-        );
-        $stmt->bind_param('i', $this->societyId);
-        $stmt->execute();
-        $pets = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+    // ======================================================================
+    // GET /pets
+    // ======================================================================
 
-        foreach ($pets as &$pet) {
-            $pet['id'] = (int)$pet['id'];
-            $pet['owner'] = $pet['owner_name'];
-            $pet['flat'] = $pet['tower_name'] . ' - ' . $pet['flat_number'];
-            unset($pet['owner_name'], $pet['flat_number'], $pet['tower_name']);
-        }
-
-        ApiResponse::success(['pets' => $pets]);
-    }
-
-    // ---------------------------------------------------------------
-    //  GET /pets/my
-    // ---------------------------------------------------------------
     private function listMyPets() {
         $residentId = $this->auth->getResidentId();
-
         if (!$residentId) {
-            ApiResponse::error('You must be an approved resident to view your pets', 403);
+            ApiResponse::error('You are not a registered resident');
         }
 
-        $stmt = $this->conn->prepare(
-            "SELECT p.id, p.resident_id, p.name, p.species, p.breed, p.age_years,
-                    p.color, p.photo, p.vaccination_json, p.registration_number,
-                    p.is_neutered, p.notes, p.created_at,
-                    u.name AS owner_name, u.avatar AS owner_avatar,
-                    f.flat_number, t.name AS tower_name
-             FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             LEFT JOIN tbl_user u ON u.id = r.user_id
-             LEFT JOIN tbl_flat f ON f.id = r.flat_id
-             LEFT JOIN tbl_tower t ON t.id = f.tower_id
-             WHERE p.resident_id = ?
-             ORDER BY p.created_at DESC"
-        );
+        $sql = "SELECT p.*, u.name as owner_name, f.flat_number
+                FROM tbl_pets p
+                JOIN tbl_resident r ON r.id = p.resident_id
+                JOIN tbl_user u ON u.id = r.user_id
+                JOIN tbl_flat f ON f.id = r.flat_id
+                WHERE p.resident_id = ?";
+
+        $stmt = $this->conn->prepare($sql);
         $stmt->bind_param('i', $residentId);
         $stmt->execute();
         $result = $stmt->get_result();
@@ -205,27 +192,27 @@ class PetHandler {
         }
         $stmt->close();
 
-        ApiResponse::success($pets, 'Your pets retrieved successfully');
+        ApiResponse::success(['pets' => $pets], 'Success');
     }
 
-    // ---------------------------------------------------------------
-    //  GET /pets/{id}
-    // ---------------------------------------------------------------
-    private function getPet($id) {
-        $stmt = $this->conn->prepare(
-            "SELECT p.id, p.resident_id, p.name, p.species, p.breed, p.age_years,
-                    p.color, p.photo, p.vaccination_json, p.registration_number,
-                    p.is_neutered, p.notes, p.created_at,
-                    u.name AS owner_name, u.avatar AS owner_avatar,
-                    f.flat_number, t.name AS tower_name
-             FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             LEFT JOIN tbl_user u ON u.id = r.user_id
-             LEFT JOIN tbl_flat f ON f.id = r.flat_id
-             LEFT JOIN tbl_tower t ON t.id = f.tower_id
-             WHERE p.id = ? AND r.society_id = ?"
-        );
-        $stmt->bind_param('ii', $id, $this->societyId);
+    // ======================================================================
+    // GET /pets/{id}
+    // ======================================================================
+
+    private function getPetDetail($id) {
+        $residentId = $this->auth->getResidentId();
+        $societyId = $this->societyId;
+
+        $sql = "SELECT p.*, u.name as owner_name, f.flat_number,
+                       CASE WHEN p.resident_id = ? THEN 1 ELSE 0 END as is_owner
+                FROM tbl_pets p
+                JOIN tbl_resident r ON r.id = p.resident_id
+                JOIN tbl_user u ON u.id = r.user_id
+                JOIN tbl_flat f ON f.id = r.flat_id
+                WHERE p.id = ? AND r.society_id = ?";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param('iii', $residentId, $id, $societyId);
         $stmt->execute();
         $result = $stmt->get_result();
 
@@ -233,145 +220,85 @@ class PetHandler {
             ApiResponse::notFound('Pet not found');
         }
 
-        $pet = $this->formatPet($result->fetch_assoc());
+        $row = $result->fetch_assoc();
+        $pet = $this->formatPet($row);
+        $pet['is_owner'] = (bool)$row['is_owner'];
+        $pet['vaccinations'] = $this->safeDecodeVaccinations($row['vaccination_json']);
         $stmt->close();
 
-        ApiResponse::success($pet, 'Pet retrieved successfully');
+        ApiResponse::success($pet, 'Pet details retrieved');
     }
 
-    // ---------------------------------------------------------------
-    //  POST /pets
-    // ---------------------------------------------------------------
-    private function createPet() {
-        $residentId = $this->auth->getResidentId();
+    // ======================================================================
+    // POST /pets
+    // ======================================================================
 
+    private function registerPet() {
+        $residentId = $this->auth->getResidentId();
         if (!$residentId) {
-            ApiResponse::forbidden('You must be an approved resident to register a pet');
+            ApiResponse::error('You must be a resident to register a pet');
         }
 
         $name = sanitizeInput($this->input['name'] ?? '');
         $species = sanitizeInput($this->input['species'] ?? '');
         $breed = sanitizeInput($this->input['breed'] ?? '');
-        $ageYears = isset($this->input['age_years']) ? (int)$this->input['age_years'] : null;
+        $age = isset($this->input['age']) ? (int)$this->input['age'] : null;
         $color = sanitizeInput($this->input['color'] ?? '');
         $registrationNumber = sanitizeInput($this->input['registration_number'] ?? '');
-        $isNeutered = isset($this->input['is_neutered']) ? (int)(bool)$this->input['is_neutered'] : 0;
+        $isNeutered = isset($this->input['is_neutered']) ? (int)$this->input['is_neutered'] : 0;
         $notes = sanitizeInput($this->input['notes'] ?? '');
 
-        // Validation
-        if (empty($name)) {
-            ApiResponse::error('Pet name is required', 400);
-        }
+        if (empty($name)) ApiResponse::error('Pet name is required', 400);
+        $allowedSpecies = ['dog','cat','bird','fish','rabbit','other'];
+        if (!in_array($species, $allowedSpecies)) ApiResponse::error('Invalid species', 400);
 
-        $allowedSpecies = ['dog', 'cat', 'bird', 'fish', 'rabbit', 'other'];
-        if (empty($species) || !in_array($species, $allowedSpecies)) {
-            ApiResponse::error('Valid species is required. Allowed: ' . implode(', ', $allowedSpecies), 400);
-        }
-
-        // Handle vaccination_json
-        $vaccinationJson = null;
-        if (isset($this->input['vaccination_json'])) {
-            $vaccData = $this->input['vaccination_json'];
-            if (is_string($vaccData)) {
-                $decoded = json_decode($vaccData, true);
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    ApiResponse::error('Invalid vaccination_json format', 400);
-                }
-                $vaccinationJson = $vaccData;
-            } elseif (is_array($vaccData)) {
-                $vaccinationJson = json_encode($vaccData);
-            }
-        }
-
-        // Handle photo upload
         $photo = null;
         if (isset($_FILES['photo']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
-            $upload = uploadFile($_FILES['photo'], 'pets', ['jpg', 'jpeg', 'png', 'webp']);
-            if (isset($upload['error'])) {
-                ApiResponse::error($upload['error'], 400);
-            }
+            $upload = $this->uploadFile($_FILES['photo'], 'pets');
+            if (isset($upload['error'])) ApiResponse::error($upload['error'], 400);
             $photo = $upload['path'];
         }
 
-        // New Phase 2 fields
-        $weightKg = isset($this->input['weight_kg']) ? (float)$this->input['weight_kg'] : null;
-        $lastVaccinationDate = sanitizeInput($this->input['last_vaccination_date'] ?? '');
-        $lastVetVisit = sanitizeInput($this->input['last_vet_visit'] ?? '');
-        $vetName = sanitizeInput($this->input['vet_name'] ?? '');
-        $vetPhone = sanitizeInput($this->input['vet_phone'] ?? '');
-        $lastVacDate = !empty($lastVaccinationDate) ? $lastVaccinationDate : null;
-        $lastVetDate = !empty($lastVetVisit) ? $lastVetVisit : null;
+        // Initial vaccination_json is null
+        $vaccinationJson = null;
 
         $stmt = $this->conn->prepare(
-            "INSERT INTO tbl_pet (resident_id, name, species, breed, age_years, weight_kg, color, photo,
-                                  vaccination_json, last_vaccination_date, last_vet_visit,
-                                  vet_name, vet_phone, registration_number, is_neutered, notes, approval_status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')"
+            "INSERT INTO tbl_pets (resident_id, name, species, breed, age_years, color, photo, registration_number, is_neutered, notes, vaccination_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $stmt->bind_param(
-            'isssidsssssssssis',
-            $residentId, $name, $species, $breed, $ageYears, $weightKg, $color, $photo,
-            $vaccinationJson, $lastVacDate, $lastVetDate,
-            $vetName, $vetPhone, $registrationNumber, $isNeutered, $notes
+            'isssisssiss',
+            $residentId, $name, $species, $breed, $age,
+            $color, $photo, $registrationNumber, $isNeutered,
+            $notes, $vaccinationJson
         );
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to register pet', 500);
+            ApiResponse::error('Failed to register pet: ' . $stmt->error, 500);
         }
 
         $petId = $stmt->insert_id;
         $stmt->close();
 
-        // Fetch created pet
-        $fetchStmt = $this->conn->prepare(
-            "SELECT p.id, p.resident_id, p.name, p.species, p.breed, p.age_years,
-                    p.color, p.photo, p.vaccination_json, p.registration_number,
-                    p.is_neutered, p.notes, p.created_at,
-                    u.name AS owner_name, u.avatar AS owner_avatar,
-                    f.flat_number, t.name AS tower_name
-             FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             LEFT JOIN tbl_user u ON u.id = r.user_id
-             LEFT JOIN tbl_flat f ON f.id = r.flat_id
-             LEFT JOIN tbl_tower t ON t.id = f.tower_id
-             WHERE p.id = ?"
-        );
-        $fetchStmt->bind_param('i', $petId);
-        $fetchStmt->execute();
-        $pet = $this->formatPet($fetchStmt->get_result()->fetch_assoc());
-        $fetchStmt->close();
-
-        ApiResponse::created($pet, 'Pet registered successfully');
+        $this->fetchAndRespond($petId, 'Pet registered successfully', 201);
     }
 
-    // ---------------------------------------------------------------
-    //  PUT /pets/{id}
-    // ---------------------------------------------------------------
+    // ======================================================================
+    // PUT /pets/{id}
+    // ======================================================================
+
     private function updatePet($id) {
         $residentId = $this->auth->getResidentId();
+        if (!$residentId) ApiResponse::error('You are not a resident');
 
-        // Verify pet exists and belongs to current user
-        $stmt = $this->conn->prepare(
-            "SELECT p.id, p.resident_id FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             WHERE p.id = ? AND r.society_id = ?"
-        );
-        $stmt->bind_param('ii', $id, $this->societyId);
-        $stmt->execute();
-        $result = $stmt->get_result();
-
-        if ($result->num_rows === 0) {
-            ApiResponse::notFound('Pet not found');
+        $check = $this->conn->prepare("SELECT id FROM tbl_pets WHERE id = ? AND resident_id = ?");
+        $check->bind_param('ii', $id, $residentId);
+        $check->execute();
+        if ($check->get_result()->num_rows === 0) {
+            ApiResponse::forbidden('You can only edit your own pets');
         }
+        $check->close();
 
-        $existing = $result->fetch_assoc();
-        $stmt->close();
-
-        if ((int)$existing['resident_id'] !== $residentId) {
-            ApiResponse::forbidden('You can only update your own pets');
-        }
-
-        // Build dynamic update
         $fields = [];
         $params = [];
         $types = '';
@@ -381,162 +308,175 @@ class PetHandler {
             $params[] = sanitizeInput($this->input['name']);
             $types .= 's';
         }
-
         if (isset($this->input['species'])) {
             $species = sanitizeInput($this->input['species']);
-            $allowedSpecies = ['dog', 'cat', 'bird', 'fish', 'rabbit', 'other'];
-            if (!in_array($species, $allowedSpecies)) {
-                ApiResponse::error('Invalid species. Allowed: ' . implode(', ', $allowedSpecies), 400);
-            }
+            if (!in_array($species, ['dog','cat','bird','fish','rabbit','other'])) ApiResponse::error('Invalid species', 400);
             $fields[] = 'species = ?';
             $params[] = $species;
             $types .= 's';
         }
-
         if (isset($this->input['breed'])) {
             $fields[] = 'breed = ?';
             $params[] = sanitizeInput($this->input['breed']);
             $types .= 's';
         }
-
-        if (array_key_exists('age_years', $this->input)) {
+        if (isset($this->input['age'])) {
             $fields[] = 'age_years = ?';
-            $params[] = $this->input['age_years'] !== null ? (int)$this->input['age_years'] : null;
+            $params[] = (int)$this->input['age'];
             $types .= 'i';
         }
-
         if (isset($this->input['color'])) {
             $fields[] = 'color = ?';
             $params[] = sanitizeInput($this->input['color']);
             $types .= 's';
         }
-
         if (isset($this->input['registration_number'])) {
             $fields[] = 'registration_number = ?';
             $params[] = sanitizeInput($this->input['registration_number']);
             $types .= 's';
         }
-
         if (isset($this->input['is_neutered'])) {
             $fields[] = 'is_neutered = ?';
-            $params[] = (int)(bool)$this->input['is_neutered'];
+            $params[] = (int)$this->input['is_neutered'];
             $types .= 'i';
         }
-
         if (isset($this->input['notes'])) {
             $fields[] = 'notes = ?';
             $params[] = sanitizeInput($this->input['notes']);
             $types .= 's';
         }
 
-        if (isset($this->input['vaccination_json'])) {
-            $vaccData = $this->input['vaccination_json'];
-            if (is_string($vaccData)) {
-                $decoded = json_decode($vaccData, true);
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    ApiResponse::error('Invalid vaccination_json format', 400);
-                }
-                $vaccinationJson = $vaccData;
-            } elseif (is_array($vaccData)) {
-                $vaccinationJson = json_encode($vaccData);
-            } else {
-                $vaccinationJson = null;
-            }
-            $fields[] = 'vaccination_json = ?';
-            $params[] = $vaccinationJson;
-            $types .= 's';
-        }
-
-        // Handle photo upload
         if (isset($_FILES['photo']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
-            $upload = uploadFile($_FILES['photo'], 'pets', ['jpg', 'jpeg', 'png', 'webp']);
-            if (isset($upload['error'])) {
-                ApiResponse::error($upload['error'], 400);
-            }
+            $upload = $this->uploadFile($_FILES['photo'], 'pets');
+            if (isset($upload['error'])) ApiResponse::error($upload['error'], 400);
             $fields[] = 'photo = ?';
             $params[] = $upload['path'];
             $types .= 's';
         }
 
-        if (empty($fields)) {
-            ApiResponse::error('No fields to update', 400);
-        }
+        if (empty($fields)) ApiResponse::error('No fields to update', 400);
 
-        $sql = "UPDATE tbl_pet SET " . implode(', ', $fields) . " WHERE id = ?";
+        $sql = "UPDATE tbl_pets SET " . implode(', ', $fields) . " WHERE id = ?";
         $params[] = $id;
         $types .= 'i';
 
-        $updateStmt = $this->conn->prepare($sql);
-        $updateStmt->bind_param($types, ...$params);
-
-        if (!$updateStmt->execute()) {
-            ApiResponse::error('Failed to update pet', 500);
-        }
-        $updateStmt->close();
-
-        // Return updated pet
-        $fetchStmt = $this->conn->prepare(
-            "SELECT p.id, p.resident_id, p.name, p.species, p.breed, p.age_years,
-                    p.color, p.photo, p.vaccination_json, p.registration_number,
-                    p.is_neutered, p.notes, p.created_at,
-                    u.name AS owner_name, u.avatar AS owner_avatar,
-                    f.flat_number, t.name AS tower_name
-             FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             LEFT JOIN tbl_user u ON u.id = r.user_id
-             LEFT JOIN tbl_flat f ON f.id = r.flat_id
-             LEFT JOIN tbl_tower t ON t.id = f.tower_id
-             WHERE p.id = ?"
-        );
-        $fetchStmt->bind_param('i', $id);
-        $fetchStmt->execute();
-        $pet = $this->formatPet($fetchStmt->get_result()->fetch_assoc());
-        $fetchStmt->close();
-
-        ApiResponse::success($pet, 'Pet updated successfully');
-    }
-
-    // ---------------------------------------------------------------
-    //  DELETE /pets/{id}
-    // ---------------------------------------------------------------
-    private function deletePet($id) {
-        $residentId = $this->auth->getResidentId();
-
-        // Verify pet exists and belongs to current user
-        $stmt = $this->conn->prepare(
-            "SELECT p.id, p.resident_id FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             WHERE p.id = ? AND r.society_id = ?"
-        );
-        $stmt->bind_param('ii', $id, $this->societyId);
-        $stmt->execute();
-        $result = $stmt->get_result();
-
-        if ($result->num_rows === 0) {
-            ApiResponse::notFound('Pet not found');
-        }
-
-        $existing = $result->fetch_assoc();
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+        if (!$stmt->execute()) ApiResponse::error('Failed to update pet', 500);
         $stmt->close();
 
-        if ((int)$existing['resident_id'] !== $residentId) {
-            ApiResponse::forbidden('You can only remove your own pets');
-        }
-
-        $deleteStmt = $this->conn->prepare("DELETE FROM tbl_pet WHERE id = ?");
-        $deleteStmt->bind_param('i', $id);
-
-        if (!$deleteStmt->execute()) {
-            ApiResponse::error('Failed to remove pet', 500);
-        }
-        $deleteStmt->close();
-
-        ApiResponse::success(null, 'Pet registration removed successfully');
+        $this->fetchAndRespond($id, 'Pet updated successfully');
     }
 
-    // ---------------------------------------------------------------
-    //  Formatters
-    // ---------------------------------------------------------------
+    // ======================================================================
+    // DELETE /pets/{id}
+    // ======================================================================
+
+    private function deletePet($id) {
+        $residentId = $this->auth->getResidentId();
+        if (!$residentId) ApiResponse::error('You are not a resident');
+
+        $check = $this->conn->prepare("SELECT id FROM tbl_pets WHERE id = ? AND resident_id = ?");
+        $check->bind_param('ii', $id, $residentId);
+        $check->execute();
+        if ($check->get_result()->num_rows === 0) {
+            ApiResponse::forbidden('You can only delete your own pets');
+        }
+        $check->close();
+
+        $stmt = $this->conn->prepare("DELETE FROM tbl_pets WHERE id = ?");
+        $stmt->bind_param('i', $id);
+        if (!$stmt->execute()) ApiResponse::error('Failed to delete pet', 500);
+        $stmt->close();
+
+        ApiResponse::success(null, 'Pet deleted successfully');
+    }
+
+    // ======================================================================
+    // POST /pets/{id}/vaccinations
+    // ======================================================================
+
+    private function addVaccination($petId) {
+        $residentId = $this->auth->getResidentId();
+        if (!$residentId) ApiResponse::error('You are not a resident');
+
+        $check = $this->conn->prepare("SELECT id, vaccination_json FROM tbl_pets WHERE id = ? AND resident_id = ?");
+        $check->bind_param('ii', $petId, $residentId);
+        $check->execute();
+        $result = $check->get_result();
+        if ($result->num_rows === 0) {
+            ApiResponse::forbidden('You can only add vaccination to your own pets');
+        }
+        $row = $result->fetch_assoc();
+        $check->close();
+
+        $vaccineName = sanitizeInput($this->input['vaccine_name'] ?? '');
+        $dateAdministered = sanitizeInput($this->input['date_administered'] ?? '');
+        $nextDueDate = sanitizeInput($this->input['next_due_date'] ?? '');
+
+        if (empty($vaccineName)) ApiResponse::error('Vaccine name is required', 400);
+        if (empty($dateAdministered)) ApiResponse::error('Date administered is required', 400);
+
+        $vaccinations = $this->safeDecodeVaccinations($row['vaccination_json']);
+        $vaccinations[] = [
+            'name' => $vaccineName,
+            'date' => $dateAdministered,
+            'next_due_date' => $nextDueDate ?: null,
+        ];
+
+        $newJson = json_encode($vaccinations);
+
+        $stmt = $this->conn->prepare("UPDATE tbl_pets SET vaccination_json = ? WHERE id = ?");
+        $stmt->bind_param('si', $newJson, $petId);
+        if (!$stmt->execute()) ApiResponse::error('Failed to add vaccination', 500);
+        $stmt->close();
+
+        $this->fetchAndRespond($petId, 'Vaccination added successfully');
+    }
+
+    // ======================================================================
+    // HELPERS
+    // ======================================================================
+
+    private function safeDecodeVaccinations($json) {
+        if (empty($json)) {
+            return [];
+        }
+        $decoded = json_decode($json, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function fetchAndRespond($petId, $message, $code = 200) {
+        $residentId = $this->auth->getResidentId();
+        $societyId = $this->societyId;
+
+        $sql = "SELECT p.*, u.name as owner_name, f.flat_number,
+                       CASE WHEN p.resident_id = ? THEN 1 ELSE 0 END as is_owner
+                FROM tbl_pets p
+                JOIN tbl_resident r ON r.id = p.resident_id
+                JOIN tbl_user u ON u.id = r.user_id
+                JOIN tbl_flat f ON f.id = r.flat_id
+                WHERE p.id = ? AND r.society_id = ?";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param('iii', $residentId, $petId, $societyId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) ApiResponse::notFound('Pet not found');
+
+        $pet = $this->formatPet($row);
+        $pet['is_owner'] = (bool)$row['is_owner'];
+        $pet['vaccinations'] = $this->safeDecodeVaccinations($row['vaccination_json']);
+
+        if ($code === 201) {
+            ApiResponse::created($pet, $message);
+        } else {
+            ApiResponse::success($pet, $message);
+        }
+    }
+
     private function formatPet($row) {
         return [
             'id' => (int)$row['id'],
@@ -544,60 +484,18 @@ class PetHandler {
             'name' => $row['name'],
             'species' => $row['species'],
             'breed' => $row['breed'],
-            'age_years' => $row['age_years'] !== null ? (int)$row['age_years'] : null,
+            'age' => $row['age_years'] !== null ? (int)$row['age_years'] : null,
+            'age_years' => $row['age_years'],
             'color' => $row['color'],
+            'photoUrl' => $row['photo'],
             'photo' => $row['photo'],
-            'vaccination_json' => $row['vaccination_json'] ? json_decode($row['vaccination_json'], true) : null,
             'registration_number' => $row['registration_number'],
             'is_neutered' => (bool)$row['is_neutered'],
             'notes' => $row['notes'],
-            'owner' => [
-                'name' => $row['owner_name'] ?? null,
-                'avatar' => $row['owner_avatar'] ?? null,
-                'flat_number' => $row['flat_number'] ?? null,
-                'tower_name' => $row['tower_name'] ?? null,
-            ],
             'created_at' => $row['created_at'],
+            'owner_name' => $row['owner_name'] ?? null,
+            'flat_number' => $row['flat_number'] ?? null,
+            'vaccination_json' => $row['vaccination_json'],
         ];
-    }
-
-    // ---------------------------------------------------------------
-    //  PUT /pets/{id}/approve  (committee only)
-    // ---------------------------------------------------------------
-    private function approvePet($id) {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-        $this->auth->requirePrimary();
-
-        $status = sanitizeInput($this->input['approval_status'] ?? '');
-        if (!in_array($status, ['approved', 'rejected'])) {
-            ApiResponse::error('approval_status must be "approved" or "rejected"');
-        }
-
-        $stmt = $this->conn->prepare(
-            "SELECT p.id FROM tbl_pet p
-             INNER JOIN tbl_resident r ON r.id = p.resident_id
-             WHERE p.id = ? AND r.society_id = ?"
-        );
-        $stmt->bind_param('ii', $id, $societyId);
-        $stmt->execute();
-        if ($stmt->get_result()->num_rows === 0) {
-            ApiResponse::notFound('Pet not found in your society');
-        }
-
-        $approvedBy = $this->auth->getUserId();
-        $updateStmt = $this->conn->prepare(
-            "UPDATE tbl_pet SET approval_status = ?, approved_by = ? WHERE id = ?"
-        );
-        $updateStmt->bind_param('sii', $status, $approvedBy, $id);
-
-        if (!$updateStmt->execute()) {
-            ApiResponse::error('Failed to update pet approval', 500);
-        }
-
-        ApiResponse::success([
-            'id' => (int)$id,
-            'approval_status' => $status
-        ], "Pet registration $status");
     }
 }

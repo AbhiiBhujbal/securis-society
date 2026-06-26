@@ -440,3 +440,48 @@ h4 {
 .fw-medium { font-weight: 500; }
 .fw-semibold { font-weight: 600; }
 .letter-spacing-2 { letter-spacing: 2px; }
+.sc-sidebar {
+    width: 260px !important;
+    background: #0f172a !important;
+}
+
+.sc-sidebar a {
+    text-decoration: none !important;
+}
+
+.sc-sidebar .active,
+.sc-sidebar a:hover {
+    background: #1e293b !important;
+}
+
+main {
+    margin-left: 260px !important;
+}
+/* Sidebar Fix */
+.sc-sidebar,
+.sidebar {
+    width: 280px !important;
+}
+
+main,
+.main-content,
+.content-wrapper {
+    margin-left: 280px !important;
+    padding: 24px !important;
+}
+
+.sc-sidebar .flex-1 {
+    padding-bottom: 20px;
+}
+
+.sc-sidebar a {
+    font-size: 15px;
+}
+
+.sc-sidebar .active {
+    border-radius: 10px;
+}
+
+.sc-sidebar .text-xs {
+    letter-spacing: 1px;
+}

@@ -86,20 +86,55 @@ $qsBase = http_build_query($qsParams);
 include __DIR__ . '/includes/header.php';
 include __DIR__ . '/includes/sidebar.php';
 ?>
+<style>
+    .table-card table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.table-card thead th {
+    font-size: 11px;
+    font-weight: 700;
+    color: #202122;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 9px 18px;
+    background: #f9fafb;
+    border-bottom: 1px solid #e9ecef;
+    white-space: nowrap;
+}
+.table-card tbody td {
+    font-size: 14px;
+    color: #141c23;
+    padding: 11px 18px;
+    border-bottom: 1px solid #f3f4f6;
+    vertical-align: middle;
+}
+.btn-filter {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+    font-weight: 600;
+    padding: 6px 18px;
+    border-radius: 8px;
+    transition: all .2s ease;
+}
 
-<div class="page-header">
-    <h1><i class="fas fa-clipboard-list me-2"></i>Audit Logs</h1>
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="dashboard">Dashboard</a></li>
-            <li class="breadcrumb-item active">Audit Logs</li>
-        </ol>
-    </nav>
+.btn-filter:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+}
+</style>
+<div class="flex items-center justify-between mb-8 -mt-4">
+    <div>
+        <h1 class="text-xl font-bold text-slate-800">Audit Logs</h1>
+        <p class="text-sm text-slate-500 mt-0.5"> System Logs</p>
+    </div>
 </div>
 
 <!-- Filters -->
 <div class="filter-bar">
-    <form method="GET" class="row g-2 align-items-end">
+   <form method="GET" class="row gx-4 gy-3 align-items-end">
         <div class="col-md-3">
             <label class="form-label small text-muted">Society</label>
             <select name="society_id" class="form-select form-select-sm">
@@ -125,16 +160,15 @@ include __DIR__ . '/includes/sidebar.php';
                    value="<?php echo htmlspecialchars($filterAction); ?>">
         </div>
         <div class="col-md-3">
-            <button type="submit" class="btn btn-sm btn-xrda3-primary"><i class="fas fa-filter me-1"></i>Filter</button>
-            <a href="audit_logs" class="btn btn-sm btn-outline-secondary ms-1">Clear</a>
+            <button type="submit" class="btn btn-sm btn-filter">
+    <i class="fas fa-filter me-1"></i> Filter
+</button>
+            <a href="audit_logs.php" class="btn btn-sm btn-outline-secondary ms-1">Clear</a>
         </div>
     </form>
 </div>
 
 <div class="card table-card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Showing <?php echo number_format($totalRows); ?> logs</span>
-    </div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover table-sm mb-0">

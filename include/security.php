@@ -49,7 +49,8 @@ function sanitizeInput($input) {
 }
 
 function validatePhone($phone) {
-    return preg_match('/^[+]?[0-9]{10,15}$/', $phone);
+    $digits = preg_replace('/[^0-9]/', '', (string)$phone);
+    return preg_match('/^(91)?[6-9][0-9]{9}$/', $digits);
 }
 
 /**

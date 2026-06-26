@@ -11,7 +11,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos($_SERVER['CONTENT_TYPE'] ?? 
     header('Content-Type: application/json');
     $data          = json_decode(file_get_contents('php://input'), true);
     $name          = trim($data['name'] ?? '');
-    $phone         = trim($data['phone'] ?? '');
+    $phone         = preg_replace('/\D/', '', trim($data['phone'] ?? ''));
+    $email         = trim($data['email'] ?? '');
+
+    // Ignore India country code 91 if entered
+    if (strlen($phone) == 12 && substr($phone, 0, 2) == '91') {
+        $phone = substr($phone, 2);
+    }
     $tower_name    = trim($data['tower_name'] ?? '');
     $flat_number   = trim($data['flat_number'] ?? '');
     $resident_type = in_array($data['resident_type'] ?? '', ['owner', 'tenant']) ? $data['resident_type'] : 'owner';
@@ -21,75 +27,171 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos($_SERVER['CONTENT_TYPE'] ?? 
         exit;
     }
 
+    if (strlen($phone) != 10) {
+        echo json_encode(['success' => false, 'message' => 'Phone number must be exactly 10 digits.']);
+        exit;
+    }
+
+    // Validate email if provided
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        echo json_encode(['success' => false, 'message' => 'Invalid email address.']);
+        exit;
+    }
+
     $conn->begin_transaction();
     try {
-        // Tower Check/Insert
-        $stmt = $conn->prepare("SELECT id FROM tbl_tower WHERE society_id = ? AND LOWER(name) = LOWER(?)");
+        // Tower Check only - do not create new tower
+        $stmt = $conn->prepare("
+            SELECT id 
+            FROM tbl_tower 
+            WHERE society_id = ? 
+            AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+        ");
         $stmt->bind_param('is', $society_id, $tower_name);
         $stmt->execute();
         $tower = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if ($tower) {
-            $tower_id = $tower['id'];
-        } else {
-            $stmt = $conn->prepare("INSERT INTO tbl_tower (society_id, name, total_floors, total_flats) VALUES (?, ?, 0, 0)");
-            $stmt->bind_param('is', $society_id, $tower_name);
-            $stmt->execute();
-            $tower_id = $stmt->insert_id;
-            $stmt->close();
+        if (!$tower) {
+            throw new Exception('Tower does not exist. Please add tower first.');
         }
+        $tower_id = $tower['id'];
 
-        // Flat Check/Insert
-        $stmt = $conn->prepare("SELECT id FROM tbl_flat WHERE tower_id = ? AND flat_number = ?");
+        // Flat Check only - do not create new flat
+        $stmt = $conn->prepare("
+            SELECT id 
+            FROM tbl_flat 
+            WHERE tower_id = ? 
+            AND LOWER(TRIM(flat_number)) = LOWER(TRIM(?))
+        ");
         $stmt->bind_param('is', $tower_id, $flat_number);
         $stmt->execute();
         $flat = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if ($flat) {
-            $flat_id = $flat['id'];
-            $upd = $conn->prepare("UPDATE tbl_flat SET status = 'occupied' WHERE id = ?");
-            $upd->bind_param('i', $flat_id);
-            $upd->execute();
-            $upd->close();
-        } else {
-            $stmt = $conn->prepare("INSERT INTO tbl_flat (tower_id, flat_number, floor, type, status) VALUES (?, ?, 0, 'Residential', 'occupied')");
-            $stmt->bind_param('is', $tower_id, $flat_number);
-            $stmt->execute();
-            $flat_id = $stmt->insert_id;
-            $stmt->close();
+        if (!$flat) {
+            throw new Exception('Flat does not exist. Please add flat first.');
         }
+        $flat_id = $flat['id'];
 
         // User Check/Insert
-        $stmt = $conn->prepare("SELECT id FROM tbl_user WHERE phone = ?");
+        $stmt = $conn->prepare("SELECT id, name FROM tbl_user WHERE phone = ?");
         $stmt->bind_param('s', $phone);
         $stmt->execute();
         $user = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
         if ($user) {
-            $user_id = $user['id'];
+            $user_id  = $user['id'];
+            $emailVal = $email !== '' ? $email : null;
+
+            // Update user name and email to keep data fresh
+            $stmtUpd = $conn->prepare("UPDATE tbl_user SET name = ?, email = ?, updated_at = NOW() WHERE id = ?");
+            $stmtUpd->bind_param('ssi', $name, $emailVal, $user_id);
+            $stmtUpd->execute();
+            $stmtUpd->close();
         } else {
-            $stmt = $conn->prepare("INSERT INTO tbl_user (phone, name) VALUES (?, ?)");
-            $stmt->bind_param('ss', $phone, $name);
+            // Create new user
+            $emailVal = $email !== '' ? $email : null;
+            $stmt = $conn->prepare("INSERT INTO tbl_user (phone, name, email, status, preferred_language, device_type, created_at, updated_at) VALUES (?, ?, ?, 'active', 'en', 'android', NOW(), NOW())");
+            $stmt->bind_param('sss', $phone, $name, $emailVal);
             $stmt->execute();
             $user_id = $stmt->insert_id;
             $stmt->close();
         }
 
+        // Mark flat as occupied
+        $upd = $conn->prepare("UPDATE tbl_flat SET status = 'occupied' WHERE id = ?");
+        $upd->bind_param('i', $flat_id);
+        $upd->execute();
+        $upd->close();
+
         // Resident Insert
         $admin_id = $_SESSION['admin_id'] ?? 1;
-        $stmt = $conn->prepare("INSERT INTO tbl_resident (user_id, society_id, flat_id, resident_type, is_primary, status, approved_by) VALUES (?, ?, ?, ?, 1, 'approved', ?)");
-        $stmt->bind_param('iiisi', $user_id, $society_id, $flat_id, $resident_type, $admin_id);
+
+        // Check flat occupancy rules:
+        // - Max 1 owner per flat
+        // - Max 1 tenant per flat
+        // - Max 2 residents total per flat (1 owner + 1 tenant)
+        $stmt = $conn->prepare("
+            SELECT 
+                COUNT(*) as total_count,
+                SUM(CASE WHEN resident_type = 'owner' THEN 1 ELSE 0 END) as owner_count,
+                SUM(CASE WHEN resident_type = 'tenant' THEN 1 ELSE 0 END) as tenant_count
+            FROM tbl_resident
+            WHERE society_id = ? AND flat_id = ? AND status = 'approved'
+        ");
+        $stmt->bind_param('ii', $society_id, $flat_id);
         $stmt->execute();
+        $flatOccupancy = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
+        $ownerCount  = (int)($flatOccupancy['owner_count']  ?? 0);
+        $tenantCount = (int)($flatOccupancy['tenant_count'] ?? 0);
+        $totalCount  = (int)($flatOccupancy['total_count']  ?? 0);
+
+        if ($resident_type === 'owner' && $ownerCount >= 1) {
+            throw new Exception('This flat already has an owner. You can only add a tenant for this flat.');
+        }
+
+        if ($resident_type === 'tenant' && $tenantCount >= 1) {
+            throw new Exception('This flat already has a tenant. Maximum 1 tenant allowed per flat.');
+        }
+
+        if ($totalCount >= 2) {
+            throw new Exception('This flat already has an owner and a tenant. No more residents can be added.');
+        }
+
+        // Insert New Resident — always store name & phone in tbl_resident too
+        $is_primary = ($resident_type == 'owner') ? 1 : 0;
+
+        $stmt = $conn->prepare("
+            INSERT INTO tbl_resident
+            (
+                name,
+                phone,
+                user_id,
+                society_id,
+                flat_id,
+                resident_type,
+                is_primary,
+                is_guard,
+                status,
+                approved_by,
+                created_at,
+                updated_at
+            )
+            VALUES
+            (
+                ?, ?, ?, ?, ?, ?,
+                ?,
+                0,
+                'approved',
+                ?,
+                NOW(),
+                NOW()
+            )
+        ");
+
+        $stmt->bind_param(
+            'ssiiisii',
+            $name,
+            $phone,
+            $user_id,
+            $society_id,
+            $flat_id,
+            $resident_type,
+            $is_primary,
+            $admin_id
+        );
+
+        $stmt->execute();
+        $stmt->close();
         $conn->commit();
         echo json_encode(['success' => true]);
     } catch (Exception $e) {
         $conn->rollback();
-        echo json_encode(['success' => false, 'message' => "Database Error: " . $e->getMessage()]);
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
     }
     exit;
 }
@@ -251,7 +353,7 @@ require_once 'includes/sidebar.php';
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-    
+
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md">
         <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
             <h3 class="text-sm font-bold text-slate-700"><i class="fa-solid fa-user-plus mr-2 text-brand-400"></i>Recent Residents</h3>
@@ -357,6 +459,7 @@ require_once 'includes/sidebar.php';
     </div>
 </div>
 
+<!-- ===================== ADD RESIDENT MODAL ===================== -->
 <div id="addResidentModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
         <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
@@ -366,10 +469,11 @@ require_once 'includes/sidebar.php';
             </button>
         </div>
         <div class="px-6 py-5 space-y-4">
-            <input type="text" id="res_name" placeholder="Full Name" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
-            <input type="text" id="res_phone" placeholder="Phone Number" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
-            <input type="text" id="res_tower" placeholder="Tower Name" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
-            <input type="text" id="res_flat" placeholder="Flat Number" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text"  id="res_name"  placeholder="Full Name"                class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text"  id="res_phone" placeholder="Phone Number"             class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="email" id="res_email" placeholder="Email Address (optional)" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text"  id="res_tower" placeholder="Tower Name"               class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <input type="text"  id="res_flat"  placeholder="Flat Number"              class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
             <div class="flex gap-6 mt-1 ml-1">
                 <label class="text-sm flex items-center gap-2 cursor-pointer"><input type="radio" name="res_type" value="owner" checked /> Owner</label>
                 <label class="text-sm flex items-center gap-2 cursor-pointer"><input type="radio" name="res_type" value="tenant" /> Tenant</label>
@@ -387,24 +491,31 @@ require_once 'includes/sidebar.php';
 function closeResidentModal() {
     document.getElementById('addResidentModal').classList.add('hidden');
     document.getElementById('res_alert').classList.add('hidden');
+    document.getElementById('res_name').value  = '';
+    document.getElementById('res_phone').value = '';
+    document.getElementById('res_email').value = '';
+    document.getElementById('res_tower').value = '';
+    document.getElementById('res_flat').value  = '';
+    document.querySelector('input[name="res_type"][value="owner"]').checked = true;
 }
 
 function showResAlert(msg, type) {
     const el = document.getElementById('res_alert');
-    el.className = 'rounded-xl px-4 py-3 text-xs font-medium ' + (type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-red-50 text-red-700 border-red-100');
+    el.className = 'rounded-xl px-4 py-3 text-xs font-medium border ' + (type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-red-50 text-red-700 border-red-100');
     el.textContent = msg;
     el.classList.remove('hidden');
 }
 
 function saveResident() {
-    const name = document.getElementById('res_name').value.trim();
+    const name  = document.getElementById('res_name').value.trim();
     const phone = document.getElementById('res_phone').value.trim();
+    const email = document.getElementById('res_email').value.trim();
     const tower = document.getElementById('res_tower').value.trim();
-    const flat = document.getElementById('res_flat').value.trim();
-    const type = document.querySelector('input[name="res_type"]:checked').value;
+    const flat  = document.getElementById('res_flat').value.trim();
+    const type  = document.querySelector('input[name="res_type"]:checked').value;
 
     if (!name || !phone || !tower || !flat) {
-        showResAlert('All fields are required.', 'error');
+        showResAlert('Name, phone, tower and flat are required.', 'error');
         return;
     }
 
@@ -415,7 +526,7 @@ function saveResident() {
     fetch('dashboard.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, tower_name: tower, flat_number: flat, resident_type: type })
+        body: JSON.stringify({ name, phone, email, tower_name: tower, flat_number: flat, resident_type: type })
     })
     .then(r => r.json())
     .then(data => {

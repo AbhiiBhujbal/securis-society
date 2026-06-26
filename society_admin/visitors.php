@@ -40,20 +40,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute(); $stmt->close();
             $_SESSION['flash_success'] = 'Visitor checked out.';
         }
+
     } elseif ($action === 'add_blacklist') {
-        $name = trim($_POST['bl_name'] ?? '');
-        $phone = trim($_POST['bl_phone'] ?? '');
+        $name   = trim($_POST['bl_name']   ?? '');
+        $phone  = trim(preg_replace('/[^0-9]/', '', $_POST['bl_phone'] ?? ''));
         $reason = trim($_POST['bl_reason'] ?? '');
-        if ($name !== '' || $phone !== '') {
+
+        if ($name === '') {
+            $_SESSION['flash_error'] = 'Please enter name.';
+        } elseif (strlen($phone) !== 10 || !ctype_digit($phone)) {
+            $_SESSION['flash_error'] = 'Phone number must be exactly 10 digits. Avoid country code.';
+        } else {
+            $blacklisted_by = !empty($admin_id) ? intval($admin_id) : 0;
             $stmt = $conn->prepare(
                 "INSERT INTO tbl_visitor_blacklist (society_id, phone, name, reason, blacklisted_by)
                  VALUES (?, ?, ?, ?, ?)"
             );
-            $stmt->bind_param('isssi', $society_id, $phone, $name, $reason, $admin_id);
-            $stmt->execute();
-            $stmt->close();
-            $_SESSION['flash_success'] = 'Added to blacklist.';
+            if (!$stmt) {
+                $_SESSION['flash_error'] = 'DB error: ' . $conn->error;
+            } else {
+                $stmt->bind_param('isssi', $society_id, $phone, $name, $reason, $blacklisted_by);
+                if (!$stmt->execute()) {
+                    $_SESSION['flash_error'] = 'Error: ' . $stmt->error;
+                } else {
+                    $_SESSION['flash_success'] = 'Added to blacklist.';
+                }
+                $stmt->close();
+            }
         }
+
+    } elseif ($action === 'edit_blacklist') {
+        $bl_id  = intval($_POST['bl_id'] ?? 0);
+        $name   = trim($_POST['bl_name']   ?? '');
+        $phone  = trim(preg_replace('/[^0-9]/', '', $_POST['bl_phone'] ?? ''));
+        $reason = trim($_POST['bl_reason'] ?? '');
+
+        if ($bl_id <= 0) {
+            $_SESSION['flash_error'] = 'Invalid blacklist entry.';
+        } elseif ($name === '') {
+            $_SESSION['flash_error'] = 'Please enter name.';
+        } elseif (strlen($phone) !== 10 || !ctype_digit($phone)) {
+            $_SESSION['flash_error'] = 'Phone number must be exactly 10 digits. Avoid country code.';
+        } else {
+            $stmt = $conn->prepare(
+                "UPDATE tbl_visitor_blacklist SET name = ?, phone = ?, reason = ? WHERE id = ? AND society_id = ?"
+            );
+            if (!$stmt) {
+                $_SESSION['flash_error'] = 'DB error: ' . $conn->error;
+            } else {
+                $stmt->bind_param('sssii', $name, $phone, $reason, $bl_id, $society_id);
+                if (!$stmt->execute()) {
+                    $_SESSION['flash_error'] = 'Error: ' . $stmt->error;
+                } else {
+                    $_SESSION['flash_success'] = 'Blacklist entry updated.';
+                }
+                $stmt->close();
+            }
+        }
+
     } elseif ($action === 'remove_blacklist') {
         $bl_id = intval($_POST['bl_id'] ?? 0);
         if ($bl_id > 0) {
@@ -69,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!empty($_POST['active_panel'])) {
         $redirect_params['panel'] = $_POST['active_panel'];
     }
-    header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?') . '?' . http_build_query($redirect_params));
+    header('Location: visitors.php?' . http_build_query($redirect_params));
     exit;
 }
 
@@ -79,7 +123,6 @@ $page      = max(1, intval($_GET['page'] ?? 1));
 $per_page  = 20;
 $offset    = ($page - 1) * $per_page;
 $active_panel = $_GET['panel'] ?? '';
-// ===== NEW: detect "today" mode (scroll=log in URL) =====
 $show_log_only = isset($_GET['scroll']) && $_GET['scroll'] === 'log';
 
 $stmt = $conn->prepare(
@@ -163,7 +206,6 @@ require_once 'includes/sidebar.php';
         <h1 class="text-xl font-bold text-slate-800">Visitors & Access</h1>
         <p class="text-sm text-slate-500 mt-0.5">Visitor logs and blacklist management</p>
     </div>
-    
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -341,15 +383,25 @@ require_once 'includes/sidebar.php';
                                 <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($bl['blacklisted_by_name'] ?? '-'); ?></td>
                                 <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo $bl['created_at'] ? date('d M Y', strtotime($bl['created_at'])) : '-'; ?></td>
                                 <td class="px-5 py-2.5 text-sm">
-                                    <form method="POST" class="inline">
-                                        <input type="hidden" name="action" value="remove_blacklist">
-                                        <input type="hidden" name="bl_id" value="<?php echo $bl['id']; ?>">
-                                        <input type="hidden" name="active_panel" value="blacklist">
-                                        <button type="submit" class="px-3 py-1 rounded-lg border border-red-200 text-red-500 text-xs font-semibold hover:bg-red-50 transition-colors"
-                                                onclick="return confirm('Remove from blacklist?')">
-                                            <i class="fas fa-times mr-1"></i>Remove
+                                    <div class="flex items-center gap-2">
+                                        <button type="button"
+                                                class="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:bg-indigo-500 hover:text-white hover:border-indigo-500 transition-colors flex items-center justify-center"
+                                                onclick="openEditBlacklist(<?php echo htmlspecialchars(json_encode($bl)); ?>)"
+                                                title="Edit">
+                                            <i class="fas fa-pen text-xs"></i>
                                         </button>
-                                    </form>
+                                        <form method="POST" class="inline">
+                                            <input type="hidden" name="action" value="remove_blacklist">
+                                            <input type="hidden" name="bl_id" value="<?php echo $bl['id']; ?>">
+                                            <input type="hidden" name="active_panel" value="blacklist">
+                                            <button type="submit"
+                                                    class="w-8 h-8 rounded-lg border border-red-200 text-red-500 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center"
+                                                    onclick="return confirm('Remove from blacklist?')"
+                                                    title="Remove">
+                                                <i class="fas fa-trash text-xs"></i>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -361,22 +413,20 @@ require_once 'includes/sidebar.php';
 </div>
 
 <!-- ===== Main content area ===== -->
-<!-- NEW: when $show_log_only is true, use full-width single column; otherwise use the normal 2/3 + 1/3 grid -->
 <div id="main_content_area" class="<?php echo $show_log_only ? 'block' : 'grid grid-cols-1 lg:grid-cols-3 gap-4'; ?> transition-all duration-300">
 
-    <!-- Visitor Log — full width when show_log_only, else 2/3 -->
+    <!-- Visitor Log -->
     <div class="<?php echo $show_log_only ? 'w-full' : 'lg:col-span-2'; ?>">
         <div id="visitor_log_card" class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.08)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300">
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
                 <div class="flex items-center gap-3">
                     <?php if ($show_log_only): ?>
-<a href="visitors.php" class="text-slate-500 hover:text-slate-700 no-underline">
-    <i class="fas fa-arrow-left"></i>
-</a>
-<?php endif; ?>
+                    <a href="visitors.php" class="text-slate-500 hover:text-slate-700 no-underline">
+                        <i class="fas fa-arrow-left"></i>
+                    </a>
+                    <?php endif; ?>
                     <h3 class="text-sm font-semibold text-slate-800">Visitor Log</h3>
                     <?php if ($show_log_only): ?>
-                    <!-- NEW: "Today" badge shown in log header when in log-only mode -->
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-600 border border-blue-200">
                         <i class="fa-solid fa-calendar-day mr-1 text-[10px]"></i>Today
                     </span>
@@ -384,14 +434,12 @@ require_once 'includes/sidebar.php';
                 </div>
                 <form method="GET" class="flex items-center gap-2">
                     <?php if ($show_log_only): ?>
-                    <!-- Keep scroll=log so the view stays in log-only mode after filtering -->
                     <input type="hidden" name="scroll" value="log">
                     <?php endif; ?>
                     <input type="date" name="date_from" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-indigo-400" value="<?php echo htmlspecialchars($date_from); ?>">
                     <span class="text-slate-400 text-xs">to</span>
                     <input type="date" name="date_to" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-indigo-400" value="<?php echo htmlspecialchars($date_to); ?>">
                     <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-indigo-500 text-white text-xs hover:bg-indigo-600"><i class="fas fa-filter"></i></button>
-                    
                 </form>
             </div>
             <div class="overflow-x-auto">
@@ -412,7 +460,14 @@ require_once 'includes/sidebar.php';
                             <tr><td colspan="7" class="text-center text-slate-400 py-8 text-sm">No visitors for selected date range</td></tr>
                         <?php else: ?>
                             <?php foreach ($visitors as $v):
-                                $vs_colors = ['expected' => 'bg-blue-50 text-blue-700', 'checked_in' => 'bg-cyan-50 text-cyan-700', 'checked_out' => 'bg-emerald-50 text-emerald-700', 'approved' => 'bg-emerald-50 text-emerald-700', 'rejected' => 'bg-red-50 text-red-700', 'expired' => 'bg-slate-100 text-slate-500'];
+                                $vs_colors = [
+                                    'expected'    => 'bg-blue-50 text-blue-700',
+                                    'checked_in'  => 'bg-cyan-50 text-cyan-700',
+                                    'checked_out' => 'bg-emerald-50 text-emerald-700',
+                                    'approved'    => 'bg-emerald-50 text-emerald-700',
+                                    'rejected'    => 'bg-red-50 text-red-700',
+                                    'expired'     => 'bg-slate-100 text-slate-500',
+                                ];
                                 $vsc = $vs_colors[$v['status']] ?? 'bg-slate-100 text-slate-500';
                             ?>
                                 <tr class="border-b border-slate-50 hover:bg-slate-50/50 cursor-pointer">
@@ -464,7 +519,7 @@ require_once 'includes/sidebar.php';
         </div>
     </div>
 
-    <!-- ===== Right sidebar: hidden when show_log_only ===== -->
+    <!-- Right sidebar: hidden when show_log_only -->
     <?php if (!$show_log_only): ?>
     <div>
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.08)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all duration-300">
@@ -497,14 +552,24 @@ require_once 'includes/sidebar.php';
                                     </td>
                                     <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo htmlspecialchars($bl['phone'] ?? '-'); ?></td>
                                     <td class="px-5 py-2.5 text-sm">
-                                        <form method="POST">
-                                            <input type="hidden" name="action" value="remove_blacklist">
-                                            <input type="hidden" name="bl_id" value="<?php echo $bl['id']; ?>">
-                                            <button type="submit" class="px-2 py-1 rounded-lg border border-red-200 text-red-500 text-xs hover:bg-red-50"
-                                                    onclick="return confirm('Remove from blacklist?')">
-                                                <i class="fas fa-times"></i>
+                                        <div class="flex items-center gap-1.5">
+                                            <button type="button"
+                                                    class="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:bg-indigo-500 hover:text-white hover:border-indigo-500 flex items-center justify-center"
+                                                    onclick="openEditBlacklist(<?php echo htmlspecialchars(json_encode($bl)); ?>)"
+                                                    title="Edit">
+                                                <i class="fas fa-pen text-xs"></i>
                                             </button>
-                                        </form>
+                                            <form method="POST" class="inline">
+                                                <input type="hidden" name="action" value="remove_blacklist">
+                                                <input type="hidden" name="bl_id" value="<?php echo $bl['id']; ?>">
+                                                <button type="submit"
+                                                        class="w-7 h-7 rounded-lg border border-red-200 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center"
+                                                        onclick="return confirm('Remove from blacklist?')"
+                                                        title="Remove">
+                                                    <i class="fas fa-trash text-xs"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -519,35 +584,86 @@ require_once 'includes/sidebar.php';
 </div>
 
 <!-- Add Blacklist Modal -->
-<div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="addBlacklistModal">
+<div class="fixed inset-0 z-[9999] flex items-center justify-center <?php echo !empty($_SESSION['flash_error']) ? '' : 'hidden'; ?>" id="addBlacklistModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
-            <form method="POST">
-                <input type="hidden" name="action" value="add_blacklist">
-                <input type="hidden" name="active_panel" value="blacklist">
-                <div class="modal-header border-b border-slate-100 px-5 py-3.5">
-                    <h5 class="text-sm font-semibold text-slate-800">Add to Blacklist</h5>
-                    <button type="button" onclick="this.closest('[id]').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+        <form method="POST" onsubmit="return showAdding(this)">
+            <input type="hidden" name="action" value="add_blacklist">
+            <input type="hidden" name="active_panel" value="blacklist">
+            <div class="modal-header border-b border-slate-100 px-5 py-3.5 flex items-center justify-between">
+                <h5 class="text-sm font-semibold text-slate-800">Add to Blacklist</h5>
+                <button type="button" onclick="this.closest('#addBlacklistModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body p-5 space-y-4">
+                <?php if (!empty($_SESSION['flash_error'])): ?>
+                <div class="bg-red-50 text-red-700 border border-red-200 rounded-xl px-3 py-2 text-sm font-semibold">
+                    <?php echo htmlspecialchars($_SESSION['flash_error']); unset($_SESSION['flash_error']); ?>
                 </div>
-                <div class="modal-body p-5 space-y-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Name</label>
-                        <input type="text" name="bl_name" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                        <input type="text" name="bl_phone" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Reason</label>
-                        <textarea name="bl_reason" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10" rows="3"></textarea>
-                    </div>
+                <?php endif; ?>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Name</label>
+                    <input type="text" name="bl_name" required class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
                 </div>
-                <div class="modal-footer border-t border-slate-100 px-5 py-3">
-                    <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600">Add to Blacklist</button>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                    <input type="text" name="bl_phone" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                           oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10)"
+                           placeholder="Enter 10 digit phone number"
+                           required
+                           class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
                 </div>
-            </form>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Reason</label>
+                    <textarea name="bl_reason" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-t border-slate-100 px-5 py-3 flex justify-end gap-2">
+                <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('#addBlacklistModal').classList.add('hidden')">Cancel</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600">
+                    Add to Blacklist
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Blacklist Modal -->
+<div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="editBlacklistModal">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
+        <form method="POST" onsubmit="return showEditing(this)">
+            <input type="hidden" name="action" value="edit_blacklist">
+            <input type="hidden" name="active_panel" value="blacklist">
+            <input type="hidden" name="bl_id" id="ebl_id" value="">
+            <div class="modal-header border-b border-slate-100 px-5 py-3.5 flex items-center justify-between">
+                <h5 class="text-sm font-semibold text-slate-800">Edit Blacklist Entry</h5>
+                <button type="button" onclick="this.closest('#editBlacklistModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Name</label>
+                    <input type="text" name="bl_name" id="ebl_name" required class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                    <input type="text" name="bl_phone" id="ebl_phone" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                           oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10)"
+                           placeholder="Enter 10 digit phone number"
+                           required
+                           class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Reason</label>
+                    <textarea name="bl_reason" id="ebl_reason" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-t border-slate-100 px-5 py-3 flex justify-end gap-2">
+                <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('#editBlacklistModal').classList.add('hidden')">Cancel</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">
+                    Save Changes
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -616,7 +732,6 @@ require_once 'includes/sidebar.php';
                             </div>
                         </div>
                     </div>
-
                     <div id="vd_qr_section" class="w-full hidden">
                         <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide text-center mb-2">QR Code</div>
                         <div class="w-full bg-white rounded-2xl border border-slate-200 p-3 flex flex-col items-center">
@@ -634,17 +749,12 @@ require_once 'includes/sidebar.php';
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-
 <script>
 var currentPanel = null;
 
 function setMainDim(dim) {
     var el = document.getElementById('main_content_area');
-    if (dim) {
-        el.style.display = 'none';
-    } else {
-        el.style.display = '';
-    }
+    el.style.display = dim ? 'none' : '';
 }
 
 function showPanel(name) {
@@ -689,13 +799,19 @@ function openVisitorDetail(v) {
     document.getElementById('vd_checkout').textContent = v.checked_out_at || '-';
     document.getElementById('vd_type').textContent = (v.visitor_type || 'guest').charAt(0).toUpperCase() + (v.visitor_type || 'guest').slice(1);
 
-    var sc = {expected:'bg-blue-50 text-blue-700', approved:'bg-emerald-50 text-emerald-700', checked_in:'bg-cyan-50 text-cyan-700', checked_out:'bg-emerald-50 text-emerald-700', rejected:'bg-red-50 text-red-700'};
+    var sc = {
+        expected:    'bg-blue-50 text-blue-700',
+        approved:    'bg-emerald-50 text-emerald-700',
+        checked_in:  'bg-cyan-50 text-cyan-700',
+        checked_out: 'bg-emerald-50 text-emerald-700',
+        rejected:    'bg-red-50 text-red-700'
+    };
     var el = document.getElementById('vd_status');
     el.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ' + (sc[v.status] || 'bg-slate-100 text-slate-500');
     el.textContent = (v.status || '').replace('_', ' ').replace(/^\w/, function(c) { return c.toUpperCase(); });
 
     var photoImg = document.getElementById('vd_photo');
-    var noPhoto = document.getElementById('vd_no_photo');
+    var noPhoto  = document.getElementById('vd_no_photo');
     if (v.photo) {
         photoImg.src = '../uploads/visitors/' + v.photo;
         photoImg.classList.remove('hidden');
@@ -706,7 +822,7 @@ function openVisitorDetail(v) {
     }
 
     var qrSection = document.getElementById('vd_qr_section');
-    var qrCanvas = document.getElementById('vd_qr_canvas');
+    var qrCanvas  = document.getElementById('vd_qr_canvas');
     while (qrCanvas.firstChild) qrCanvas.removeChild(qrCanvas.firstChild);
 
     if (v.qr_code && v.status !== 'rejected') {
@@ -735,41 +851,67 @@ function openVisitorDetail(v) {
         var form = document.createElement('form');
         form.method = 'POST';
         form.style.display = 'inline';
-
-        var input1 = document.createElement('input');
-        input1.type = 'hidden'; input1.name = 'action'; input1.value = actionName;
-        form.appendChild(input1);
-
-        var input2 = document.createElement('input');
-        input2.type = 'hidden'; input2.name = 'visitor_id'; input2.value = v.id;
-        form.appendChild(input2);
-
+        var i1 = document.createElement('input');
+        i1.type = 'hidden'; i1.name = 'action'; i1.value = actionName;
+        form.appendChild(i1);
+        var i2 = document.createElement('input');
+        i2.type = 'hidden'; i2.name = 'visitor_id'; i2.value = v.id;
+        form.appendChild(i2);
         var btn = document.createElement('button');
         btn.type = 'submit';
         btn.className = 'px-4 py-2 rounded-xl text-sm font-semibold ' + color;
-
         var iconEl = document.createElement('i');
         iconEl.className = 'fa-solid ' + icon + ' mr-1.5';
         btn.appendChild(iconEl);
         btn.appendChild(document.createTextNode(label));
-
         form.appendChild(btn);
         actions.appendChild(form);
     }
 
     if (v.status === 'expected') {
-        addBtn('Approve', 'fa-check', 'bg-emerald-500 text-white hover:bg-emerald-600', 'approve_visitor');
-        addBtn('Reject', 'fa-xmark', 'bg-red-500 text-white hover:bg-red-600', 'reject_visitor');
+        addBtn('Approve', 'fa-check',               'bg-emerald-500 text-white hover:bg-emerald-600', 'approve_visitor');
+        addBtn('Reject',  'fa-xmark',               'bg-red-500 text-white hover:bg-red-600',         'reject_visitor');
     }
     if (v.status === 'approved') {
-        addBtn('Check In', 'fa-right-to-bracket', 'bg-cyan-500 text-white hover:bg-cyan-600', 'checkin_visitor');
-        addBtn('Reject', 'fa-xmark', 'bg-red-500 text-white hover:bg-red-600', 'reject_visitor');
+        addBtn('Check In',  'fa-right-to-bracket',  'bg-cyan-500 text-white hover:bg-cyan-600',       'checkin_visitor');
+        addBtn('Reject',    'fa-xmark',             'bg-red-500 text-white hover:bg-red-600',         'reject_visitor');
     }
     if (v.status === 'checked_in') {
-        addBtn('Check Out', 'fa-right-from-bracket', 'bg-indigo-500 text-white hover:bg-indigo-600', 'checkout_visitor');
+        addBtn('Check Out', 'fa-right-from-bracket','bg-indigo-500 text-white hover:bg-indigo-600',   'checkout_visitor');
     }
 
     document.getElementById('visitorDetailModal').classList.remove('hidden');
 }
+
+function openEditBlacklist(bl) {
+    document.getElementById('ebl_id').value = bl.id || '';
+    document.getElementById('ebl_name').value = bl.name || '';
+    document.getElementById('ebl_phone').value = bl.phone || '';
+    document.getElementById('ebl_reason').value = bl.reason || '';
+    document.getElementById('editBlacklistModal').classList.remove('hidden');
+}
+
+function showAdding(form) {
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn.disabled) return false;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Adding...';
+    form.querySelectorAll('input:not([type="hidden"]), textarea').forEach(function(el) {
+        el.readOnly = true;
+    });
+    return true;
+}
+
+function showEditing(form) {
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn.disabled) return false;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Saving...';
+    form.querySelectorAll('input:not([type="hidden"]), textarea').forEach(function(el) {
+        el.readOnly = true;
+    });
+    return true;
+}
 </script>
+
 <?php require_once 'includes/footer.php'; ?>

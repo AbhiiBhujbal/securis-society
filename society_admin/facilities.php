@@ -71,8 +71,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $filter = $_GET['filter'] ?? 'facilities';
 
+if (!in_array($filter, ['facilities', 'all_facilities', 'pending', 'approved', 'today'])) {
+    $filter = 'facilities';
+}
+
 // Get facilities
-$stmt = $conn->prepare("SELECT * FROM tbl_facility WHERE society_id = ? ORDER BY name");
+if ($filter === 'facilities') {
+    // Default cards: newest facility first
+    $stmt = $conn->prepare("SELECT * FROM tbl_facility WHERE society_id = ? ORDER BY id DESC");
+} else {
+    // All facilities list/card view: old to new
+    $stmt = $conn->prepare("SELECT * FROM tbl_facility WHERE society_id = ? ORDER BY id ASC");
+}
 $stmt->bind_param('i', $society_id);
 $stmt->execute();
 $facilities = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -140,8 +150,9 @@ require_once 'includes/sidebar.php';
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     <?php
+    // ✅ CHANGED: Total Facilities now links to all_facilities (list view)
     $fac_stats = [
-        ['Total Facilities',  $stat_facilities,        'fa-building-columns', 'text-indigo-600',  'bg-indigo-50',  'border-indigo-200',  'hover:bg-indigo-50/60',  'hover:border-indigo-400',  'group-hover:bg-indigo-600 group-hover:text-white',  'facilities.php?filter=facilities'],
+        ['Total Facilities',  $stat_facilities,        'fa-building-columns', 'text-indigo-600',  'bg-indigo-50',  'border-indigo-200',  'hover:bg-indigo-50/60',  'hover:border-indigo-400',  'group-hover:bg-indigo-600 group-hover:text-white',  'facilities.php?filter=all_facilities'],
         ['Pending Bookings',  $stat_pending_bookings,  'fa-clock',            'text-amber-600',   'bg-amber-50',   'border-amber-200',   'hover:bg-amber-50/60',   'hover:border-amber-400',   'group-hover:bg-amber-600 group-hover:text-white',   'facilities.php?filter=pending'],
         ['Approved',          $stat_approved_bookings, 'fa-circle-check',     'text-emerald-600', 'bg-emerald-50', 'border-emerald-200', 'hover:bg-emerald-50/60', 'hover:border-emerald-400', 'group-hover:bg-emerald-600 group-hover:text-white', 'facilities.php?filter=approved'],
         ["Today's Bookings",  $stat_today_bookings,    'fa-calendar-day',     'text-blue-600',    'bg-blue-50',    'border-blue-200',    'hover:bg-blue-50/60',    'hover:border-blue-400',    'group-hover:bg-blue-600 group-hover:text-white',    'facilities.php?filter=today'],
@@ -162,14 +173,19 @@ require_once 'includes/sidebar.php';
 </div>
 
 <?php if ($filter === 'facilities'): ?>
-<!-- ✅ ONLY THIS CHANGED — facilities grid now inside white container with heading -->
+<!-- ✅ Default view: Show only first 3 facility cards + View All button -->
 <div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md mb-6">
-    <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
-        <h2 class="text-sm font-bold text-slate-700 uppercase tracking-widest m-0">All Facilities</h2>
+    <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h2 class="text-sm font-bold text-slate-700 uppercase tracking-widest m-0">Facilities</h2>
+        <?php if (count($facilities) > 3): ?>
+            <a href="facilities.php?filter=all_facilities" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 no-underline flex items-center gap-1">
+                View All <i class="fa-solid fa-arrow-right text-[10px]"></i>
+            </a>
+        <?php endif; ?>
     </div>
-    <div class="p-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        <?php foreach ($facilities as $fac): ?>
-            <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
+    <div class="p-4 flex flex-wrap gap-4">
+        <?php foreach (array_slice($facilities, 0, 3) as $fac): ?>
+            <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all w-full md:w-[31%] lg:w-[23%] <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
                 <div class="p-4">
                     <div class="flex items-start justify-between mb-2">
                         <h3 class="text-sm font-semibold text-slate-800"><?php echo htmlspecialchars($fac['name']); ?></h3>
@@ -205,6 +221,79 @@ require_once 'includes/sidebar.php';
                 </div>
             </div>
         <?php endforeach; ?>
+        <?php if (empty($facilities)): ?>
+            <p class="text-sm text-slate-400 px-1 py-6 w-full text-center">No facilities added yet.</p>
+        <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($filter === 'all_facilities'): ?>
+<!-- ✅ All Facilities: List/table format -->
+<div class="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-md mb-6">
+    <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
+        <a href="facilities.php" class="text-slate-400 hover:text-indigo-600 no-underline flex items-center transition-colors">
+            <i class="fa-solid fa-arrow-left text-sm"></i>
+        </a>
+        <h2 class="text-sm font-bold text-slate-700 uppercase tracking-widest m-0">All Facilities</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full">
+            <thead>
+                <tr class="border-b border-slate-100 bg-slate-50/60">
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Sr No.</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Name</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Description</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Capacity</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Status</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($facilities)): ?>
+                    <tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 text-sm">No facilities found.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($facilities as $i => $fac): ?>
+                    <tr class="border-b border-slate-50 hover:bg-slate-50/50 <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
+                        <td class="px-5 py-3 text-sm text-slate-500"><?php echo $i + 1; ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-800 font-medium"><?php echo htmlspecialchars($fac['name']); ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-500 max-w-xs truncate"><?php echo htmlspecialchars($fac['description'] ?? '—'); ?></td>
+                        <td class="px-5 py-3 text-sm text-slate-600">
+                            <?php echo $fac['capacity'] > 0 ? '<i class="fas fa-users mr-1 text-slate-400"></i>' . $fac['capacity'] : '—'; ?>
+                        </td>
+                        <td class="px-5 py-3 text-sm">
+                            <?php if ($fac['is_active']): ?>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">Active</span>
+                            <?php else: ?>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Inactive</span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="px-5 py-3 text-sm">
+                            <div class="flex items-center gap-2">
+                                <button class="px-2 py-1 rounded-lg border border-indigo-200 text-indigo-600 text-xs hover:bg-indigo-50 edit-facility"
+                                        data-id="<?php echo $fac['id']; ?>"
+                                        data-name="<?php echo htmlspecialchars($fac['name']); ?>"
+                                        data-description="<?php echo htmlspecialchars($fac['description'] ?? ''); ?>"
+                                        data-capacity="<?php echo $fac['capacity']; ?>"
+                                        data-active="<?php echo $fac['is_active']; ?>">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <form method="POST" class="inline">
+                                    <input type="hidden" name="action" value="delete_facility">
+                                    <input type="hidden" name="fac_id" value="<?php echo $fac['id']; ?>">
+                                    <input type="hidden" name="current_filter" value="all_facilities">
+                                    <button type="submit" class="px-2 py-1 rounded-lg border border-red-200 text-red-500 text-xs hover:bg-red-50"
+                                            onclick="return confirm('Delete this facility?')">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
     </div>
 </div>
 <?php endif; ?>
@@ -297,7 +386,7 @@ $fl = $filter_labels[$filter];
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="addFacilityModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
-            <form method="POST">
+<form method="POST" onsubmit="return showAdding(this)">
                 <input type="hidden" name="action" value="add_facility">
                 <input type="hidden" name="current_filter" value="<?php echo $filter; ?>">
                 <div class="modal-header border-b border-slate-100 px-5 py-3.5">
@@ -320,7 +409,9 @@ $fl = $filter_labels[$filter];
                 </div>
                 <div class="modal-footer border-t border-slate-100 px-5 py-3">
                     <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">Add Facility</button>
+<button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">
+    Add Facility
+</button>
                 </div>
             </form>
     </div>
@@ -329,7 +420,7 @@ $fl = $filter_labels[$filter];
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="editFacilityModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
-            <form method="POST">
+<form method="POST" onsubmit="return showSaving(this)">
                 <input type="hidden" name="action" value="edit_facility">
                 <input type="hidden" name="fac_id" id="edit_fac_id">
                 <input type="hidden" name="current_filter" value="facilities">
@@ -357,7 +448,9 @@ $fl = $filter_labels[$filter];
                 </div>
                 <div class="modal-footer border-t border-slate-100 px-5 py-3">
                     <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">Save Changes</button>
+                   <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600">
+    Save Changes
+</button>
                 </div>
             </form>
     </div>
@@ -375,4 +468,30 @@ $(document).ready(function() {
         $('#editFacilityModal').removeClass('hidden');
     });
 });
+
+function showAdding(form) {
+    const btn = form.querySelector('button[type="submit"]');
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Adding...';
+
+    setTimeout(function () {
+        HTMLFormElement.prototype.submit.call(form);
+    }, 300);
+
+    return false;
+}
+
+function showSaving(form) {
+    const btn = form.querySelector('button[type="submit"]');
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Saving...';
+
+    setTimeout(function () {
+        HTMLFormElement.prototype.submit.call(form);
+    }, 300);
+
+    return false;
+}
 </script>
