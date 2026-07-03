@@ -1,0 +1,45 @@
+RewriteEngine On
+RewriteBase /
+Options -Indexes
+
+# --- Clean URLs for admin panels ---
+# 301 redirect .php URLs to clean URLs
+RewriteCond %{THE_REQUEST} \s/(admin|society_admin)/([a-z_]+)\.php[\s?] [NC]
+RewriteRule ^ /%1/%2 [R=301,L]
+
+# Internally rewrite clean URLs to .php files
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(admin|society_admin)/([a-z_]+)$ $1/$2.php [QSA,L]
+
+# --- Security Headers ---
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+</IfModule>
+
+# Block access to api_config.php
+<FilesMatch "^api_config\.php$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Route all API requests to router
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^api/v1/(.*)$ api/v1/router.php [QSA,L]
+
+# Block direct access to include directory
+RewriteRule ^include/ - [F,L]
+
+# Block access to sensitive PHP files
+<FilesMatch "^(dbconfig|security|helpers)\.php$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Block access to .sql files
+<FilesMatch "\.sql$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>

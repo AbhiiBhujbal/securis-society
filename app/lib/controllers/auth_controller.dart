@@ -1,0 +1,225 @@
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+import '../api/api_client.dart';
+import '../services/notification_service.dart';
+import '../utils/constants.dart';
+import '../utils/helpers.dart';
+
+class AuthController extends GetxController {
+  final isLoading = false.obs;
+  final phone = ''.obs;
+  final verificationId = ''.obs;
+
+  // Profile setup
+  final nameController = ''.obs;
+  final emailController = ''.obs;
+
+  // Society
+  final societies = <Map<String, dynamic>>[].obs;
+  final flats = <Map<String, dynamic>>[].obs;
+  final selectedFlatId = Rxn<int>();
+
+  // ─── Send OTP ─────────────────────────────────────────────
+  // MVP: Skip actual Firebase OTP, just call API to ensure user exists
+  Future<void> sendOtp(String phoneNumber) async {
+    if (phoneNumber.length != 10) {
+      AppHelpers.showError('Please enter a valid 10-digit phone number');
+      return;
+    }
+
+    isLoading.value = true;
+    phone.value = phoneNumber;
+
+    final response = await ApiClient.post('auth/send-otp', body: {
+      'phone': '+91$phoneNumber',
+    });
+
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      AppHelpers.showSuccess(response['message'] ?? 'OTP sent successfully');
+      Get.toNamed('/otp');
+    } else {
+      AppHelpers.showError(response['message'] ?? 'Failed to send OTP');
+    }
+  }
+
+  // ─── Verify OTP ───────────────────────────────────────────
+  // MVP: Simulate Firebase — call API with dev credentials
+  Future<void> verifyOtp(String otp) async {
+    if (otp.length != 6) {
+      AppHelpers.showError('Please enter the 6-digit OTP');
+      return;
+    }
+
+    isLoading.value = true;
+
+    final response = await ApiClient.post('auth/verify-otp', body: {
+      'phone': '+91${phone.value}',
+      'firebase_uid': 'dev_${phone.value}',
+      'fcm_token': GetStorage().read('fcm_token') ?? '',
+    });
+
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      final data = response['data'] ?? {};
+
+      // Save auth token
+      if (data['token'] != null) {
+        ApiClient.saveToken(data['token']);
+      }
+
+      // Save user data
+      if (data['user'] != null) {
+        ApiClient.saveUserData(data['user']);
+      }
+
+      // Sync feature toggles from server
+      _syncFeatureToggles();
+
+      // Update FCM token on server (only when FCM is enabled)
+      if (AppConstants.enableFCM) {
+        NotificationService.updateFcmToken();
+      }
+
+      // Navigate based on user state
+      final bool isNewUser = data['is_new_user'] ?? false;
+      final bool hasSociety = data['has_society'] ?? false;
+
+      if (isNewUser) {
+        Get.offAllNamed('/profile-setup');
+      } else if (!hasSociety) {
+        Get.offAllNamed('/society-select');
+      } else {
+        // Save society data if present
+        if (data['society'] != null) {
+          ApiClient.saveSocietyData(data['society']);
+        }
+        Get.offAllNamed('/home');
+      }
+    } else {
+      AppHelpers.showError(response['message'] ?? 'Verification failed');
+    }
+  }
+
+  // ─── Update Profile ───────────────────────────────────────
+  Future<void> updateProfile(String name, String email) async {
+    if (name.trim().isEmpty) {
+      AppHelpers.showError('Please enter your name');
+      return;
+    }
+
+    isLoading.value = true;
+
+    final response = await ApiClient.put('auth/profile', body: {
+      'name': name.trim(),
+      'email': email.trim(),
+    });
+
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      if (response['data'] != null && response['data']['user'] != null) {
+        ApiClient.saveUserData(response['data']['user']);
+      }
+      AppHelpers.showSuccess('Profile updated');
+      Get.offAllNamed('/society-select');
+    } else {
+      AppHelpers.showError(response['message'] ?? 'Failed to update profile');
+    }
+  }
+
+  // ─── Fetch Societies ──────────────────────────────────────
+  Future<void> fetchSocieties() async {
+    isLoading.value = true;
+
+    final response = await ApiClient.get('auth/societies');
+
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      // API returns data as array directly, or wrapped in 'societies' key
+      var list = response['data'];
+      if (list is Map && list.containsKey('societies')) {
+        list = list['societies'];
+      }
+      if (list != null && list is List) {
+        societies.value =
+            list.map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } else {
+      AppHelpers.showError(response['message'] ?? 'Failed to load societies');
+    }
+  }
+
+  // ─── Fetch Flats for Invite Code ──────────────────────────
+  Future<void> fetchFlats(String inviteCode) async {
+    isLoading.value = true;
+    flats.clear();
+    selectedFlatId.value = null;
+
+    final response = await ApiClient.get('society/flats', params: {
+      'invite_code': inviteCode,
+    });
+
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      final list = response['data']?['flats'];
+      if (list != null && list is List) {
+        flats.value =
+            list.map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } else {
+      AppHelpers.showError(response['message'] ?? 'Invalid invite code');
+    }
+  }
+
+  // ─── Join Society ─────────────────────────────────────────
+  Future<void> joinSociety(String inviteCode, int flatId) async {
+    isLoading.value = true;
+
+    final response = await ApiClient.post('society/join', body: {
+      'invite_code': inviteCode,
+      'flat_id': flatId,
+    });
+
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      AppHelpers.showSuccess(response['message'] ?? 'Request submitted');
+      // Refresh the societies list
+      await fetchSocieties();
+    } else {
+      AppHelpers.showError(response['message'] ?? 'Failed to join society');
+    }
+  }
+
+  // ─── Select an Approved Society ───────────────────────────
+  void selectSociety(Map<String, dynamic> society) {
+    ApiClient.saveSocietyData(society);
+    Get.offAllNamed('/home');
+  }
+
+  // ─── Sync Feature Toggles from Server ────────────────────
+  Future<void> _syncFeatureToggles() async {
+    try {
+      final response = await ApiClient.get('auth/feature-toggles');
+      if (response['success'] == true && response['data'] != null) {
+        final toggles = response['data']['toggles'];
+        if (toggles is Map) {
+          GetStorage().write('feature_toggles', Map<String, dynamic>.from(toggles));
+        }
+      }
+    } catch (_) {
+      // Silent fail — use local defaults
+    }
+  }
+
+  // ─── Logout ───────────────────────────────────────────────
+  void logout() {
+    ApiClient.clearAll();
+    Get.offAllNamed('/login');
+  }
+}

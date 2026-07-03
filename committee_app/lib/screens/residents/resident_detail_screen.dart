@@ -1,0 +1,340 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../../api/api_client.dart';
+import '../../utils/colors.dart';
+import '../../utils/helpers.dart';
+
+class ResidentDetailScreen extends StatefulWidget {
+  const ResidentDetailScreen({super.key});
+
+  @override
+  State<ResidentDetailScreen> createState() => _ResidentDetailScreenState();
+}
+
+class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
+  bool _isLoading = true;
+  Map<String, dynamic> _resident = {};
+  List<dynamic> _familyMembers = [];
+  List<dynamic> _vehicles = [];
+  List<dynamic> _bills = [];
+  List<dynamic> _complaints = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final args = Get.arguments as Map<String, dynamic>?;
+    if (args != null) _resident = args;
+    _loadDetails();
+  }
+
+  Future<void> _loadDetails() async {
+    setState(() => _isLoading = true);
+    try {
+      final id = _resident['id'] ?? _resident['resident_id'];
+      final results = await Future.wait([
+        ApiClient.get('committee/residents/$id'),
+        ApiClient.get('committee/residents/$id/family'),
+        ApiClient.get('committee/residents/$id/vehicles'),
+        ApiClient.get('committee/residents/$id/bills', params: {'limit': '5'}),
+        ApiClient.get('committee/residents/$id/complaints', params: {'limit': '5'}),
+      ]);
+      setState(() {
+        _resident = results[0]['data'] ?? _resident;
+        _familyMembers = results[1]['data'] ?? [];
+        _vehicles = results[2]['data'] ?? [];
+        _bills = results[3]['data'] ?? [];
+        _complaints = results[4]['data'] ?? [];
+      });
+    } catch (e) {
+      // Use initial data from arguments
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _resident['status'] ?? 'pending';
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Resident Details'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (val) => _handleAction(val),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'approve', child: Text('Approve')),
+              const PopupMenuItem(value: 'block', child: Text('Block')),
+              const PopupMenuItem(value: 'remove', child: Text('Remove')),
+            ],
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _loadDetails,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Profile card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+                      ),
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 36,
+                            backgroundColor: AppColors.primary.withOpacity(0.1),
+                            child: Text(
+                              (_resident['name'] ?? 'R')[0].toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _resident['name'] ?? 'Unknown',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_resident['tower_name'] ?? ''} - ${_resident['flat_number'] ?? ''}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppHelpers.getStatusBgColor(status),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              status.capitalizeFirst ?? status,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppHelpers.getStatusColor(status),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Contact info
+                    _buildInfoSection('Contact Information', [
+                      _buildInfoRow(Icons.phone, 'Phone', _resident['phone'] ?? 'N/A'),
+                      _buildInfoRow(Icons.email, 'Email', _resident['email'] ?? 'N/A'),
+                      _buildInfoRow(Icons.calendar_today, 'Move-in Date',
+                          AppHelpers.formatDate(_resident['move_in_date'])),
+                      _buildInfoRow(Icons.badge, 'Ownership',
+                          _resident['ownership_type'] ?? 'Owner'),
+                    ]),
+                    const SizedBox(height: 16),
+                    // Family members
+                    _buildListSection(
+                      'Family Members',
+                      _familyMembers,
+                      (m) => ListTile(
+                        leading: CircleAvatar(
+                          radius: 18,
+                          backgroundColor: AppColors.info.withOpacity(0.12),
+                          child: const Icon(Icons.person, size: 18, color: AppColors.info),
+                        ),
+                        title: Text(m['name'] ?? '',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text(m['relation'] ?? '',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Vehicles
+                    _buildListSection(
+                      'Vehicles',
+                      _vehicles,
+                      (v) => ListTile(
+                        leading: CircleAvatar(
+                          radius: 18,
+                          backgroundColor: AppColors.secondary.withOpacity(0.12),
+                          child: const Icon(Icons.directions_car, size: 18, color: AppColors.secondary),
+                        ),
+                        title: Text(v['vehicle_number'] ?? '',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text('${v['vehicle_type'] ?? ''} - ${v['make'] ?? ''}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Recent bills
+                    _buildListSection(
+                      'Recent Bills',
+                      _bills,
+                      (b) => ListTile(
+                        leading: CircleAvatar(
+                          radius: 18,
+                          backgroundColor: AppColors.success.withOpacity(0.12),
+                          child: const Icon(Icons.receipt, size: 18, color: AppColors.success),
+                        ),
+                        title: Text(b['title'] ?? 'Bill',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text(AppHelpers.formatDate(b['due_date']),
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                        trailing: Text(
+                          AppHelpers.formatCurrency(b['amount']),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppHelpers.getStatusColor(b['status'] ?? 'pending'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Recent complaints
+                    _buildListSection(
+                      'Recent Complaints',
+                      _complaints,
+                      (c) => ListTile(
+                        leading: CircleAvatar(
+                          radius: 18,
+                          backgroundColor: AppColors.warning.withOpacity(0.12),
+                          child: const Icon(Icons.report, size: 18, color: AppColors.warning),
+                        ),
+                        title: Text(c['title'] ?? '',
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text(AppHelpers.timeAgo(c['created_at']),
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                        trailing: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppHelpers.getStatusBgColor(c['status'] ?? 'pending'),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            (c['status'] ?? 'pending').toString().capitalizeFirst ?? '',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppHelpers.getStatusColor(c['status'] ?? 'pending'),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildInfoSection(String title, List<Widget> children) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 6)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.textSecondary),
+          const SizedBox(width: 10),
+          Text('$label: ',
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListSection(
+      String title, List<dynamic> items, Widget Function(Map<String, dynamic>) builder) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 6)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+          const SizedBox(height: 8),
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(
+                  child: Text('No data', style: TextStyle(color: AppColors.textHint))),
+            )
+          else
+            ...items.map((item) => builder(item as Map<String, dynamic>)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleAction(String action) async {
+    final id = _resident['id'] ?? _resident['resident_id'];
+    try {
+      final response =
+          await ApiClient.post('committee/residents/$id/$action', body: {});
+      if (response['success'] == true) {
+        AppHelpers.showSuccess('Resident ${action}ed successfully');
+        _loadDetails();
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Action failed');
+      }
+    } catch (e) {
+      AppHelpers.showError('Failed to perform action');
+    }
+  }
+}

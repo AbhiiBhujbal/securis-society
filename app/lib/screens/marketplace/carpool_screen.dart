@@ -1,0 +1,487 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../../api/api_client.dart';
+import '../../utils/colors.dart';
+import '../../utils/helpers.dart';
+import '../../widgets/custom_app_bar.dart';
+import '../../widgets/loading_widget.dart';
+import '../../widgets/empty_state_widget.dart';
+import 'post_carpool_screen.dart';
+
+class CarpoolScreen extends StatefulWidget {
+  const CarpoolScreen({super.key});
+
+  @override
+  State<CarpoolScreen> createState() => _CarpoolScreenState();
+}
+
+class _CarpoolScreenState extends State<CarpoolScreen> {
+  final isLoading = true.obs;
+  final carpools = <Map<String, dynamic>>[].obs;
+  final selectedFilter = 'all'.obs;
+
+  final List<Map<String, String>> filters = const [
+    {'label': 'All', 'value': 'all'},
+    {'label': 'Offers', 'value': 'offer'},
+    {'label': 'Requests', 'value': 'request'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchCarpools();
+  }
+
+  Future<void> _fetchCarpools() async {
+    isLoading.value = true;
+    final params = <String, String>{};
+    if (selectedFilter.value != 'all') {
+      params['type'] = selectedFilter.value;
+    }
+    final response = await ApiClient.get('carpools', params: params);
+    if (response['success'] == true && response['data'] is List) {
+      carpools.value = (response['data'] as List)
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    isLoading.value = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: const CustomAppBar(title: 'Carpool'),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () async {
+          final result = await Get.to(() => const PostCarpoolScreen());
+          if (result == true) _fetchCarpools();
+        },
+        backgroundColor: AppColors.primary,
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
+      body: Column(
+        children: [
+          _buildFilterChips(),
+          Expanded(
+            child: Obx(() {
+              if (isLoading.value && carpools.isEmpty) {
+                return const LoadingWidget(message: 'Loading carpools...');
+              }
+
+              if (carpools.isEmpty) {
+                return EmptyStateWidget(
+                  icon: Icons.directions_car_outlined,
+                  title: 'No Carpools',
+                  subtitle: 'Carpool offers and requests will appear here',
+                  buttonText: 'Post Carpool',
+                  onButtonPressed: () async {
+                    final result =
+                        await Get.to(() => const PostCarpoolScreen());
+                    if (result == true) _fetchCarpools();
+                  },
+                );
+              }
+
+              return RefreshIndicator(
+                onRefresh: _fetchCarpools,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: carpools.length,
+                  itemBuilder: (context, index) =>
+                      _buildCarpoolCard(carpools[index]),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChips() {
+    return Container(
+      color: AppColors.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Obx(() => Row(
+              children: filters.map((filter) {
+                final isSelected =
+                    selectedFilter.value == filter['value'];
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(filter['label']!),
+                    selected: isSelected,
+                    onSelected: (_) {
+                      selectedFilter.value = filter['value']!;
+                      _fetchCarpools();
+                    },
+                    selectedColor: AppColors.primaryLight,
+                    checkmarkColor: AppColors.primary,
+                    labelStyle: TextStyle(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
+                    backgroundColor: AppColors.background,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(
+                        color: isSelected
+                            ? AppColors.primary
+                            : AppColors.divider,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            )),
+      ),
+    );
+  }
+
+  Widget _buildCarpoolCard(Map<String, dynamic> carpool) {
+    final type = carpool['type'] ?? 'offer';
+    final from = carpool['from_location'] ?? '';
+    final to = carpool['to_location'] ?? '';
+    final departureTime =
+        AppHelpers.formatTime(carpool['departure_time']?.toString());
+    final days = carpool['days'];
+    final seats = carpool['seats_available'] ?? 0;
+    final vehicleType = carpool['vehicle_type'] ?? '';
+    final posterName = carpool['poster_name'] ?? carpool['user_name'] ?? '';
+    final isOffer = type.toString().toLowerCase() == 'offer';
+
+    final List<String> daysList = days is List
+        ? days.map((d) => d.toString()).toList()
+        : days is String
+            ? days.split(',').map((d) => d.trim()).toList()
+            : [];
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      elevation: 1,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _showDetailDialog(carpool),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isOffer
+                          ? AppColors.approvedBg
+                          : AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      isOffer ? 'OFFER' : 'REQUEST',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: isOffer
+                            ? AppColors.approvedText
+                            : AppColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (posterName.isNotEmpty)
+                    Row(
+                      children: [
+                        const Icon(Icons.person_outline,
+                            size: 14, color: AppColors.textSecondary),
+                        const SizedBox(width: 4),
+                        Text(
+                          posterName,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Route
+              Row(
+                children: [
+                  Column(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                              color: AppColors.success, width: 2),
+                        ),
+                      ),
+                      Container(
+                        width: 2,
+                        height: 20,
+                        color: AppColors.divider,
+                      ),
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          from,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          to,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 20),
+              // Info row
+              Row(
+                children: [
+                  if (departureTime.isNotEmpty) ...[
+                    const Icon(Icons.access_time,
+                        size: 14, color: AppColors.textSecondary),
+                    const SizedBox(width: 4),
+                    Text(
+                      departureTime,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                  ],
+                  const Icon(Icons.event_seat,
+                      size: 14, color: AppColors.textSecondary),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$seats seats',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  if (vehicleType.isNotEmpty) ...[
+                    const SizedBox(width: 14),
+                    const Icon(Icons.directions_car,
+                        size: 14, color: AppColors.textSecondary),
+                    const SizedBox(width: 4),
+                    Text(
+                      vehicleType.toString().capitalizeFirst ?? vehicleType,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (daysList.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: daysList.map((day) => Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: AppColors.divider),
+                        ),
+                        child: Text(
+                          day.length > 3 ? day.substring(0, 3) : day,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      )).toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDetailDialog(Map<String, dynamic> carpool) {
+    final type = carpool['type'] ?? 'offer';
+    final from = carpool['from_location'] ?? '';
+    final to = carpool['to_location'] ?? '';
+    final departureTime =
+        AppHelpers.formatTime(carpool['departure_time']?.toString());
+    final seats = carpool['seats_available'] ?? 0;
+    final vehicleType = carpool['vehicle_type'] ?? '';
+    final posterName = carpool['poster_name'] ?? carpool['user_name'] ?? '';
+    final phone = carpool['phone'] ?? carpool['poster_phone'] ?? '';
+    final notes = carpool['notes'] ?? '';
+    final days = carpool['days'];
+
+    final List<String> daysList = days is List
+        ? days.map((d) => d.toString()).toList()
+        : days is String
+            ? days.split(',').map((d) => d.trim()).toList()
+            : [];
+
+    Get.dialog(
+      Dialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      type.toString().capitalizeFirst ?? 'Carpool',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => Get.back(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                _buildDetailRow('From', from),
+                _buildDetailRow('To', to),
+                _buildDetailRow('Departure', departureTime),
+                _buildDetailRow('Seats', '$seats'),
+                if (vehicleType.isNotEmpty)
+                  _buildDetailRow('Vehicle',
+                      vehicleType.toString().capitalizeFirst ?? vehicleType),
+                if (daysList.isNotEmpty)
+                  _buildDetailRow('Days', daysList.join(', ')),
+                if (posterName.isNotEmpty)
+                  _buildDetailRow('Posted by', posterName),
+                if (phone.isNotEmpty)
+                  _buildDetailRow('Contact', phone),
+                if (notes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Notes',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    notes,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Get.back(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 90,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? 'N/A' : value,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
