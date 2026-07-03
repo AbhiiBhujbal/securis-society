@@ -63,6 +63,9 @@ class StaffDetailScreen extends StatelessWidget {
   }
 
   Widget _buildHeaderCard() {
+    final photo = (staff.photo ?? '').trim();
+    final hasImage = photo.isNotEmpty && photo.startsWith('http');
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -94,7 +97,9 @@ class StaffDetailScreen extends StatelessWidget {
             )
                 : null,
           ),
+
           const SizedBox(height: 12),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -115,6 +120,7 @@ class StaffDetailScreen extends StatelessWidget {
               ],
             ],
           ),
+
           if (staff.phone != null && staff.phone!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -125,7 +131,9 @@ class StaffDetailScreen extends StatelessWidget {
               ),
             ),
           ],
+
           const SizedBox(height: 12),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -418,21 +426,23 @@ class StaffDetailScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Attendance (Last 30 Days)',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+              const Expanded(
+                child: Text(
+                  'Attendance (Last 30 Days)',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               TextButton(

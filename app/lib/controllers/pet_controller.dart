@@ -29,20 +29,14 @@ class PetController extends GetxController {
 
     if (response['success'] == true) {
       final data = response['data'];
-      if (data is List) {
-        pets.value = data
-            .map((e) =>
-                PetModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      } else if (data is Map && data['items'] is List) {
-        pets.value = (data['items'] as List)
-            .map((e) =>
-                PetModel.fromJson(Map<String, dynamic>.from(e)))
+
+      if (data is Map && data['pets'] is List) {
+        pets.value = (data['pets'] as List)
+            .map((e) => PetModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
     } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to fetch pets');
+      AppHelpers.showError(response['message'] ?? 'Failed to fetch pets');
     }
 
     isLoading.value = false;
@@ -55,20 +49,14 @@ class PetController extends GetxController {
 
     if (response['success'] == true) {
       final data = response['data'];
-      if (data is List) {
-        myPets.value = data
-            .map((e) =>
-                PetModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      } else if (data is Map && data['items'] is List) {
-        myPets.value = (data['items'] as List)
-            .map((e) =>
-                PetModel.fromJson(Map<String, dynamic>.from(e)))
+
+      if (data is Map && data['pets'] is List) {
+        myPets.value = (data['pets'] as List)
+            .map((e) => PetModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
     } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to fetch your pets');
+      AppHelpers.showError(response['message'] ?? 'Failed to fetch your pets');
     }
 
     isLoading.value = false;
@@ -87,18 +75,24 @@ class PetController extends GetxController {
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Pet registered successfully');
+
+      // Don't wait
       fetchPets();
       fetchMyPets();
+
       return true;
     } else {
       AppHelpers.showError(
-          response['message'] ?? 'Failed to register pet');
+        response['message'] ?? 'Failed to register pet',
+      );
       return false;
     }
   }
-
   Future<bool> updatePet(
-      int id, Map<String, String> data, File? photo) async {
+      int id,
+      Map<String, String> data,
+      File? photo,
+      ) async {
     isSubmitting.value = true;
 
     final response = await ApiClient.uploadFiles(
@@ -111,12 +105,16 @@ class PetController extends GetxController {
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Pet updated successfully');
+
+      // Don't wait
       fetchPets();
       fetchMyPets();
+
       return true;
     } else {
       AppHelpers.showError(
-          response['message'] ?? 'Failed to update pet');
+        response['message'] ?? 'Failed to update pet',
+      );
       return false;
     }
   }
@@ -126,8 +124,9 @@ class PetController extends GetxController {
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Pet removed');
-      fetchPets();
-      fetchMyPets();
+      Get.back();
+      await fetchPets();
+      await fetchMyPets();
       return true;
     } else {
       AppHelpers.showError(

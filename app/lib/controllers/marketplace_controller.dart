@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import '../api/api_client.dart';
 import '../models/marketplace_model.dart';
@@ -89,39 +90,63 @@ class MarketplaceController extends GetxController {
   }
 
   Future<bool> postClassified(
-      Map<String, String> data, List<File> images) async {
-    isSubmitting.value = true;
+      Map<String, String> data,
+      List<File> images,
+      ) async {
+    try {
+      isSubmitting.value = true;
 
-    final response = await ApiClient.uploadFiles(
-      'marketplace/classifieds',
-      fields: data,
-      fileList: images.isNotEmpty ? images : null,
-      fileFieldName: 'images',
-    );
+      final response = await ApiClient.uploadFiles(
+        'marketplace/classifieds',
+        fields: data,
+        fileList: images.isNotEmpty ? images : null,
+        fileFieldName: 'images',
+      );
 
-    isSubmitting.value = false;
+      final res = response is Map ? response : null;
 
-    if (response['success'] == true) {
-      AppHelpers.showSuccess('Classified posted successfully');
-      fetchClassifieds(type: selectedFilter.value);
-      return true;
-    } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to post classified');
+      if (res != null && res['success'] == true) {
+        AppHelpers.showSuccess('Classified posted successfully');
+
+        await fetchClassifieds(type: selectedFilter.value);
+
+        return true;
+      } else {
+        AppHelpers.showError('Failed to post classified');
+        return false;
+      }
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
+      print(e);
       return false;
+    } finally {
+      isSubmitting.value = false;
     }
   }
 
   Future<bool> markAsSold(int id) async {
-    final response = await ApiClient.post('marketplace/classifieds/$id/sold');
+    try {
+      final response = await ApiClient.put(
+        'marketplace/classifieds/$id/mark-sold',
+        body: {},
+      );
 
-    if (response['success'] == true) {
-      AppHelpers.showSuccess('Marked as sold');
-      getClassifiedDetail(id);
-      fetchClassifieds(type: selectedFilter.value);
-      return true;
-    } else {
-      AppHelpers.showError(response['message'] ?? 'Failed to update');
+      final data = response is Map ? response : null;
+
+      if (data != null && data['success'] == true) {
+        AppHelpers.showSuccess('Marked as sold');
+
+        await getClassifiedDetail(id);
+        await fetchClassifieds(type: selectedFilter.value);
+
+        return true;
+      } else {
+        AppHelpers.showError(data?['message'] ?? 'Failed to update');
+        return false;
+      }
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
+      print('markAsSold error: $e');
       return false;
     }
   }
@@ -204,17 +229,16 @@ class MarketplaceController extends GetxController {
     String? review,
   }) async {
     isReviewSubmitting.value = true;
-
+    final requestBody = {
+      'provider_id': providerId,
+      'rating': rating,
+      'review': review ?? '',
+    };
     final response = await ApiClient.post(
-      'marketplace/services/$providerId/reviews',
-      body: {
-        'rating': rating,
-        'review': review ?? '',
-      },
+      'marketplace/$providerId/reviews',
+      body: requestBody,
     );
-
     isReviewSubmitting.value = false;
-
     if (response['success'] == true) {
       AppHelpers.showSuccess('Review added');
       fetchReviews(providerId);
@@ -229,22 +253,31 @@ class MarketplaceController extends GetxController {
   Future<bool> addProvider(Map<String, String> data, File? photo) async {
     isSubmitting.value = true;
 
-    final response = await ApiClient.uploadFiles(
-      'marketplace/services',
-      fields: data,
-      files: photo != null ? {'photo': photo} : null,
-    );
-
-    isSubmitting.value = false;
-
-    if (response['success'] == true) {
-      AppHelpers.showSuccess('Service provider added');
-      fetchProviders();
-      return true;
-    } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to add service provider');
+    try {
+      final response = await ApiClient.uploadFiles(
+        'marketplace/services',
+        fields: data,
+        files: photo != null ? {'photo': photo} : null,
+      );
+      if (response['success'] == true) {
+        AppHelpers.showSuccess(
+          response['message'] ?? 'Service provider added',
+        );
+        await fetchProviders();
+        if (Get.isDialogOpen == true) {
+          Navigator.of(Get.overlayContext!).pop();
+        }        return true;
+      } else {
+        AppHelpers.showError(
+          response['message'] ?? 'Failed to add service provider',
+        );
+        return false;
+      }
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
       return false;
+    } finally {
+      isSubmitting.value = false;
     }
   }
 

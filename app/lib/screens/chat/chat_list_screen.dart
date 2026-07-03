@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 import '../../controllers/chat_controller.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
-import '../../widgets/custom_app_bar.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/empty_state_widget.dart';
 import 'chat_screen.dart';
@@ -18,14 +17,18 @@ class ChatListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Community Chat',
+      appBar: AppBar(
+        title: const Text("Community Chat"),
         actions: [
           IconButton(
             icon: const Icon(Icons.group_add),
-            onPressed: () => Get.to(() => CreateGroupScreen()),
+            onPressed: () {
+              debugPrint("Button Pressed");
+              Get.to(() => const CreateGroupScreen());
+            },
           ),
         ],
+
       ),
       body: Obx(() {
         if (controller.isLoading.value && controller.groups.isEmpty) {

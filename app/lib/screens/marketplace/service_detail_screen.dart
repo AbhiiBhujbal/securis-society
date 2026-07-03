@@ -490,6 +490,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     if (success) {
       reviewController.clear();
       setState(() => selectedRating = 0);
+      Navigator.pop(context);
     }
   }
 }
