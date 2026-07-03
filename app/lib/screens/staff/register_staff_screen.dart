@@ -118,17 +118,10 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     }
   }
 
-  // ==================== Submit ====================
-
   Future<void> _submit() async {
-    debugPrint('========== STAFF REGISTRATION START ==========');
-
     if (!formKey.currentState!.validate()) {
-      debugPrint('Form validation failed');
       return;
     }
-
-    // Build data map
     final data = <String, String>{
       'name': nameController.text.trim(),
       'phone': phoneController.text.trim(),
@@ -154,26 +147,14 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     if (categoriesController.text.trim().isNotEmpty) {
       data['service_categories'] = categoriesController.text.trim();
     }
-
-    debugPrint('Request Data: $data');
-    debugPrint('Photo: ${selectedPhoto?.path}');
-    debugPrint('ID Proof: ${selectedIdProofImage?.path}');
-
     final success = await controller.registerStaff(
       data,
       photo: selectedPhoto,
       idProofImage: selectedIdProofImage,
     );
 
-    debugPrint('API Success = $success');
-
     if (success && mounted) {
-      debugPrint('Staff registered successfully');
-
-      // ✅ Reset the form – clears all validation error messages
       formKey.currentState?.reset();
-
-      // ✅ Clear all text controllers
       nameController.clear();
       phoneController.clear();
       addressController.clear();
@@ -182,8 +163,6 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       monthlyCostController.clear();
       scheduleController.clear();
       categoriesController.clear();
-
-      // ✅ Reset all selections and file picks
       setState(() {
         selectedPhoto = null;
         selectedIdProofImage = null;
@@ -200,14 +179,9 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         Get.back(result: true);
       }
     } else if (mounted) {
-      // Show a generic error message (or you can use controller.errorMessage if available)
       AppHelpers.showError('Registration failed. Please try again.');
     }
-
-    debugPrint('========== STAFF REGISTRATION END ==========');
   }
-
-  // ==================== UI Builders ====================
 
   Widget _buildPhotoPicker() {
     return Center(

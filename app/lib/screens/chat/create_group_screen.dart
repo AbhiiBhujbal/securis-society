@@ -12,7 +12,6 @@ class CreateGroupScreen extends StatefulWidget {
 
   @override
   State<CreateGroupScreen> createState() {
-    debugPrint("createState called");
     return _CreateGroupScreenState();
   }
 }
@@ -30,8 +29,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   void initState() {
     super.initState();
-
-    print("initState called");
     _fetchResidents();
   }
 
@@ -50,17 +47,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     if (search != null && search.trim().isNotEmpty) {
       params['search'] = search.trim();
     }
-
-    print("Request Params: $params");
-
     final response = await ApiClient.get(
       'resident/list',
       params: params,
     );
-
-    print("Response:");
-    print(response);
-
     if (response['success'] == true) {
       final data = response['data'];
 
@@ -70,7 +60,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         );
       } else {
         residents.clear();
-        print("Data is not List");
       }
     } else {
       residents.clear();
@@ -122,7 +111,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   TextField(
                     controller: searchController,
                     onChanged: (val) {
-                      print("Searching: $val");
                       _fetchResidents(search: val);
                     },                    decoration: InputDecoration(
                       hintText: 'Search residents...',
