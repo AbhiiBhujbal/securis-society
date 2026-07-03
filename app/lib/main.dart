@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'controllers/marketplace_controller.dart';
 import 'services/notification_service.dart';
 import 'utils/app_theme.dart';
 import 'utils/constants.dart';
@@ -147,6 +148,7 @@ class SecurisApp extends StatelessWidget {
         Get.put(AuthController(), permanent: true);
         Get.lazyPut(() => PaymentController());
         Get.lazyPut(() => LockManagementController());
+        Get.put(MarketplaceController(), permanent: true);
       }),
       builder: (context, child) {
         return SafeArea(

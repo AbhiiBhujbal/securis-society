@@ -18,6 +18,11 @@ class BillDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ FIX: Ensure PaymentController is registered before using it
+    if (!Get.isRegistered<PaymentController>()) {
+      Get.put(PaymentController());
+    }
+
     controller.getBillDetail(billId);
 
     return Scaffold(
@@ -151,7 +156,7 @@ class BillDetailScreen extends StatelessWidget {
                 Icons.calendar_today_outlined,
                 'Due: ${AppHelpers.formatDate(bill.dueDate)}',
                 valueColor:
-                    bill.isOverdue ? AppColors.error : AppColors.textPrimary,
+                bill.isOverdue ? AppColors.error : AppColors.textPrimary,
               ),
             ],
             if (bill.generatedAt != null) ...[
@@ -210,45 +215,45 @@ class BillDetailScreen extends StatelessWidget {
               )
             else
               ...bill.items.map<Widget>((item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.headName,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary,
-                                ),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.headName,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (item.description != null &&
+                              item.description!.isNotEmpty)
+                            Text(
+                              item.description!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
                               ),
-                              if (item.description != null &&
-                                  item.description!.isNotEmpty)
-                                Text(
-                                  item.description!,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          AppHelpers.formatCurrency(item.amount),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
+                            ),
+                        ],
+                      ),
                     ),
-                  )),
+                    Text(
+                      AppHelpers.formatCurrency(item.amount),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              )),
           ],
         ),
       ),

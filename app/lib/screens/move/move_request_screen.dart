@@ -7,7 +7,7 @@ import '../../widgets/custom_app_bar.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/empty_state_widget.dart';
 import '../../widgets/status_badge.dart';
-import 'create_move_request_screen.dart';
+import 'create_move_request_screen.dart';  // Import for navigation
 
 class MoveRequestScreen extends StatefulWidget {
   const MoveRequestScreen({super.key});
@@ -45,7 +45,7 @@ class _MoveRequestScreenState extends State<MoveRequestScreen> {
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           final result =
-              await Get.to(() => const CreateMoveRequestScreen());
+          await Get.to(() => const CreateMoveRequestScreen());
           if (result == true) _fetchRequests();
         },
         backgroundColor: AppColors.primary,
@@ -64,7 +64,7 @@ class _MoveRequestScreenState extends State<MoveRequestScreen> {
             buttonText: 'Create Request',
             onButtonPressed: () async {
               final result =
-                  await Get.to(() => const CreateMoveRequestScreen());
+              await Get.to(() => const CreateMoveRequestScreen());
               if (result == true) _fetchRequests();
             },
           );
@@ -107,7 +107,7 @@ class _MoveRequestScreenState extends State<MoveRequestScreen> {
                 children: [
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: isMoveIn
                           ? AppColors.approvedBg
@@ -227,7 +227,7 @@ class _MoveRequestScreenState extends State<MoveRequestScreen> {
     final scheduledDate = AppHelpers.formatDate(
         request['scheduled_date']?.toString());
     final scheduledTime =
-        AppHelpers.formatTime(request['scheduled_time']?.toString());
+    AppHelpers.formatTime(request['scheduled_time']?.toString());
     final status = request['status'] ?? 'pending';
     final movingCompany = request['moving_company'] ?? '';
     final vehicleNumber = request['vehicle_number'] ?? '';

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../controllers/visitor_controller.dart';
 import '../../utils/colors.dart';
 import '../../utils/constants.dart';
+import '../../utils/helpers.dart';
 import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
@@ -34,9 +35,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
 
   late final VisitorController _controller;
 
-  // Types that need company name instead of photo
   bool get _needsCompanyName => _selectedType == 'delivery' || _selectedType == 'cab';
-  // Types that need photo upload
   bool get _needsPhoto => _selectedType == 'guest' || _selectedType == 'staff' || _selectedType == 'vendor';
 
   @override
@@ -120,15 +119,15 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
             ),
             const Divider(height: 1),
             ...types.map((type) => ListTile(
-                  leading: Icon(icons[type] ?? Icons.person, color: _selectedType == type ? AppColors.primary : AppColors.textSecondary),
-                  title: Text(labels[type] ?? type.capitalizeFirst!),
-                  trailing: _selectedType == type ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
-                  selected: _selectedType == type,
-                  onTap: () {
-                    setState(() => _selectedType = type);
-                    Navigator.pop(ctx);
-                  },
-                )),
+              leading: Icon(icons[type] ?? Icons.person, color: _selectedType == type ? AppColors.primary : AppColors.textSecondary),
+              title: Text(labels[type] ?? type.capitalizeFirst!),
+              trailing: _selectedType == type ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
+              selected: _selectedType == type,
+              onTap: () {
+                setState(() => _selectedType = type);
+                Navigator.pop(ctx);
+              },
+            )),
             const SizedBox(height: 8),
           ],
         ),
@@ -156,15 +155,15 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
             ),
             const Divider(height: 1),
             ...options.map((h) => ListTile(
-                  leading: const Icon(Icons.timer_outlined),
-                  title: Text(labels[h]!),
-                  trailing: _validHours == h ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
-                  selected: _validHours == h,
-                  onTap: () {
-                    setState(() => _validHours = h);
-                    Navigator.pop(ctx);
-                  },
-                )),
+              leading: const Icon(Icons.timer_outlined),
+              title: Text(labels[h]!),
+              trailing: _validHours == h ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
+              selected: _validHours == h,
+              onTap: () {
+                setState(() => _validHours = h);
+                Navigator.pop(ctx);
+              },
+            )),
             const SizedBox(height: 8),
           ],
         ),
@@ -183,7 +182,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header
+              // Info header
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -192,16 +191,12 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline,
-                        color: AppColors.primary, size: 22),
+                    Icon(Icons.info_outline, color: AppColors.primary, size: 22),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Pre-register your visitor to generate a QR code and PIN for quick entry.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.primaryDark,
-                        ),
+                        style: TextStyle(fontSize: 13, color: AppColors.primaryDark),
                       ),
                     ),
                   ],
@@ -216,9 +211,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 controller: _nameController,
                 prefixIcon: const Icon(Icons.person_outline),
                 validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Visitor name is required';
-                  }
+                  if (val == null || val.trim().isEmpty) return 'Visitor name is required';
                   return null;
                 },
               ),
@@ -253,9 +246,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 hint: 'e.g., MH 01 AB 1234',
                 controller: _vehicleController,
                 prefixIcon: const Icon(Icons.directions_car_outlined),
-                inputFormatters: [
-                  UpperCaseTextFormatter(),
-                ],
+                inputFormatters: [UpperCaseTextFormatter()],
               ),
               const SizedBox(height: 16),
 
@@ -276,12 +267,16 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                     children: [
                       const Icon(Icons.category_outlined, color: AppColors.textSecondary),
                       const SizedBox(width: 12),
-                      Expanded(child: Text(
-                        _selectedType == 'delivery' ? 'Parcel / Food Delivery'
-                            : _selectedType == 'cab' ? 'Cab / Ride'
-                            : '${_selectedType[0].toUpperCase()}${_selectedType.substring(1)}',
-                        style: const TextStyle(fontSize: 16),
-                      )),
+                      Expanded(
+                        child: Text(
+                          _selectedType == 'delivery'
+                              ? 'Parcel / Food Delivery'
+                              : _selectedType == 'cab'
+                              ? 'Cab / Ride'
+                              : '${_selectedType[0].toUpperCase()}${_selectedType.substring(1)}',
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
                       const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
                     ],
                   ),
@@ -289,7 +284,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Company Name (for delivery/cab types)
+              // Company Name (for delivery/cab)
               if (_needsCompanyName) ...[
                 CustomTextField(
                   label: 'Company Name',
@@ -300,7 +295,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // Photo Upload (for guest/staff/vendor types)
+              // Photo Upload (for guest/staff/vendor)
               if (_needsPhoto) ...[
                 const Text('Visitor Photo', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
                 const SizedBox(height: 6),
@@ -317,33 +312,34 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                     ),
                     child: _photoFile != null
                         ? ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Image.file(_photoFile!, fit: BoxFit.cover),
-                                Positioned(
-                                  top: 8, right: 8,
-                                  child: GestureDetector(
-                                    onTap: () => setState(() => _photoFile = null),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                                      child: const Icon(Icons.close, color: Colors.white, size: 18),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                      borderRadius: BorderRadius.circular(12),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.file(_photoFile!, fit: BoxFit.cover),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: GestureDetector(
+                              onTap: () => setState(() => _photoFile = null),
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                child: const Icon(Icons.close, color: Colors.white, size: 18),
+                              ),
                             ),
-                          )
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.camera_alt_outlined, size: 32, color: AppColors.textHint),
-                              const SizedBox(height: 8),
-                              Text('Tap to add photo', style: TextStyle(color: AppColors.textHint, fontSize: 13)),
-                            ],
                           ),
+                        ],
+                      ),
+                    )
+                        : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.camera_alt_outlined, size: 32, color: AppColors.textHint),
+                        const SizedBox(height: 8),
+                        Text('Tap to add photo', style: TextStyle(color: AppColors.textHint, fontSize: 13)),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -360,7 +356,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                         final date = await showDatePicker(
                           context: context,
                           initialDate: _visitDate ?? DateTime.now(),
-                          firstDate: DateTime.now(),
+                          firstDate: DateTime.now(), // ✅ Blocks past dates
                           lastDate: DateTime.now().add(const Duration(days: 30)),
                         );
                         if (date != null) setState(() => _visitDate = date);
@@ -442,10 +438,14 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                     children: [
                       const Icon(Icons.timer_outlined, color: AppColors.textSecondary),
                       const SizedBox(width: 12),
-                      Expanded(child: Text(
-                        _validHours <= 24 ? '$_validHours ${_validHours == 1 ? "Hour" : "Hours"}' : '${_validHours ~/ 24} Days',
-                        style: const TextStyle(fontSize: 16),
-                      )),
+                      Expanded(
+                        child: Text(
+                          _validHours <= 24
+                              ? '$_validHours ${_validHours == 1 ? "Hour" : "Hours"}'
+                              : '${_validHours ~/ 24} Days',
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
                       const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
                     ],
                   ),
@@ -455,11 +455,11 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
 
               // Submit Button
               Obx(() => CustomButton(
-                    text: 'Pre-Register Visitor',
-                    icon: Icons.person_add_alt_1,
-                    isLoading: _controller.isSubmitting.value,
-                    onPressed: _submitForm,
-                  )),
+                text: 'Pre-Register Visitor',
+                icon: Icons.person_add_alt_1,
+                isLoading: _controller.isSubmitting.value,
+                onPressed: _submitForm,
+              )),
             ],
           ),
         ),
@@ -467,6 +467,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
     );
   }
 
+  // ========== SUBMIT FORM ==========
   void _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -476,6 +477,12 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
       final date = _visitDate ?? DateTime.now();
       final time = _visitTime ?? TimeOfDay.now();
       visitFrom = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    }
+
+    // 🚫 Block past dates/times – even if user picks a past time, this catches it
+    if (visitFrom.isBefore(DateTime.now())) {
+      AppHelpers.showError('Please select a future date and time');
+      return;
     }
 
     final success = await _controller.preRegisterVisitor(
@@ -493,11 +500,13 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
       if (visitor != null) {
         _showSuccessSheet(visitor.qrCode, visitor.pinCode, visitor.name);
       } else {
+        AppHelpers.showSuccess('Visitor registered successfully!');
         Get.back();
       }
     }
   }
 
+  // ========== SUCCESS MODAL ==========
   void _showSuccessSheet(String? qrCode, String? pinCode, String name) {
     showModalBottomSheet(
       context: context,
@@ -521,11 +530,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Icon(
-                Icons.check_circle,
-                color: AppColors.success,
-                size: 56,
-              ),
+              const Icon(Icons.check_circle, color: AppColors.success, size: 56),
               const SizedBox(height: 12),
               const Text(
                 'Visitor Pre-Registered!',
@@ -601,8 +606,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                           const SizedBox(width: 12),
                           IconButton(
                             onPressed: () {
-                              Clipboard.setData(
-                                  ClipboardData(text: pinCode));
+                              Clipboard.setData(ClipboardData(text: pinCode));
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text('PIN copied to clipboard'),
@@ -610,8 +614,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.copy,
-                                size: 20, color: AppColors.primary),
+                            icon: const Icon(Icons.copy, size: 20, color: AppColors.primary),
                           ),
                         ],
                       ),
@@ -628,24 +631,18 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 child: ElevatedButton.icon(
                   onPressed: () {
                     final shareText = StringBuffer();
-                    shareText.writeln(
-                        'You have been pre-registered as a visitor.');
+                    shareText.writeln('You have been pre-registered as a visitor.');
                     shareText.writeln('Name: $name');
                     if (pinCode != null && pinCode.isNotEmpty) {
                       shareText.writeln('Entry PIN: $pinCode');
                     }
-                    shareText.writeln(
-                        '\nPlease show this to the security guard at the gate.');
-
+                    shareText.writeln('\nPlease show this to the security guard at the gate.');
                     Share.share(shareText.toString());
                   },
                   icon: const Icon(Icons.share, size: 20),
                   label: const Text(
                     'Share with Visitor',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,

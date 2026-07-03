@@ -1,12 +1,15 @@
 import 'package:get/get.dart';
 import '../api/api_client.dart';
+import '../models/visitor_model.dart';
 import '../utils/helpers.dart';
 
 class HomeController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxList<Map<String, dynamic>> notices = <Map<String, dynamic>>[].obs;
-  final RxList<Map<String, dynamic>> pendingVisitors =
-      <Map<String, dynamic>>[].obs;
+
+  // CHANGE: Use VisitorModel instead of Map
+  final RxList<VisitorModel> pendingVisitors = <VisitorModel>[].obs;
+
   final RxInt unpaidBillsCount = 0.obs;
   final RxInt openComplaintsCount = 0.obs;
   final RxInt selectedTabIndex = 0.obs;
@@ -59,18 +62,16 @@ class HomeController extends GetxController {
     if (noticesResult['success'] == true) {
       final data = noticesResult['data'];
       if (data is List) {
-        notices.value =
-            data.map((e) => Map<String, dynamic>.from(e)).toList();
+        notices.value = data.map((e) => Map<String, dynamic>.from(e)).toList();
       }
     }
 
-    // Pending visitors
+    // ✅ FIX: Pending visitors - Convert to VisitorModel
     final visitorsResult = results[1];
     if (visitorsResult['success'] == true) {
       final data = visitorsResult['data'];
       if (data is List) {
-        pendingVisitors.value =
-            data.map((e) => Map<String, dynamic>.from(e)).toList();
+        pendingVisitors.value = data.map((json) => VisitorModel.fromJson(json)).toList();
       }
     }
 
@@ -109,8 +110,7 @@ class HomeController extends GetxController {
     if (visitorsResult['success'] == true) {
       final data = visitorsResult['data'];
       final visitors = data is Map ? (data['visitors'] ?? []) : (data is List ? data : []);
-      expectedVisitorsToday.value =
-          (visitors as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      expectedVisitorsToday.value = (visitors as List).map((e) => Map<String, dynamic>.from(e)).toList();
     }
 
     // Recent staff entries
@@ -118,8 +118,7 @@ class HomeController extends GetxController {
     if (staffResult['success'] == true) {
       final data = staffResult['data'];
       final entries = data is Map ? (data['staff_entries'] ?? []) : (data is List ? data : []);
-      recentStaffEntries.value =
-          (entries as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      recentStaffEntries.value = (entries as List).map((e) => Map<String, dynamic>.from(e)).toList();
     }
 
     // Stats

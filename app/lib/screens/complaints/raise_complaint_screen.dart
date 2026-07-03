@@ -23,20 +23,22 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
   final descriptionController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
 
-  int? selectedCategoryId;
   String selectedPriority = 'medium';
   List<File> selectedImages = [];
 
   @override
   void initState() {
     super.initState();
-    controller.fetchCategories();
+    if (controller.categories.isEmpty) {
+      controller.fetchCategories();
+    }
   }
 
   @override
   void dispose() {
     titleController.dispose();
     descriptionController.dispose();
+    controller.selectedCategoryId.value = null;
     super.dispose();
   }
 
@@ -71,7 +73,8 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
 
   Future<void> _submitComplaint() async {
     if (!formKey.currentState!.validate()) return;
-    if (selectedCategoryId == null) {
+
+    if (controller.selectedCategoryId.value == null) {
       Get.snackbar('Error', 'Please select a category',
           snackPosition: SnackPosition.BOTTOM,
           margin: const EdgeInsets.all(12),
@@ -81,15 +84,37 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
     }
 
     final data = <String, String>{
-      'category_id': selectedCategoryId.toString(),
+      'category_id': controller.selectedCategoryId.value.toString(),
       'title': titleController.text.trim(),
       'description': descriptionController.text.trim(),
       'priority': selectedPriority,
     };
 
     final success = await controller.raiseComplaint(data, selectedImages);
+
     if (success) {
+      // ✅ Success message
+      Get.snackbar(
+        'Success',
+        'Complaint raised successfully!',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(12),
+        backgroundColor: AppColors.success,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 2),
+      );
+      await Future.delayed(const Duration(milliseconds: 500));
       Get.back();
+    } else {
+      // ❌ Generic error (no dependency on controller.errorMessage)
+      Get.snackbar(
+        'Error',
+        'Failed to raise complaint. Please try again.',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(12),
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+      );
     }
   }
 
@@ -137,11 +162,11 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
               _buildImagePicker(),
               const SizedBox(height: 24),
               Obx(() => CustomButton(
-                    text: 'Submit Complaint',
-                    onPressed: _submitComplaint,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.send,
-                  )),
+                text: 'Submit Complaint',
+                onPressed: _submitComplaint,
+                isLoading: controller.isSubmitting.value,
+                icon: Icons.send,
+              )),
             ],
           ),
         ),
@@ -184,40 +209,78 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
             );
           }
 
-          return DropdownButtonFormField<int>(
-            value: selectedCategoryId,
-            decoration: InputDecoration(
-              hintText: 'Select category',
-              hintStyle: const TextStyle(color: AppColors.textHint),
-              filled: true,
-              fillColor: Colors.grey.shade50,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              border: OutlineInputBorder(
+          if (controller.categories.isEmpty) {
+            return Container(
+              height: 50,
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.divider),
+                border: Border.all(color: AppColors.warning),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.divider),
+              child: const Center(
+                child: Text(
+                  'No categories available',
+                  style: TextStyle(
+                    color: AppColors.warning,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
-              focusedBorder: OutlineInputBorder(
+            );
+          }
+
+          return Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: Colors.grey.shade50,
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: controller.selectedCategoryId.value,
+                hint: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    'Select category',
+                    style: TextStyle(
+                      color: AppColors.textHint,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                isExpanded: true,
+                icon: const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: Icon(Icons.arrow_drop_down, color: AppColors.primary),
+                ),
+                iconSize: 24,
+                elevation: 16,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 14,
+                ),
                 borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
+                items: controller.categories.map((cat) {
+                  return DropdownMenuItem<int>(
+                    value: cat.id,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        cat.name,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+                onChanged: (int? newValue) {
+                  controller.selectedCategoryId.value = newValue;
+                },
               ),
             ),
-            items: controller.categories
-                .map((cat) => DropdownMenuItem<int>(
-                      value: cat.id,
-                      child: Text(cat.name),
-                    ))
-                .toList(),
-            onChanged: (value) {
-              setState(() {
-                selectedCategoryId = value;
-              });
-            },
           );
         }),
       ],
@@ -244,7 +307,7 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
             final color = _getPriorityChipColor(priority);
 
             return ChoiceChip(
-              label: Text(priority.capitalizeFirst ?? priority),
+              label: Text(priority[0].toUpperCase() + priority.substring(1)),
               selected: isSelected,
               onSelected: (_) {
                 setState(() {

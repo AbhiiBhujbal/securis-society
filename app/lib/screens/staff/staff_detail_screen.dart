@@ -80,30 +80,33 @@ class StaffDetailScreen extends StatelessWidget {
             radius: 40,
             backgroundColor: Colors.white.withOpacity(0.2),
             backgroundImage:
-                staff.photo != null ? NetworkImage(staff.photo!) : null,
+            staff.photo != null ? NetworkImage(staff.photo!) : null,
             child: staff.photo == null
                 ? Text(
-                    staff.name.isNotEmpty
-                        ? staff.name[0].toUpperCase()
-                        : '?',
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  )
+              staff.name.isNotEmpty
+                  ? staff.name[0].toUpperCase()
+                  : '?',
+              style: const TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            )
                 : null,
           ),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                staff.name,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+              Flexible(
+                child: Text(
+                  staff.name,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (staff.isVerified) ...[
@@ -128,7 +131,7 @@ class StaffDetailScreen extends StatelessWidget {
             children: [
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(20),
@@ -382,7 +385,7 @@ class StaffDetailScreen extends StatelessWidget {
                   ),
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: assignment.isActive
                           ? AppColors.approvedBg
@@ -528,6 +531,7 @@ class StaffDetailScreen extends StatelessWidget {
     );
   }
 
+  // ✅ COMPLETE FIXED VERSION - No Overflow
   Widget _buildAttendanceRow(StaffAttendanceModel record) {
     Color statusColor;
     IconData statusIcon;
@@ -556,58 +560,139 @@ class StaffDetailScreen extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(statusIcon, size: 18, color: statusColor),
-          const SizedBox(width: 10),
+          // Status Icon - Fixed width
+          SizedBox(
+            width: 24,
+            child: Icon(statusIcon, size: 18, color: statusColor),
+          ),
+          const SizedBox(width: 8),
+
+          // Date - Takes available space
           Expanded(
+            flex: 3,
             child: Text(
-              AppHelpers.formatDate(record.attendanceDate),
+              _formatDateOnly(record.attendanceDate),
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 color: AppColors.textPrimary,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (record.checkInTime != null)
-            Text(
-              AppHelpers.formatTime(record.checkInTime),
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          if (record.checkInTime != null && record.checkOutTime != null)
-            const Text(
-              ' - ',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-          if (record.checkOutTime != null)
-            Text(
-              AppHelpers.formatTime(record.checkOutTime),
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(6),
-            ),
+
+          // Check In Time - Fixed width
+          SizedBox(
+            width: 55,
             child: Text(
-              record.status.replaceAll('_', ' ').capitalizeFirst!,
-              style: TextStyle(
+              _isValidDateTime(record.checkInTime)
+                  ? _formatTimeOnly(record.checkInTime!)
+                  : '--:--',
+              style: const TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: statusColor,
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+
+          const SizedBox(width: 4),
+
+          // Separator
+          const Text(
+            '-',
+            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          ),
+
+          const SizedBox(width: 4),
+
+          // Check Out Time - Fixed width
+          SizedBox(
+            width: 55,
+            child: Text(
+              _isValidDateTime(record.checkOutTime)
+                  ? _formatTimeOnly(record.checkOutTime!)
+                  : '--:--',
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // Status Badge - Wrapped in Flexible
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: statusColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                record.status.replaceAll('_', ' ').capitalizeFirst!,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: statusColor,
+                ),
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  // Helper function to check if date-time is valid
+  bool _isValidDateTime(String? dateTime) {
+    if (dateTime == null || dateTime.isEmpty) return false;
+    if (dateTime.contains('0000-00-00')) return false;
+    return true;
+  }
+
+  // Helper function to format date only
+  String _formatDateOnly(String? dateTime) {
+    if (dateTime == null || dateTime.isEmpty) return 'N/A';
+    if (dateTime.contains('0000-00-00')) return 'Invalid';
+    try {
+      final parts = dateTime.split(' ');
+      if (parts.isNotEmpty && parts[0].contains('-')) {
+        final dateParts = parts[0].split('-');
+        if (dateParts.length >= 3) {
+          return '${dateParts[2]}/${dateParts[1]}/${dateParts[0]}';
+        }
+      }
+      return parts[0];
+    } catch (e) {
+      return dateTime;
+    }
+  }
+
+  // Helper function to format time only
+  String _formatTimeOnly(String? dateTime) {
+    if (dateTime == null || dateTime.isEmpty) return '--:--';
+    if (dateTime.contains('0000-00-00')) return '--:--';
+    try {
+      final parts = dateTime.split(' ');
+      if (parts.length > 1 && parts[1].contains(':')) {
+        final timeParts = parts[1].split(':');
+        if (timeParts.length >= 2) {
+          final hour = int.parse(timeParts[0]);
+          final minute = timeParts[1];
+          final period = hour >= 12 ? 'PM' : 'AM';
+          final displayHour = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+          return '$displayHour:$minute $period';
+        }
+      }
+      return '--:--';
+    } catch (e) {
+      return '--:--';
+    }
   }
 
   Widget _buildActionButtons(
@@ -645,10 +730,10 @@ class StaffDetailScreen extends StatelessWidget {
                       onPressed: isSubmitting
                           ? null
                           : () async {
-                              final success =
-                                  await controller.verifyStaff(staff.id);
-                              if (success) Get.back();
-                            },
+                        final success =
+                        await controller.verifyStaff(staff.id);
+                        if (success) Get.back();
+                      },
                     ),
                   ),
                 if (!staff.isVerified) const SizedBox(width: 12),
@@ -864,7 +949,7 @@ class StaffDetailScreen extends StatelessWidget {
       builder: (context) {
         return AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('Blacklist Staff'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
