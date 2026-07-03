@@ -16,7 +16,7 @@ class MarketplaceController extends GetxController {
   final Rx<ClassifiedModel?> selectedClassified = Rx<ClassifiedModel?>(null);
   final RxList<ServiceProviderModel> providers = <ServiceProviderModel>[].obs;
   final Rx<ServiceProviderModel?> selectedProvider =
-      Rx<ServiceProviderModel?>(null);
+  Rx<ServiceProviderModel?>(null);
   final RxList<ServiceReviewModel> reviews = <ServiceReviewModel>[].obs;
   final RxString selectedFilter = 'all'.obs;
   final RxInt currentPage = 1.obs;
@@ -47,7 +47,7 @@ class MarketplaceController extends GetxController {
     }
 
     final response =
-        await ApiClient.get('marketplace/classifieds', params: params);
+    await ApiClient.get('marketplace/classifieds', params: params);
 
     if (response['success'] == true) {
       final data = response['data'];
@@ -153,7 +153,7 @@ class MarketplaceController extends GetxController {
 
   Future<bool> deleteClassified(int id) async {
     final response =
-        await ApiClient.delete('marketplace/classifieds/$id');
+    await ApiClient.delete('marketplace/classifieds/$id');
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Classified deleted');
@@ -190,7 +190,7 @@ class MarketplaceController extends GetxController {
       if (data is List) {
         providers.value = data
             .map((e) => ServiceProviderModel.fromJson(
-                Map<String, dynamic>.from(e)))
+            Map<String, dynamic>.from(e)))
             .toList();
       }
     }
@@ -210,14 +210,14 @@ class MarketplaceController extends GetxController {
 
   Future<void> fetchReviews(int providerId) async {
     final response =
-        await ApiClient.get('marketplace/services/$providerId/reviews');
+    await ApiClient.get('marketplace/services/$providerId/reviews');
 
     if (response['success'] == true) {
       final data = response['data'];
       if (data is List) {
         reviews.value = data
             .map((e) => ServiceReviewModel.fromJson(
-                Map<String, dynamic>.from(e)))
+            Map<String, dynamic>.from(e)))
             .toList();
       }
     }
@@ -319,19 +319,19 @@ class MarketplaceController extends GetxController {
     }
 
     final response =
-        await ApiClient.get('marketplace/carpool', params: params);
+    await ApiClient.get('marketplace/carpool', params: params);
 
     if (response['success'] == true) {
       final data = response['data'];
       if (data is List) {
         carpools.value = data
             .map((e) =>
-                CarpoolModel.fromJson(Map<String, dynamic>.from(e)))
+            CarpoolModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       } else if (data is Map && data['items'] is List) {
         carpools.value = (data['items'] as List)
             .map((e) =>
-                CarpoolModel.fromJson(Map<String, dynamic>.from(e)))
+            CarpoolModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
     }
@@ -342,7 +342,7 @@ class MarketplaceController extends GetxController {
     isSubmitting.value = true;
 
     final response =
-        await ApiClient.post('marketplace/carpool', body: data);
+    await ApiClient.post('marketplace/carpool', body: data);
 
     isSubmitting.value = false;
 
@@ -361,7 +361,7 @@ class MarketplaceController extends GetxController {
     isSubmitting.value = true;
 
     final response =
-        await ApiClient.put('marketplace/carpool/$id', body: data);
+    await ApiClient.put('marketplace/carpool/$id', body: data);
 
     isSubmitting.value = false;
 
@@ -378,7 +378,7 @@ class MarketplaceController extends GetxController {
 
   Future<bool> deleteCarpool(int id) async {
     final response =
-        await ApiClient.delete('marketplace/carpool/$id');
+    await ApiClient.delete('marketplace/carpool/$id');
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Carpool listing deleted');

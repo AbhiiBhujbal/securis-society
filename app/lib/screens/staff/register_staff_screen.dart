@@ -197,7 +197,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
 
       await Future.delayed(const Duration(milliseconds: 500));
       if (mounted) {
-        Navigator.pop(context);
+        Get.back(result: true);
       }
     } else if (mounted) {
       // Show a generic error message (or you can use controller.errorMessage if available)

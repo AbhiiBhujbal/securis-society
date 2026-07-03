@@ -6,9 +6,15 @@ class FacilityController extends GetxController {
   final RxList<Map<String, dynamic>> facilities = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> myBookings = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> slots = <Map<String, dynamic>>[].obs;
-  final Rxn<Map<String, dynamic>> selectedFacility = Rxn<Map<String, dynamic>>(); // ✅ nullable reactive map
-  final RxInt selectedSlotIndex = (-1).obs;
-  final Rx<DateTime> selectedDate = DateTime.now().obs; // ✅ correct Rx<DateTime>
+  final Rxn<Map<String, dynamic>> selectedFacility = Rxn<Map<String, dynamic>>();
+
+  // – final RxInt selectedSlotIndex = (-1).obs;
+
+
+  // new line
+  int selectedSlotIndex = -1;   // here manually update
+
+  final Rx<DateTime> selectedDate = DateTime.now().obs;
 
   final RxBool isLoading = false.obs;
   final RxBool isBooking = false.obs;
@@ -44,14 +50,16 @@ class FacilityController extends GetxController {
 
   void selectFacility(Map<String, dynamic> facility) {
     selectedFacility.value = facility;
-    selectedSlotIndex.value = -1;
+
+    // new line
+    selectedSlotIndex = -1;
+    update(); // ui update
   }
 
   // ─── Bookings ──────────────────────────────────────────────────
   Future<void> fetchMyBookings() async {
     try {
       isBookingsLoading.value = true;
-      // ✅ Correct endpoint: 'facilities/bookings' (not 'my-bookings')
       final response = await ApiClient.get('facilities/bookings');
       if (response['success'] == true) {
         final data = response['data'] as List? ?? [];
@@ -88,6 +96,10 @@ class FacilityController extends GetxController {
           params: {'date': dateStr});
       if (response['success'] == true) {
         slots.value = List<Map<String, dynamic>>.from(response['data']['slots']);
+
+        // new line
+        selectedSlotIndex = -1;   // remove old slot on new slot
+        update();                 // fresh ui
       } else {
         slots.clear();
       }
@@ -99,7 +111,11 @@ class FacilityController extends GetxController {
   }
 
   void selectSlot(int index) {
-    selectedSlotIndex.value = index;
+
+    // new line add
+    selectedSlotIndex = index;
+    update(); // manually add ui
+    // print('✅ Slot selected: $index'); //
   }
 
   // ─── Book Facility ─────────────────────────────────────────────
@@ -110,6 +126,14 @@ class FacilityController extends GetxController {
       if (response['success'] == true) {
         AppHelpers.showSuccess('Booking successful! Waiting for approval.');
         await fetchMyBookings();
+        if (selectedFacility.value != null) {
+          await getSlots(
+            selectedFacility.value!['id'],
+            selectedDate.value,
+          );
+        }
+
+        update(); // add update
         return true;
       } else {
         AppHelpers.showError(response['message'] ?? 'Booking failed');
@@ -130,6 +154,7 @@ class FacilityController extends GetxController {
       if (response['success'] == true) {
         AppHelpers.showSuccess('Booking cancelled');
         await fetchMyBookings();
+        // refresh
         return true;
       } else {
         AppHelpers.showError(response['message'] ?? 'Cancel failed');

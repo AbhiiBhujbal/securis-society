@@ -7,7 +7,7 @@ class HomeController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxList<Map<String, dynamic>> notices = <Map<String, dynamic>>[].obs;
 
-  // ✅ CHANGE: Use VisitorModel instead of Map
+  // CHANGE: Use VisitorModel instead of Map
   final RxList<VisitorModel> pendingVisitors = <VisitorModel>[].obs;
 
   final RxInt unpaidBillsCount = 0.obs;

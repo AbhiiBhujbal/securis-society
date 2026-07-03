@@ -82,10 +82,10 @@ class StaffDetailScreen extends StatelessWidget {
           CircleAvatar(
             radius: 40,
             backgroundColor: Colors.white.withOpacity(0.2),
-            backgroundImage: hasImage ? NetworkImage(photo) : null,
-            child: hasImage
-                ? null
-                : Text(
+            backgroundImage:
+            staff.photo != null ? NetworkImage(staff.photo!) : null,
+            child: staff.photo == null
+                ? Text(
               staff.name.isNotEmpty
                   ? staff.name[0].toUpperCase()
                   : '?',
@@ -94,7 +94,8 @@ class StaffDetailScreen extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
               ),
-            ),
+            )
+                : null,
           ),
 
           const SizedBox(height: 12),
@@ -137,7 +138,8 @@ class StaffDetailScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(20),

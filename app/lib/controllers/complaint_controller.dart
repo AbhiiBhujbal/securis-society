@@ -24,7 +24,7 @@ class ComplaintController extends GetxController {
   void onInit() {
     super.onInit();
     fetchComplaints();
-    fetchCategories(); // ✅ ADD THIS - This will load categories
+    fetchCategories(); //  This will load categories
   }
 
   Future<void> fetchComplaints({String? status, int page = 1}) async {
@@ -105,16 +105,15 @@ class ComplaintController extends GetxController {
               .map((e) =>
               ComplaintCategoryModel.fromJson(Map<String, dynamic>.from(e)))
               .toList();
-          print('✅ Loaded ${categories.length} categories'); // Debug log
-          print('📋 Categories: ${categories.map((c) => c.name).toList()}'); // Debug log
+
         } else {
-          print('⚠️ Data is not a List: ${data.runtimeType}');
+
         }
       } else {
-        print('❌ API Error: ${response['message']}');
+
       }
     } catch (e) {
-      print('❌ Exception: $e');
+
     }
 
     isCategoriesLoading.value = false;

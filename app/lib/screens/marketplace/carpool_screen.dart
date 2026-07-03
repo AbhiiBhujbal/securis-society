@@ -16,6 +16,7 @@ class CarpoolScreen extends StatefulWidget {
 }
 
 class _CarpoolScreenState extends State<CarpoolScreen> {
+
   final isLoading = true.obs;
   final carpools = <Map<String, dynamic>>[].obs;
   final selectedFilter = 'all'.obs;
@@ -28,22 +29,44 @@ class _CarpoolScreenState extends State<CarpoolScreen> {
 
   @override
   void initState() {
+
+
     super.initState();
     _fetchCarpools();
   }
 
+  // Future<void> loadCarpools() async {
+  //   final response = await ApiClient.get('marketplace/carpool');
+  //
+  //   if (response['success'] == true) {
+  //     setState(() {
+  //       carpools = List<Map<String, dynamic>>.from(response['data']);
+  //     });
+  //   } else {
+  //     AppHelpers.showError(response['message']);
+  //   }
+  // }
   Future<void> _fetchCarpools() async {
     isLoading.value = true;
+
     final params = <String, String>{};
+
     if (selectedFilter.value != 'all') {
       params['type'] = selectedFilter.value;
     }
-    final response = await ApiClient.get('carpools', params: params);
-    if (response['success'] == true && response['data'] is List) {
-      carpools.value = (response['data'] as List)
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+
+    final response = await ApiClient.get(
+      'marketplace/carpool',
+      params: params,
+    );
+
+    debugPrint(response.toString());
+
+    if (response['success'] == true) {
+      carpools.value =
+      List<Map<String, dynamic>>.from(response['data']);
     }
+
     isLoading.value = false;
   }
 

@@ -79,7 +79,7 @@ class PaymentController extends GetxController {
     final data = response['data'] ?? {};
     final orderId = data['order_id'];
     final keyId = data['key_id'];
-    final amount = data['amount']; // In paise
+    final amount = data['amount']; //
 
     if (orderId == null || keyId == null) {
       AppHelpers.showError('Invalid payment order response');

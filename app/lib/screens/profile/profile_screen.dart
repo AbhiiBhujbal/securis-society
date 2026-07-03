@@ -46,34 +46,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _fetchProfile() async {
+
     setState(() => isLoading = true);
 
-    final response = await ApiClient.get('profile');
+
+    final response = await ApiClient.get('auth/profile');
+
+
 
     if (response['success'] == true && response['data'] != null) {
-      profileData = Map<String, dynamic>.from(response['data']);
-      // ✅ सभी fields को update करें
-      nameController.text = profileData['name'] ?? '';
-      emailController.text = profileData['email'] ?? '';
-      phoneController.text = profileData['phone'] ?? '';
+
+      final userData = response['data']['user'] as Map<String, dynamic>?;
+
+      if (userData != null) {
+        profileData = userData;
+          emailController.text = userData['email'] ?? '';
+        phoneController.text = userData['phone'] ?? '';
+
+      } else {
+
+      }
     } else {
-      // Fallback – storage से लें
+      // Fallback – storage
+
       nameController.text = ApiClient.userName;
       phoneController.text = _storage.read(AppConstants.keyUserPhone) ?? '';
     }
 
     setState(() => isLoading = false);
+
   }
+
+  // Future<void> _fetchProfile() async {
+  //   setState(() => isLoading = true);
+  //
+  //   print('debug: Fetching profile from auth/profile');
+  //   final response = await ApiClient.get('auth/profile');  // ✅ FIXED endpoint
+  //
+  //   print('debug: Profile response = $response');
+  //
+  //   if (response['success'] == true && response['data'] != null) {
+  //     profileData = Map<String, dynamic>.from(response['data']);
+  //     nameController.text = profileData['name'] ?? '';
+  //     emailController.text = profileData['email'] ?? '';
+  //     phoneController.text = profileData['phone'] ?? '';
+  //     print('debug');
+  //   } else {
+  //     // Fallback – storage
+  //     print('debug');
+  //     nameController.text = ApiClient.userName;
+  //     phoneController.text = _storage.read(AppConstants.keyUserPhone) ?? '';
+  //   }
+  //
+  //   setState(() => isLoading = false);
+  // }
 
   Future<void> _saveProfile() async {
     setState(() => isSaving = true);
+    print('debug');
 
-    // ✅ सभी fields भेजें – name, email, phone
-    final response = await ApiClient.put('profile', body: {
+    final response = await ApiClient.put('auth/profile', body: {
       'name': nameController.text.trim(),
       'email': emailController.text.trim(),
       'phone': phoneController.text.trim(),
     });
+
+    print('debug');
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Profile updated successfully');
@@ -81,8 +119,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _storage.write(AppConstants.keyUserName, nameController.text.trim());
       _storage.write(AppConstants.keyUserPhone, phoneController.text.trim());
       setState(() => isEditing = false);
+      print('debug');
     } else {
       AppHelpers.showError(response['message'] ?? 'Failed to update profile');
+      print('debug');
     }
 
     setState(() => isSaving = false);
@@ -106,8 +146,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     nameController.text = profileData['name'] ?? '';
                     emailController.text = profileData['email'] ?? '';
                     phoneController.text = profileData['phone'] ?? '';
+                    print('debug');
                   }
                   isEditing = !isEditing;
+                  print('debug');
                 });
               },
             ),
@@ -224,7 +266,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: 'Phone',
               controller: phoneController,
               keyboardType: TextInputType.phone,
-              readOnly: !isEditing,   // ✅ Edit mode में editable
+              readOnly: !isEditing,
               prefixIcon:
               const Icon(Icons.phone_outlined, color: AppColors.textSecondary),
             ),
