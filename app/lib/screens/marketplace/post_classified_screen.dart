@@ -334,6 +334,10 @@ class _PostClassifiedScreenState extends State<PostClassifiedScreen> {
   void _submit() async {
     if (!formKey.currentState!.validate()) return;
 
+    FocusScope.of(context).unfocus();
+
+    if (controller.isSubmitting.value) return;
+
     final data = <String, String>{
       'type': selectedType,
       'category': selectedCategory,
@@ -347,8 +351,13 @@ class _PostClassifiedScreenState extends State<PostClassifiedScreen> {
     }
 
     final success =
-        await controller.postClassified(data, selectedImages);
+    await controller.postClassified(data, selectedImages);
 
-    if (success) Get.back();
+    if (success) {
+      selectedImages.clear();
+
+      Navigator.pop(context);
+    }
   }
+
 }

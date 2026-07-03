@@ -190,7 +190,7 @@ class PetDetailScreen extends StatelessWidget {
             _detailRow('Name', pet.name ?? '-'),
             _detailRow('Species', pet.species?.toString().capitalizeFirst ?? '-'),
             _detailRow('Breed', pet.breed ?? '-'),
-            _detailRow('Age', pet.age ?? '-'),
+            _detailRow('Age',pet.ageYears?.toString() ?? '-'),
             _detailRow('Color', pet.color ?? '-'),
             _detailRow('Registration No.', pet.registrationNumber ?? '-'),
             _detailRow('Neutered', pet.isNeutered == true ? 'Yes' : 'No'),
@@ -549,19 +549,25 @@ class PetDetailScreen extends StatelessWidget {
       AlertDialog(
         title: const Text('Delete Pet'),
         content: const Text(
-            'Are you sure you want to delete this pet record?'),
+          'Are you sure you want to delete this pet record?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Get.back(),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              Get.back();
-              controller.deletePet(petId);
+            onPressed: () async {
+              Get.back(); // Close dialog
+
+              final success = await controller.deletePet(petId);
+
+
             },
-            child: const Text('Delete',
-                style: TextStyle(color: AppColors.error)),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: AppColors.error),
+            ),
           ),
         ],
       ),

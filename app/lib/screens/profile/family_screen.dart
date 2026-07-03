@@ -29,7 +29,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
   Future<void> _fetchMembers() async {
     setState(() => isLoading = true);
 
-    final response = await ApiClient.get('profile/family');
+    final response = await ApiClient.get('resident/family');
 
     if (response['success'] == true) {
       final data = response['data'];
@@ -47,10 +47,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
   void _showMemberDialog({Map<String, dynamic>? member}) {
     final nameCtrl = TextEditingController(text: member?['name'] ?? '');
     final relationCtrl =
-        TextEditingController(text: member?['relation'] ?? '');
+    TextEditingController(text: member?['relation'] ?? '');
     final phoneCtrl = TextEditingController(text: member?['phone'] ?? '');
     final ageCtrl =
-        TextEditingController(text: member?['age']?.toString() ?? '');
+    TextEditingController(text: member?['age']?.toString() ?? '');
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
@@ -58,7 +58,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
       StatefulBuilder(builder: (context, setDialogState) {
         return AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             member == null ? 'Add Family Member' : 'Edit Family Member',
             style: const TextStyle(
@@ -78,7 +78,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     hint: 'Full name',
                     controller: nameCtrl,
                     validator: (v) =>
-                        v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
@@ -86,7 +86,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     hint: 'e.g. Spouse, Child, Parent',
                     controller: relationCtrl,
                     validator: (v) =>
-                        v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
@@ -133,10 +133,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
                 Map<String, dynamic> response;
                 if (member == null) {
-                  response = await ApiClient.post('profile/family', body: body);
+                  response = await ApiClient.post('resident/family', body: body);
                 } else {
                   response = await ApiClient.put(
-                      'profile/family/${member['id']}',
+                      'resident/family/${member['id']}',
                       body: body);
                 }
 
@@ -164,10 +164,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final confirmed = await Get.dialog<bool>(
       AlertDialog(
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Member'),
         content:
-            const Text('Are you sure you want to remove this family member?'),
+        const Text('Are you sure you want to remove this family member?'),
         actions: [
           TextButton(
             onPressed: () => Get.back(result: false),
@@ -184,7 +184,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
 
     if (confirmed == true) {
-      final response = await ApiClient.delete('profile/family/$id');
+      final response = await ApiClient.delete('resident/family/$id');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Member removed successfully');
         _fetchMembers();
@@ -207,24 +207,24 @@ class _FamilyScreenState extends State<FamilyScreen> {
       body: isLoading
           ? const LoadingWidget(message: 'Loading family members...')
           : members.isEmpty
-              ? EmptyStateWidget(
-                  icon: Icons.family_restroom,
-                  title: 'No Family Members',
-                  subtitle: 'Add your family members here',
-                  buttonText: 'Add Member',
-                  onButtonPressed: () => _showMemberDialog(),
-                )
-              : RefreshIndicator(
-                  onRefresh: () => _fetchMembers(),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: members.length,
-                    itemBuilder: (context, index) {
-                      final member = members[index];
-                      return _buildMemberCard(member);
-                    },
-                  ),
-                ),
+          ? EmptyStateWidget(
+        icon: Icons.family_restroom,
+        title: 'No Family Members',
+        subtitle: 'Add your family members here',
+        buttonText: 'Add Member',
+        onButtonPressed: () => _showMemberDialog(),
+      )
+          : RefreshIndicator(
+        onRefresh: () => _fetchMembers(),
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: members.length,
+          itemBuilder: (context, index) {
+            final member = members[index];
+            return _buildMemberCard(member);
+          },
+        ),
+      ),
     );
   }
 
@@ -287,7 +287,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         if (age != null || phone.isNotEmpty)
                           const Text(' | ',
                               style:
-                                  TextStyle(color: AppColors.textSecondary)),
+                              TextStyle(color: AppColors.textSecondary)),
                       ],
                       if (age != null)
                         Text(

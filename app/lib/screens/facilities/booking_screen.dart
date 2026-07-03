@@ -77,8 +77,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
     final data = <String, dynamic>{
       'facility_id': facility['id'],
-      'date': dateStr,
-      'slot_id': slot['id'],
+      'booking_date': dateStr,
       'start_time': slot['start_time'],
       'end_time': slot['end_time'],
       'purpose': purposeController.text.trim(),
@@ -118,11 +117,11 @@ class _BookingScreenState extends State<BookingScreen> {
             ),
             const SizedBox(height: 24),
             Obx(() => CustomButton(
-                  text: 'Book Now',
-                  onPressed: _bookFacility,
-                  isLoading: controller.isBooking.value,
-                  icon: Icons.check_circle_outline,
-                )),
+              text: 'Book Now',
+              onPressed: _bookFacility,
+              isLoading: controller.isBooking.value,
+              icon: Icons.check_circle_outline,
+            )),
           ],
         ),
       ),
@@ -192,41 +191,42 @@ class _BookingScreenState extends State<BookingScreen> {
         ),
         const SizedBox(height: 8),
         Obx(() => InkWell(
-              onTap: _selectDate,
+          onTap: _selectDate,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+                horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
               borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.divider),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.calendar_today,
+                    size: 20, color: AppColors.primary),
+                const SizedBox(width: 10),
+                Text(
+                  AppHelpers.formatDate(
+                      controller.selectedDate.value.toIso8601String()),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_today,
-                        size: 20, color: AppColors.primary),
-                    const SizedBox(width: 10),
-                    Text(
-                      AppHelpers.formatDate(
-                          controller.selectedDate.value.toIso8601String()),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const Spacer(),
-                    const Icon(Icons.arrow_drop_down,
-                        color: AppColors.textSecondary),
-                  ],
-                ),
-              ),
-            )),
+                const Spacer(),
+                const Icon(Icons.arrow_drop_down,
+                    color: AppColors.textSecondary),
+              ],
+            ),
+          ),
+        )),
       ],
     );
   }
 
+  // ─── CORRECTED SLOTS SECTION ──────────────────────────────────────
   Widget _buildSlotsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,25 +287,29 @@ class _BookingScreenState extends State<BookingScreen> {
               final startTime = slot['start_time'] ?? '';
               final endTime = slot['end_time'] ?? '';
 
-              return InkWell(
-                onTap: isAvailable
-                    ? () => controller.selectSlot(index)
-                    : null,
-                borderRadius: BorderRadius.circular(8),
+              // ✅ Debug print to confirm slot data
+              print('Slot $index: $startTime - $endTime, available: $isAvailable');
+
+              return GestureDetector(
+                onTap: isAvailable ? () {
+                  print('✅ Slot $index tapped!');
+                  controller.selectSlot(index);
+                } : null,
                 child: Container(
                   decoration: BoxDecoration(
                     color: !isAvailable
                         ? Colors.grey.shade200
                         : isSelected
-                            ? AppColors.primary
-                            : AppColors.surface,
+                        ? AppColors.primary
+                        : AppColors.surface,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: !isAvailable
                           ? Colors.grey.shade300
                           : isSelected
-                              ? AppColors.primary
-                              : AppColors.divider,
+                          ? AppColors.primary
+                          : AppColors.divider,
+                      width: 1.5,
                     ),
                   ),
                   child: Center(
@@ -318,8 +322,8 @@ class _BookingScreenState extends State<BookingScreen> {
                         color: !isAvailable
                             ? AppColors.textHint
                             : isSelected
-                                ? Colors.white
-                                : AppColors.textPrimary,
+                            ? Colors.white
+                            : AppColors.textPrimary,
                       ),
                     ),
                   ),

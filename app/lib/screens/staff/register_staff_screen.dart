@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../controllers/staff_controller.dart';
 import '../../utils/colors.dart';
 import '../../utils/constants.dart';
+import '../../utils/helpers.dart';
 import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
@@ -23,6 +24,11 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
   final phoneController = TextEditingController();
   final addressController = TextEditingController();
   final idProofNumberController = TextEditingController();
+  final experienceController = TextEditingController();
+  final monthlyCostController = TextEditingController();
+  final scheduleController = TextEditingController();
+  final categoriesController = TextEditingController();
+
   final ImagePicker _picker = ImagePicker();
 
   String selectedStaffType = 'maid';
@@ -31,10 +37,6 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
   File? selectedIdProofImage;
   File? policeVerDoc;
   File? characterCert;
-  final experienceController = TextEditingController();
-  final monthlyCostController = TextEditingController();
-  final scheduleController = TextEditingController();
-  final categoriesController = TextEditingController();
 
   final List<String> idProofTypes = [
     'aadhaar',
@@ -57,6 +59,8 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     categoriesController.dispose();
     super.dispose();
   }
+
+  // ==================== Image Picker Methods ====================
 
   Future<void> _pickPhoto() async {
     final XFile? image = await _picker.pickImage(
@@ -114,9 +118,17 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     }
   }
 
-  Future<void> _submit() async {
-    if (!formKey.currentState!.validate()) return;
+  // ==================== Submit ====================
 
+  Future<void> _submit() async {
+    debugPrint('========== STAFF REGISTRATION START ==========');
+
+    if (!formKey.currentState!.validate()) {
+      debugPrint('Form validation failed');
+      return;
+    }
+
+    // Build data map
     final data = <String, String>{
       'name': nameController.text.trim(),
       'phone': phoneController.text.trim(),
@@ -130,7 +142,6 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     if (idProofNumberController.text.trim().isNotEmpty) {
       data['id_proof_number'] = idProofNumberController.text.trim();
     }
-    // Phase 2 fields
     if (experienceController.text.trim().isNotEmpty) {
       data['years_experience'] = experienceController.text.trim();
     }
@@ -144,11 +155,9 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       data['service_categories'] = categoriesController.text.trim();
     }
 
-    final files = <String, File>{};
-    if (selectedPhoto != null) files['photo'] = selectedPhoto!;
-    if (selectedIdProofImage != null) files['id_proof_image'] = selectedIdProofImage!;
-    if (policeVerDoc != null) files['police_verification_doc'] = policeVerDoc!;
-    if (characterCert != null) files['character_certificate'] = characterCert!;
+    debugPrint('Request Data: $data');
+    debugPrint('Photo: ${selectedPhoto?.path}');
+    debugPrint('ID Proof: ${selectedIdProofImage?.path}');
 
     final success = await controller.registerStaff(
       data,
@@ -156,172 +165,49 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       idProofImage: selectedIdProofImage,
     );
 
-    if (success) {
-      Get.back();
+    debugPrint('API Success = $success');
+
+    if (success && mounted) {
+      debugPrint('Staff registered successfully');
+
+      // ✅ Reset the form – clears all validation error messages
+      formKey.currentState?.reset();
+
+      // ✅ Clear all text controllers
+      nameController.clear();
+      phoneController.clear();
+      addressController.clear();
+      idProofNumberController.clear();
+      experienceController.clear();
+      monthlyCostController.clear();
+      scheduleController.clear();
+      categoriesController.clear();
+
+      // ✅ Reset all selections and file picks
+      setState(() {
+        selectedPhoto = null;
+        selectedIdProofImage = null;
+        policeVerDoc = null;
+        characterCert = null;
+        selectedIdProofType = null;
+        selectedStaffType = 'maid';
+      });
+
+      AppHelpers.showSuccess('Staff registered successfully!');
+
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    } else if (mounted) {
+      // Show a generic error message (or you can use controller.errorMessage if available)
+      AppHelpers.showError('Registration failed. Please try again.');
     }
+
+    debugPrint('========== STAFF REGISTRATION END ==========');
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Register Staff'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Photo picker
-              _buildPhotoPicker(),
-              const SizedBox(height: 20),
-
-              // Name
-              CustomTextField(
-                label: 'Name *',
-                hint: 'Enter staff name',
-                controller: nameController,
-                prefixIcon:
-                    const Icon(Icons.person_outline, color: AppColors.textHint),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter staff name';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Phone
-              CustomTextField(
-                label: 'Phone *',
-                hint: 'Enter phone number',
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                prefixIcon:
-                    const Icon(Icons.phone_outlined, color: AppColors.textHint),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter phone number';
-                  }
-                  if (value.trim().length < 10) {
-                    return 'Enter a valid phone number';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Staff type dropdown
-              _buildStaffTypeDropdown(),
-              const SizedBox(height: 16),
-
-              // ID Proof type
-              _buildIdProofTypeDropdown(),
-              const SizedBox(height: 16),
-
-              // ID Proof number
-              CustomTextField(
-                label: 'ID Proof Number',
-                hint: 'Enter ID proof number',
-                controller: idProofNumberController,
-                prefixIcon:
-                    const Icon(Icons.numbers, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 16),
-
-              // ID Proof image
-              _buildIdProofImagePicker(),
-              const SizedBox(height: 16),
-
-              // Address
-              CustomTextField(
-                label: 'Address',
-                hint: 'Enter address',
-                controller: addressController,
-                maxLines: 3,
-                prefixIcon: const Icon(Icons.location_on_outlined,
-                    color: AppColors.textHint),
-              ),
-              const SizedBox(height: 16),
-
-              // Phase 2: Experience & Cost
-              const Divider(),
-              const SizedBox(height: 8),
-              const Text('Professional Details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Years of Experience',
-                hint: 'e.g. 5',
-                controller: experienceController,
-                keyboardType: TextInputType.number,
-                prefixIcon: const Icon(Icons.work_history_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Monthly Cost (INR)',
-                hint: 'e.g. 5000',
-                controller: monthlyCostController,
-                keyboardType: TextInputType.number,
-                prefixIcon: const Icon(Icons.currency_rupee, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Available Schedule',
-                hint: 'e.g. Mon-Sat, 8AM-6PM',
-                controller: scheduleController,
-                prefixIcon: const Icon(Icons.schedule_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Service Categories',
-                hint: 'e.g. cleaning, cooking, laundry',
-                controller: categoriesController,
-                prefixIcon: const Icon(Icons.category_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 16),
-
-              // Document uploads
-              const Text('Verification Documents', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 12),
-              _buildDocUploadTile(
-                label: 'Police Verification',
-                file: policeVerDoc,
-                onTap: () async {
-                  final img = await _picker.pickImage(source: ImageSource.gallery, maxWidth: 1024, imageQuality: 80);
-                  if (img != null) setState(() => policeVerDoc = File(img.path));
-                },
-              ),
-              const SizedBox(height: 8),
-              _buildDocUploadTile(
-                label: 'Character Certificate',
-                file: characterCert,
-                onTap: () async {
-                  final img = await _picker.pickImage(source: ImageSource.gallery, maxWidth: 1024, imageQuality: 80);
-                  if (img != null) setState(() => characterCert = File(img.path));
-                },
-              ),
-              const SizedBox(height: 24),
-
-              // Submit button
-              Obx(() => CustomButton(
-                    text: 'Register Staff',
-                    onPressed: _submit,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.person_add,
-                  )),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  // ==================== UI Builders ====================
 
   Widget _buildPhotoPicker() {
     return Center(
@@ -332,22 +218,14 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
             child: CircleAvatar(
               radius: 50,
               backgroundColor: AppColors.primaryLight,
-              backgroundImage:
-                  selectedPhoto != null ? FileImage(selectedPhoto!) : null,
+              backgroundImage: selectedPhoto != null ? FileImage(selectedPhoto!) : null,
               child: selectedPhoto == null
-                  ? const Icon(Icons.camera_alt_outlined,
-                      size: 36, color: AppColors.primary)
+                  ? const Icon(Icons.camera_alt_outlined, size: 36, color: AppColors.primary)
                   : null,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Tap to add photo',
-            style: TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
+          const Text('Tap to add photo', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
         ],
       ),
     );
@@ -374,8 +252,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
                 ),
               ),
               ListTile(
-                leading:
-                    const Icon(Icons.camera_alt, color: AppColors.primary),
+                leading: const Icon(Icons.camera_alt, color: AppColors.primary),
                 title: const Text('Take Photo'),
                 onTap: () {
                   Navigator.pop(context);
@@ -387,8 +264,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
                 },
               ),
               ListTile(
-                leading:
-                    const Icon(Icons.photo_library, color: AppColors.primary),
+                leading: const Icon(Icons.photo_library, color: AppColors.primary),
                 title: const Text('Choose from Gallery'),
                 onTap: () {
                   Navigator.pop(context);
@@ -429,22 +305,17 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       children: [
         const Text(
           'Staff Type *',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          value: selectedStaffType,
+          initialValue: selectedStaffType, // fixed deprecated 'value'
           decoration: InputDecoration(
             hintText: 'Select staff type',
             hintStyle: const TextStyle(color: AppColors.textHint),
             filled: true,
             fillColor: Colors.grey.shade50,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.divider),
@@ -455,18 +326,15 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
             ),
           ),
-          items: AppConstants.staffTypes
-              .map((type) => DropdownMenuItem(
-                    value: type,
-                    child: Text(
-                      type[0].toUpperCase() + type.substring(1),
-                    ),
-                  ))
-              .toList(),
+          items: AppConstants.staffTypes.map((type) {
+            return DropdownMenuItem(
+              value: type,
+              child: Text(type[0].toUpperCase() + type.substring(1)),
+            );
+          }).toList(),
           onChanged: (value) {
             if (value != null) {
               setState(() {
@@ -485,22 +353,17 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       children: [
         const Text(
           'ID Proof Type',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          value: selectedIdProofType,
+          initialValue: selectedIdProofType, // fixed deprecated 'value'
           decoration: InputDecoration(
             hintText: 'Select ID proof type',
             hintStyle: const TextStyle(color: AppColors.textHint),
             filled: true,
             fillColor: Colors.grey.shade50,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.divider),
@@ -511,18 +374,15 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
             ),
           ),
-          items: idProofTypes
-              .map((type) => DropdownMenuItem(
-                    value: type,
-                    child: Text(
-                      type.replaceAll('_', ' ').capitalizeFirst!,
-                    ),
-                  ))
-              .toList(),
+          items: idProofTypes.map((type) {
+            return DropdownMenuItem(
+              value: type,
+              child: Text(type.replaceAll('_', ' ').capitalizeFirst!),
+            );
+          }).toList(),
           onChanged: (value) {
             setState(() {
               selectedIdProofType = value;
@@ -539,11 +399,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       children: [
         const Text(
           'ID Proof Image',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 8),
         GestureDetector(
@@ -558,60 +414,59 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
             ),
             child: selectedIdProofImage != null
                 ? Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.file(
-                          selectedIdProofImage!,
-                          width: double.infinity,
-                          height: 180,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              selectedIdProofImage = null;
-                            });
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: const BoxDecoration(
-                              color: AppColors.error,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.close,
-                                size: 16, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.add_photo_alternate_outlined,
-                          color: AppColors.textSecondary, size: 32),
-                      SizedBox(height: 4),
-                      Text(
-                        'Tap to add ID proof image',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(
+                    selectedIdProofImage!,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
                   ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        selectedIdProofImage = null;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: AppColors.error,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close, size: 16, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            )
+                : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                Icon(Icons.add_photo_alternate_outlined, color: AppColors.textSecondary, size: 32),
+                SizedBox(height: 4),
+                Text(
+                  'Tap to add ID proof image',
+                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildDocUploadTile({required String label, required File? file, required VoidCallback onTap}) {
+  Widget _buildDocUploadTile({
+    required String label,
+    required File? file,
+    required VoidCallback onTap,
+  }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -620,7 +475,9 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         decoration: BoxDecoration(
           border: Border.all(color: AppColors.divider),
           borderRadius: BorderRadius.circular(10),
-          color: file != null ? AppColors.success.withOpacity(0.05) : null,
+          color: file != null
+              ? AppColors.success.withAlpha((0.05 * 255).round()) // fixed deprecated withOpacity
+              : null,
         ),
         child: Row(
           children: [
@@ -641,13 +498,189 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
             ),
             if (file != null)
               GestureDetector(
-                onTap: () => setState(() {
-                  if (label.contains('Police')) policeVerDoc = null;
-                  if (label.contains('Character')) characterCert = null;
-                }),
+                onTap: () {
+                  setState(() {
+                    if (label.contains('Police')) {
+                      policeVerDoc = null;
+                    }
+                    if (label.contains('Character')) {
+                      characterCert = null;
+                    }
+                  });
+                },
                 child: const Icon(Icons.close, size: 18, color: AppColors.textHint),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  // ==================== Main Build ====================
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: const CustomAppBar(title: 'Register Staff'),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction, // <- prevents showing errors on load
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildPhotoPicker(),
+              const SizedBox(height: 20),
+
+              CustomTextField(
+                label: 'Name *',
+                hint: 'Enter staff name',
+                controller: nameController,
+                prefixIcon: const Icon(Icons.person_outline, color: AppColors.textHint),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter staff name';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              CustomTextField(
+                label: 'Phone *',
+                hint: 'Enter phone number',
+                controller: phoneController,
+                keyboardType: TextInputType.phone,
+                prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.textHint),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter phone number';
+                  }
+                  if (value.trim().length < 10) {
+                    return 'Enter a valid phone number';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              _buildStaffTypeDropdown(),
+              const SizedBox(height: 16),
+
+              _buildIdProofTypeDropdown(),
+              const SizedBox(height: 16),
+
+              CustomTextField(
+                label: 'ID Proof Number',
+                hint: 'Enter ID proof number',
+                controller: idProofNumberController,
+                prefixIcon: const Icon(Icons.numbers, color: AppColors.textHint),
+              ),
+              const SizedBox(height: 16),
+
+              _buildIdProofImagePicker(),
+              const SizedBox(height: 16),
+
+              CustomTextField(
+                label: 'Address',
+                hint: 'Enter address',
+                controller: addressController,
+                maxLines: 3,
+                prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.textHint),
+              ),
+              const SizedBox(height: 16),
+
+              const Divider(),
+              const SizedBox(height: 8),
+              const Text('Professional Details',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+              const SizedBox(height: 12),
+
+              CustomTextField(
+                label: 'Years of Experience',
+                hint: 'e.g. 5',
+                controller: experienceController,
+                keyboardType: TextInputType.number,
+                prefixIcon: const Icon(Icons.work_history_outlined, color: AppColors.textHint),
+              ),
+              const SizedBox(height: 12),
+
+              CustomTextField(
+                label: 'Monthly Cost (INR)',
+                hint: 'e.g. 5000',
+                controller: monthlyCostController,
+                keyboardType: TextInputType.number,
+                prefixIcon: const Icon(Icons.currency_rupee, color: AppColors.textHint),
+              ),
+              const SizedBox(height: 12),
+
+              CustomTextField(
+                label: 'Available Schedule',
+                hint: 'e.g. Mon-Sat, 8AM-6PM',
+                controller: scheduleController,
+                prefixIcon: const Icon(Icons.schedule_outlined, color: AppColors.textHint),
+              ),
+              const SizedBox(height: 12),
+
+              CustomTextField(
+                label: 'Service Categories',
+                hint: 'e.g. cleaning, cooking, laundry',
+                controller: categoriesController,
+                prefixIcon: const Icon(Icons.category_outlined, color: AppColors.textHint),
+              ),
+              const SizedBox(height: 16),
+
+              const Text('Verification Documents',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+              const SizedBox(height: 12),
+              _buildDocUploadTile(
+                label: 'Police Verification',
+                file: policeVerDoc,
+                onTap: () async {
+                  final img = await _picker.pickImage(
+                    source: ImageSource.gallery,
+                    maxWidth: 1024,
+                    imageQuality: 80,
+                  );
+                  if (img != null) {
+                    setState(() {
+                      policeVerDoc = File(img.path);
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              _buildDocUploadTile(
+                label: 'Character Certificate',
+                file: characterCert,
+                onTap: () async {
+                  final img = await _picker.pickImage(
+                    source: ImageSource.gallery,
+                    maxWidth: 1024,
+                    imageQuality: 80,
+                  );
+                  if (img != null) {
+                    setState(() {
+                      characterCert = File(img.path);
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 24),
+
+              Obx(
+                    () => CustomButton(
+                  text: 'Register Staff',
+                  onPressed: _submit,
+                  isLoading: controller.isSubmitting.value,
+                  icon: Icons.person_add,
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );

@@ -17,10 +17,14 @@ class ComplaintController extends GetxController {
   final RxInt currentPage = 1.obs;
   final RxBool hasMore = true.obs;
 
+  // Reactive Integer for Dropdown Selection
+  final RxnInt selectedCategoryId = RxnInt();
+
   @override
   void onInit() {
     super.onInit();
     fetchComplaints();
+    fetchCategories(); // ✅ ADD THIS - This will load categories
   }
 
   Future<void> fetchComplaints({String? status, int page = 1}) async {
@@ -44,7 +48,7 @@ class ComplaintController extends GetxController {
       if (data is List) {
         final newComplaints = data
             .map((e) =>
-                ComplaintModel.fromJson(Map<String, dynamic>.from(e)))
+            ComplaintModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
         if (page == 1) {
           complaints.value = newComplaints;
@@ -55,7 +59,7 @@ class ComplaintController extends GetxController {
       } else if (data is Map && data['items'] is List) {
         final newComplaints = (data['items'] as List)
             .map((e) =>
-                ComplaintModel.fromJson(Map<String, dynamic>.from(e)))
+            ComplaintModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
         if (page == 1) {
           complaints.value = newComplaints;
@@ -89,16 +93,28 @@ class ComplaintController extends GetxController {
 
   Future<void> fetchCategories() async {
     isCategoriesLoading.value = true;
-    final response = await ApiClient.get('complaints/categories');
 
-    if (response['success'] == true) {
-      final data = response['data'];
-      if (data is List) {
-        categories.value = data
-            .map((e) =>
-                ComplaintCategoryModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
+    try {
+      final response = await ApiClient.get('complaints/categories');
+      print('📡 Categories Response: $response'); // Debug log
+
+      if (response['success'] == true) {
+        final data = response['data'];
+        if (data is List) {
+          categories.value = data
+              .map((e) =>
+              ComplaintCategoryModel.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+          print('✅ Loaded ${categories.length} categories'); // Debug log
+          print('📋 Categories: ${categories.map((c) => c.name).toList()}'); // Debug log
+        } else {
+          print('⚠️ Data is not a List: ${data.runtimeType}');
+        }
+      } else {
+        print('❌ API Error: ${response['message']}');
       }
+    } catch (e) {
+      print('❌ Exception: $e');
     }
 
     isCategoriesLoading.value = false;

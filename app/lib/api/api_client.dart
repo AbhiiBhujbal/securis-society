@@ -14,13 +14,13 @@ class ApiClient {
   static String? get token => _storage.read(AppConstants.keyAuthToken);
 
   static Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'X-API-Key': ApiConfig.apiKey,
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'X-API-Key': ApiConfig.apiKey,
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
-  // GET request
+  // ------ GET ------
   static Future<Map<String, dynamic>> get(String endpoint,
       {Map<String, String>? params}) async {
     try {
@@ -28,43 +28,46 @@ class ApiClient {
       if (params != null && params.isNotEmpty) {
         uri = uri.replace(queryParameters: params);
       }
-
+      debugPrint('[API] GET Token: ${token != null ? "Present" : "MISSING"}');
       final response = await http.get(uri, headers: _headers).timeout(
-            const Duration(seconds: 30),
-          );
+        const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _handleError(e);
     }
   }
 
-  // POST request
+  // ------ POST ------
   static Future<Map<String, dynamic>> post(String endpoint,
       {Map<String, dynamic>? body}) async {
     try {
+      debugPrint('[API] POST Token: ${token != null ? "Present" : "MISSING"}');
       final response = await http
           .post(
-            Uri.parse('${ApiConfig.baseUrl}/$endpoint'),
-            headers: _headers,
-            body: body != null ? jsonEncode(body) : null,
-          )
+        Uri.parse('${ApiConfig.baseUrl}/$endpoint'),
+        headers: _headers,
+        body: body != null ? jsonEncode(body) : null,
+      )
           .timeout(const Duration(seconds: 30));
+      debugPrint("Api client Endpoint : $response");
       return _handleResponse(response);
     } catch (e) {
       return _handleError(e);
     }
   }
 
-  // PUT request
+  // ------ PUT ------
   static Future<Map<String, dynamic>> put(String endpoint,
       {Map<String, dynamic>? body}) async {
     try {
+      debugPrint('[API] PUT Token: ${token != null ? "Present" : "MISSING"}');
       final response = await http
           .put(
-            Uri.parse('${ApiConfig.baseUrl}/$endpoint'),
-            headers: _headers,
-            body: body != null ? jsonEncode(body) : null,
-          )
+        Uri.parse('${ApiConfig.baseUrl}/$endpoint'),
+        headers: _headers,
+        body: body != null ? jsonEncode(body) : null,
+      )
           .timeout(const Duration(seconds: 30));
       return _handleResponse(response);
     } catch (e) {
@@ -72,14 +75,15 @@ class ApiClient {
     }
   }
 
-  // DELETE request
+  // ------ DELETE ------
   static Future<Map<String, dynamic>> delete(String endpoint) async {
     try {
+      debugPrint('[API] DELETE Token: ${token != null ? "Present" : "MISSING"}');
       final response = await http
           .delete(
-            Uri.parse('${ApiConfig.baseUrl}/$endpoint'),
-            headers: _headers,
-          )
+        Uri.parse('${ApiConfig.baseUrl}/$endpoint'),
+        headers: _headers,
+      )
           .timeout(const Duration(seconds: 30));
       return _handleResponse(response);
     } catch (e) {
@@ -87,30 +91,24 @@ class ApiClient {
     }
   }
 
-  // Multipart request (for file uploads)
+  // ------ Multipart (File Upload) ------
   static Future<Map<String, dynamic>> uploadFiles(
-    String endpoint, {
-    Map<String, String>? fields,
-    Map<String, File>? files,
-    List<File>? fileList,
-    String fileFieldName = 'images',
-  }) async {
+      String endpoint, {
+        Map<String, String>? fields,
+        Map<String, File>? files,
+        List<File>? fileList,
+        String fileFieldName = 'images',
+      }) async {
     try {
       var uri = Uri.parse('${ApiConfig.baseUrl}/$endpoint');
       var request = http.MultipartRequest('POST', uri);
 
-      // Add auth and API key headers
       request.headers['X-API-Key'] = ApiConfig.apiKey;
       if (token != null) {
         request.headers['Authorization'] = 'Bearer $token';
       }
 
-      // Add fields
-      if (fields != null) {
-        request.fields.addAll(fields);
-      }
-
-      // Add single files
+      if (fields != null) request.fields.addAll(fields);
       if (files != null) {
         for (var entry in files.entries) {
           request.files.add(
@@ -118,8 +116,6 @@ class ApiClient {
           );
         }
       }
-
-      // Add multiple files
       if (fileList != null) {
         for (var file in fileList) {
           request.files.add(
@@ -132,7 +128,7 @@ class ApiClient {
       }
 
       final streamedResponse =
-          await request.send().timeout(const Duration(seconds: 60));
+      await request.send().timeout(const Duration(seconds: 60));
       final response = await http.Response.fromStream(streamedResponse);
       return _handleResponse(response);
     } catch (e) {
@@ -140,7 +136,7 @@ class ApiClient {
     }
   }
 
-  // Handle response
+  // ------ Response Handler ------
   static Map<String, dynamic> _handleResponse(http.Response response) {
     debugPrint('[API] Status: ${response.statusCode} | URL: ${response.request?.url}');
     debugPrint('[API] Body (first 500): ${response.body.length > 500 ? response.body.substring(0, 500) : response.body}');
@@ -156,7 +152,6 @@ class ApiClient {
       return data;
     } catch (e) {
       debugPrint('[API] JSON parse error: $e');
-      debugPrint('[API] Raw body: ${response.body.length > 300 ? response.body.substring(0, 300) : response.body}');
       return {
         'success': false,
         'message': 'Server returned invalid JSON (status ${response.statusCode})',
@@ -164,7 +159,7 @@ class ApiClient {
     }
   }
 
-  // Handle error
+  // ------ Error Handler ------
   static Map<String, dynamic> _handleError(dynamic error) {
     debugPrint('[API] Request error: $error');
     String message = 'Something went wrong';
@@ -175,19 +170,17 @@ class ApiClient {
     } else if (error.toString().contains('TimeoutException')) {
       message = 'Request timed out';
     } else {
-      message = 'Error: ${error.toString().substring(0, error.toString().length > 100 ? 100 : error.toString().length)}';
+      message = 'Error: ${error.toString()}';
     }
-
     return {
       'success': false,
       'message': message,
     };
   }
 
-  // Auth helpers
+  // ======== Auth Helpers ========
   static void saveToken(String authToken) {
     _storage.write(AppConstants.keyAuthToken, authToken);
-    // Initialize Tuya SDK session after Securis login
     TuyaService.silentLogin();
   }
 
@@ -212,7 +205,6 @@ class ApiClient {
   }
 
   static void clearAll() {
-    // Logout from Tuya SDK before clearing storage
     TuyaService.logout();
     _storage.erase();
   }
@@ -220,20 +212,14 @@ class ApiClient {
   static bool get isLoggedIn => token != null && token!.isNotEmpty;
 
   static int? get userId => _storage.read(AppConstants.keyUserId);
-  static String get userName =>
-      _storage.read(AppConstants.keyUserName) ?? '';
+  static String get userName => _storage.read(AppConstants.keyUserName) ?? '';
   static int? get societyId => _storage.read(AppConstants.keySocietyId);
   static bool get isGuard => _storage.read(AppConstants.keyIsGuard) ?? false;
-  static bool get isPrimary =>
-      _storage.read(AppConstants.keyIsPrimary) ?? false;
-  static String get societyName =>
-      _storage.read(AppConstants.keySocietyName) ?? '';
-  static String get flatNumber =>
-      _storage.read(AppConstants.keyFlatNumber) ?? '';
-  static String get towerName =>
-      _storage.read(AppConstants.keyTowerName) ?? '';
-  static String get residentType =>
-      _storage.read('resident_type') ?? 'owner';
+  static bool get isPrimary => _storage.read(AppConstants.keyIsPrimary) ?? false;
+  static String get societyName => _storage.read(AppConstants.keySocietyName) ?? '';
+  static String get flatNumber => _storage.read(AppConstants.keyFlatNumber) ?? '';
+  static String get towerName => _storage.read(AppConstants.keyTowerName) ?? '';
+  static String get residentType => _storage.read('resident_type') ?? 'owner';
   static bool get isTenant => residentType == 'tenant';
   static String? get leaseEnd => _storage.read('lease_end');
 }

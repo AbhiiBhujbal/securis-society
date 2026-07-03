@@ -37,27 +37,21 @@ class VisitorDetailScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Visitor Header Card
             _buildHeaderCard(),
             const SizedBox(height: 20),
 
-            // QR Code Section
             if (visitor.qrCode != null && visitor.qrCode!.isNotEmpty)
               _buildQrSection(),
 
-            // PIN Code Section
             if (visitor.pinCode != null && visitor.pinCode!.isNotEmpty)
               _buildPinSection(context),
 
-            // Visitor Information
             _buildInfoSection(),
             const SizedBox(height: 20),
 
-            // Timeline
             _buildTimeline(),
             const SizedBox(height: 24),
 
-            // Action Buttons
             Obx(() => _buildActions(controller, isGuard)),
           ],
         ),
@@ -83,9 +77,7 @@ class VisitorDetailScreen extends StatelessWidget {
             radius: 36,
             backgroundColor: Colors.white.withOpacity(0.2),
             child: Text(
-              visitor.name.isNotEmpty
-                  ? visitor.name[0].toUpperCase()
-                  : '?',
+              visitor.name.isNotEmpty ? visitor.name[0].toUpperCase() : '?',
               style: const TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.w700,
@@ -118,8 +110,7 @@ class VisitorDetailScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(20),
@@ -203,8 +194,7 @@ class VisitorDetailScreen extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.primaryLight.withOpacity(0.3),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-                color: AppColors.primary.withOpacity(0.2)),
+            border: Border.all(color: AppColors.primary.withOpacity(0.2)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -221,8 +211,7 @@ class VisitorDetailScreen extends StatelessWidget {
               const SizedBox(width: 16),
               IconButton(
                 onPressed: () {
-                  Clipboard.setData(
-                      ClipboardData(text: visitor.pinCode!));
+                  Clipboard.setData(ClipboardData(text: visitor.pinCode!));
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('PIN copied to clipboard'),
@@ -230,8 +219,7 @@ class VisitorDetailScreen extends StatelessWidget {
                     ),
                   );
                 },
-                icon: const Icon(Icons.copy,
-                    color: AppColors.primary, size: 22),
+                icon: const Icon(Icons.copy, color: AppColors.primary, size: 22),
                 tooltip: 'Copy PIN',
               ),
             ],
@@ -264,12 +252,9 @@ class VisitorDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (visitor.purpose != null && visitor.purpose!.isNotEmpty)
-            _buildInfoRow(Icons.description_outlined, 'Purpose',
-                visitor.purpose!),
-          if (visitor.vehicleNumber != null &&
-              visitor.vehicleNumber!.isNotEmpty)
-            _buildInfoRow(Icons.directions_car_outlined, 'Vehicle',
-                visitor.vehicleNumber!),
+            _buildInfoRow(Icons.description_outlined, 'Purpose', visitor.purpose!),
+          if (visitor.vehicleNumber != null && visitor.vehicleNumber!.isNotEmpty)
+            _buildInfoRow(Icons.directions_car_outlined, 'Vehicle', visitor.vehicleNumber!),
           if (visitor.flatNumber != null || visitor.towerName != null)
             _buildInfoRow(
               Icons.apartment,
@@ -281,10 +266,10 @@ class VisitorDetailScreen extends StatelessWidget {
             ),
           if (visitor.validFrom != null)
             _buildInfoRow(Icons.schedule_outlined, 'Valid From',
-                AppHelpers.formatDateTime(visitor.validFrom)),
+                AppHelpers.formatDateTime(visitor.validFrom!)),
           if (visitor.validUntil != null)
             _buildInfoRow(Icons.event_outlined, 'Valid Until',
-                AppHelpers.formatDateTime(visitor.validUntil)),
+                AppHelpers.formatDateTime(visitor.validUntil!)),
           _buildInfoRow(Icons.fingerprint, 'Pre-Registered',
               visitor.preRegistered ? 'Yes' : 'No'),
         ],
@@ -328,18 +313,16 @@ class VisitorDetailScreen extends StatelessWidget {
   Widget _buildTimeline() {
     final steps = <_TimelineStep>[];
 
-    // Step 1: Created
     steps.add(_TimelineStep(
       title: 'Created',
       subtitle: visitor.createdAt != null
-          ? AppHelpers.formatDateTime(visitor.createdAt)
+          ? AppHelpers.formatDateTime(visitor.createdAt!)
           : null,
       icon: Icons.add_circle_outline,
       isCompleted: true,
       isActive: visitor.status == 'expected',
     ));
 
-    // Step 2: Approved
     final isApprovedOrBeyond = visitor.status == 'approved' ||
         visitor.status == 'checked_in' ||
         visitor.status == 'checked_out';
@@ -355,24 +338,22 @@ class VisitorDetailScreen extends StatelessWidget {
       isError: isRejected,
     ));
 
-    // Step 3: Checked In
     final isCheckedInOrBeyond =
         visitor.status == 'checked_in' || visitor.status == 'checked_out';
     steps.add(_TimelineStep(
       title: 'Checked In',
       subtitle: visitor.checkedInAt != null
-          ? AppHelpers.formatDateTime(visitor.checkedInAt)
+          ? AppHelpers.formatDateTime(visitor.checkedInAt!)
           : null,
       icon: Icons.login,
       isCompleted: isCheckedInOrBeyond,
       isActive: visitor.status == 'checked_in',
     ));
 
-    // Step 4: Checked Out
     steps.add(_TimelineStep(
       title: 'Checked Out',
       subtitle: visitor.checkedOutAt != null
-          ? AppHelpers.formatDateTime(visitor.checkedOutAt)
+          ? AppHelpers.formatDateTime(visitor.checkedOutAt!)
           : null,
       icon: Icons.logout,
       isCompleted: visitor.status == 'checked_out',
@@ -425,7 +406,6 @@ class VisitorDetailScreen extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Timeline line + dot
           SizedBox(
             width: 32,
             child: Column(
@@ -456,7 +436,6 @@ class VisitorDetailScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          // Content
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 0 : 20),
@@ -494,6 +473,7 @@ class VisitorDetailScreen extends StatelessWidget {
 
   Widget _buildActions(VisitorController controller, bool isGuard) {
     final isSubmitting = controller.isSubmitting.value;
+    final visitorId = visitor.id ?? 0;
 
     // Resident: approve/reject for expected visitors
     if (!isGuard && visitor.canApprove) {
@@ -506,14 +486,14 @@ class VisitorDetailScreen extends StatelessWidget {
                 onPressed: isSubmitting
                     ? null
                     : () async {
-                        final success =
-                            await controller.rejectVisitor(visitor.id!);
-                        if (success) Get.back();
-                      },
+                  final success = await controller.rejectVisitor(visitorId);
+                  if (success && Get.context != null) {
+                    Get.back(result: true);
+                  }
+                },
                 icon: const Icon(Icons.close, size: 20),
                 label: const Text('Reject',
-                    style: TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.error,
                   side: const BorderSide(color: AppColors.error),
@@ -532,23 +512,23 @@ class VisitorDetailScreen extends StatelessWidget {
                 onPressed: isSubmitting
                     ? null
                     : () async {
-                        final success =
-                            await controller.approveVisitor(visitor.id!);
-                        if (success) Get.back();
-                      },
+                  final success = await controller.approveVisitor(visitorId);
+                  if (success && Get.context != null) {
+                    Get.back(result: true);
+                  }
+                },
                 icon: isSubmitting
                     ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
                     : const Icon(Icons.check, size: 20),
                 label: const Text('Approve',
-                    style: TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.success,
                   foregroundColor: Colors.white,
@@ -572,23 +552,23 @@ class VisitorDetailScreen extends StatelessWidget {
           onPressed: isSubmitting
               ? null
               : () async {
-                  final success =
-                      await controller.checkinVisitor(visitor.id!);
-                  if (success) Get.back();
-                },
+            final success = await controller.checkinVisitor(visitorId);
+            if (success && Get.context != null) {
+              Get.back(result: true);
+            }
+          },
           icon: isSubmitting
               ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          )
               : const Icon(Icons.login, size: 20),
           label: const Text('Check In Visitor',
-              style:
-                  TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.success,
             foregroundColor: Colors.white,
@@ -609,23 +589,23 @@ class VisitorDetailScreen extends StatelessWidget {
           onPressed: isSubmitting
               ? null
               : () async {
-                  final success =
-                      await controller.checkoutVisitor(visitor.id!);
-                  if (success) Get.back();
-                },
+            final success = await controller.checkoutVisitor(visitorId);
+            if (success && Get.context != null) {
+              Get.back(result: true);
+            }
+          },
           icon: isSubmitting
               ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          )
               : const Icon(Icons.logout, size: 20),
           label: const Text('Check Out Visitor',
-              style:
-                  TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.warning,
             foregroundColor: Colors.white,
@@ -651,10 +631,9 @@ class VisitorDetailScreen extends StatelessWidget {
     }
     if (visitor.validUntil != null) {
       shareText.writeln(
-          'Valid Until: ${AppHelpers.formatDateTime(visitor.validUntil)}');
+          'Valid Until: ${AppHelpers.formatDateTime(visitor.validUntil!)}');
     }
-    shareText
-        .writeln('\nPlease show this to the security guard at the gate.');
+    shareText.writeln('\nPlease show this to the security guard at the gate.');
 
     Share.share(shareText.toString());
   }

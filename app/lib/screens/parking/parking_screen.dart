@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../api/api_client.dart';
 import '../../controllers/parking_controller.dart';
 import '../../models/parking_model.dart';
 import '../../utils/colors.dart';
@@ -139,37 +140,52 @@ class _ParkingScreenState extends State<ParkingScreen>
   }
 }
 
-// --- Slots Tab ---
+// ─── SLOTS TAB – CENTERED CARD CONTENT ────────────────────────────
+
 class _SlotsTab extends StatelessWidget {
   final ParkingController controller;
-
   const _SlotsTab({required this.controller});
 
   Color _getSlotStatusColor(String status) {
     switch (status.toLowerCase()) {
       case 'available':
         return AppColors.success;
-      case 'occupied':
-        return AppColors.error;
+      case 'assigned':
+        return AppColors.info;
       case 'reserved':
         return AppColors.warning;
       case 'maintenance':
         return AppColors.textSecondary;
       default:
-        return AppColors.info;
+        return AppColors.textSecondary;
+    }
+  }
+
+  String _getSlotTypeLabel(String? type) {
+    switch (type?.toLowerCase()) {
+      case 'covered':
+        return 'Covered';
+      case 'open':
+        return 'Open';
+      case 'basement':
+        return 'Basement';
+      case 'visitor':
+        return 'Visitor';
+      default:
+        return type?.capitalizeFirst ?? 'Parking';
     }
   }
 
   IconData _getSlotTypeIcon(String? type) {
     switch (type?.toLowerCase()) {
-      case 'car':
-        return Icons.directions_car;
-      case 'bike':
-        return Icons.two_wheeler;
+      case 'covered':
+        return Icons.garage;
+      case 'open':
+        return Icons.local_parking;
+      case 'basement':
+        return Icons.airport_shuttle;
       case 'visitor':
         return Icons.person_outline;
-      case 'ev':
-        return Icons.ev_station;
       default:
         return Icons.local_parking;
     }
@@ -179,7 +195,7 @@ class _SlotsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() {
       if (controller.isLoading.value && controller.slots.isEmpty) {
-        return const ShimmerLoading();
+        return const LoadingWidget(message: 'Loading slots...');
       }
 
       if (controller.slots.isEmpty) {
@@ -192,112 +208,215 @@ class _SlotsTab extends StatelessWidget {
 
       return RefreshIndicator(
         onRefresh: () => controller.refreshSlots(),
-        child: GridView.builder(
+        child: ListView.builder(
           padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.3,
-          ),
           itemCount: controller.slots.length,
           itemBuilder: (context, index) {
-            final slot = controller.slots[index];
-            final statusColor = _getSlotStatusColor(slot.status);
-
-            return Card(
-              elevation: 1,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(
-                  color: statusColor.withOpacity(0.3),
-                  width: 1.5,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: statusColor.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            _getSlotTypeIcon(slot.slotType),
-                            color: statusColor,
-                            size: 20,
-                          ),
-                        ),
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    Text(
-                      slot.slotNumber,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      slot.status.replaceAll('_', ' ').capitalizeFirst!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: statusColor,
-                      ),
-                    ),
-                    if (slot.flatNumber != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (slot.towerName != null) slot.towerName,
-                          slot.flatNumber,
-                        ].join(' - '),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            );
+            return _buildSlotCard(controller.slots[index]);
           },
         ),
       );
     });
   }
+
+  Widget _buildSlotCard(ParkingSlotModel slot) {
+    final statusColor = _getSlotStatusColor(slot.status);
+    final isAssigned = slot.status.toLowerCase() == 'assigned';
+
+    return Card(
+      elevation: 2,
+      margin: const EdgeInsets.only(bottom: 16),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: statusColor.withAlpha((0.3 * 255).round()),
+          width: 2,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // ─── LEFT – Slot Icon ─────────────────────────────────
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: statusColor.withAlpha((0.1 * 255).round()),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: statusColor.withAlpha((0.2 * 255).round()),
+                  width: 1.5,
+                ),
+              ),
+              child: Icon(
+                _getSlotTypeIcon(slot.slotType),
+                color: statusColor,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 14),
+
+            // ─── MIDDLE – Slot Details ───────────────────────────
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Slot Number + Status (Centered with Flexible)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          slot.slotNumber,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withAlpha((0.15 * 255).round()),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          slot.status.replaceAll('_', ' ').toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: statusColor,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+
+                  // Location / Type (Centered with Flexible)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _getSlotTypeIcon(slot.slotType),
+                        color: AppColors.textSecondary,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          slot.location != null && slot.location!.isNotEmpty
+                              ? '${_getSlotTypeLabel(slot.slotType)} • ${slot.location}'
+                              : _getSlotTypeLabel(slot.slotType),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.textSecondary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // ─── ASSIGNED FLAT – CENTERED ───────────────────
+                  if (isAssigned && slot.assignedFlatNumber != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppColors.primary.withAlpha((0.3 * 255).round()),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.home,
+                              size: 20, color: AppColors.primary),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Assigned: Flat ${slot.assignedFlatNumber}',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            // ─── RIGHT – Action Button ──────────────────────────
+            if (!isAssigned && slot.status.toLowerCase() == 'available')
+              ElevatedButton(
+                onPressed: () {
+                  Get.to(() => const BookParkingScreen(),
+                      arguments: slot);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                ),
+                child: const Text(
+                  'Book',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-// --- Bookings Tab ---
+// ─── BOOKINGS TAB ──────────────────────────────────────────────────
+
 class _BookingsTab extends StatelessWidget {
   final ParkingController controller;
-
   const _BookingsTab({required this.controller});
 
   @override
   Widget build(BuildContext context) {
     return Obx(() {
       if (controller.isBookingsLoading.value && controller.bookings.isEmpty) {
-        return const ShimmerLoading();
+        return const LoadingWidget(message: 'Loading bookings...');
       }
 
       if (controller.bookings.isEmpty) {
@@ -329,6 +448,7 @@ class _BookingsTab extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       elevation: 1,
+      color: Colors.white,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -367,11 +487,15 @@ class _BookingsTab extends StatelessWidget {
                             const Icon(Icons.directions_car,
                                 size: 14, color: AppColors.textSecondary),
                             const SizedBox(width: 4),
-                            Text(
-                              booking.vehicleNumber!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
+                            Expanded(
+                              child: Text(
+                                booking.vehicleNumber!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
                               ),
                             ),
                           ],
@@ -391,27 +515,35 @@ class _BookingsTab extends StatelessWidget {
                 const Icon(Icons.calendar_today,
                     size: 14, color: AppColors.textSecondary),
                 const SizedBox(width: 6),
-                Text(
-                  AppHelpers.formatDate(booking.bookingDate),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
+                Flexible(
+                  child: Text(
+                    AppHelpers.formatDate(booking.bookingDate),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 const Icon(Icons.access_time,
                     size: 14, color: AppColors.textSecondary),
                 const SizedBox(width: 6),
-                Text(
-                  [
-                    if (booking.startTime != null)
-                      AppHelpers.formatTime(booking.startTime),
-                    if (booking.endTime != null)
-                      AppHelpers.formatTime(booking.endTime),
-                  ].join(' - '),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
+                Flexible(
+                  child: Text(
+                    [
+                      if (booking.startTime != null)
+                        AppHelpers.formatTime(booking.startTime),
+                      if (booking.endTime != null)
+                        AppHelpers.formatTime(booking.endTime),
+                    ].join(' - '),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
                 ),
               ],
@@ -442,34 +574,34 @@ class _BookingsTab extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: Obx(() => OutlinedButton.icon(
-                      onPressed: controller.isSubmitting.value
-                          ? null
-                          : () => controller.cancelBooking(booking.id),
-                      icon: controller.isSubmitting.value
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.error,
-                              ),
-                            )
-                          : const Icon(Icons.cancel_outlined, size: 18),
-                      label: const Text('Cancel'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                        side: const BorderSide(color: AppColors.error),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    )),
+                  onPressed: controller.isSubmitting.value
+                      ? null
+                      : () => controller.cancelBooking(booking.id),
+                  icon: controller.isSubmitting.value
+                      ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.error,
+                    ),
+                  )
+                      : const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text('Cancel'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )),
               ),
             ],
           ],
@@ -479,10 +611,10 @@ class _BookingsTab extends StatelessWidget {
   }
 }
 
-// --- Violations Tab ---
+// ─── VIOLATIONS TAB ──────────────────────────────────────────────────
+
 class _ViolationsTab extends StatelessWidget {
   final ParkingController controller;
-
   const _ViolationsTab({required this.controller});
 
   String _getViolationTypeLabel(String? type) {
@@ -522,7 +654,7 @@ class _ViolationsTab extends StatelessWidget {
     return Obx(() {
       if (controller.isViolationsLoading.value &&
           controller.violations.isEmpty) {
-        return const ShimmerLoading();
+        return const LoadingWidget(message: 'Loading violations...');
       }
 
       if (controller.violations.isEmpty) {
@@ -553,6 +685,7 @@ class _ViolationsTab extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       elevation: 1,
+      color: Colors.white,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -563,11 +696,10 @@ class _ViolationsTab extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: typeColor.withOpacity(0.1),
+                    color: typeColor.withAlpha((0.1 * 255).round()),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child:
-                      Icon(Icons.report_problem, color: typeColor, size: 22),
+                  child: Icon(Icons.report_problem, color: typeColor, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -589,11 +721,15 @@ class _ViolationsTab extends StatelessWidget {
                             const Icon(Icons.directions_car,
                                 size: 14, color: AppColors.textSecondary),
                             const SizedBox(width: 4),
-                            Text(
-                              violation.vehicleNumber!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
+                            Expanded(
+                              child: Text(
+                                violation.vehicleNumber!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
                               ),
                             ),
                           ],
@@ -602,11 +738,15 @@ class _ViolationsTab extends StatelessWidget {
                             const Icon(Icons.local_parking,
                                 size: 14, color: AppColors.textSecondary),
                             const SizedBox(width: 4),
-                            Text(
-                              violation.slotNumber!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
+                            Expanded(
+                              child: Text(
+                                violation.slotNumber!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
                               ),
                             ),
                           ],
@@ -637,11 +777,15 @@ class _ViolationsTab extends StatelessWidget {
                 const Icon(Icons.access_time,
                     size: 13, color: AppColors.textHint),
                 const SizedBox(width: 4),
-                Text(
-                  AppHelpers.timeAgo(violation.createdAt),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textHint,
+                Expanded(
+                  child: Text(
+                    AppHelpers.timeAgo(violation.createdAt),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
                 ),
               ],
@@ -655,7 +799,7 @@ class _ViolationsTab extends StatelessWidget {
                   height: 120,
                   width: double.infinity,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  errorBuilder: (ctx, error, stackTrace) => const SizedBox.shrink(),
                 ),
               ),
             ],
@@ -666,10 +810,10 @@ class _ViolationsTab extends StatelessWidget {
   }
 }
 
-// Helper widget for listening to TabController changes
+// ─── TAB ANIMATED BUILDER ──────────────────────────────────────────
+
 class _TabAnimatedBuilder extends AnimatedWidget {
   final Widget Function(BuildContext, Widget?) builder;
-
   const _TabAnimatedBuilder({
     required super.listenable,
     required this.builder,

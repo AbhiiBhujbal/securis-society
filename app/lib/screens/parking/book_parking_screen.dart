@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../api/api_client.dart';
 import '../../controllers/parking_controller.dart';
 import '../../models/parking_model.dart';
 import '../../utils/colors.dart';
@@ -21,11 +22,28 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
   final vehicleNumberController = TextEditingController();
   final purposeController = TextEditingController();
 
-  ParkingSlotModel? selectedSlot;
+  // ✅ Use slot ID instead of the whole object
+  int? selectedSlotId;
   DateTime selectedDate = DateTime.now();
   TimeOfDay startTime = TimeOfDay.now();
   TimeOfDay endTime =
-      TimeOfDay.fromDateTime(DateTime.now().add(const Duration(hours: 2)));
+  TimeOfDay.fromDateTime(DateTime.now().add(const Duration(hours: 2)));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSlots();
+    });
+  }
+
+  Future<void> _loadSlots() async {
+    await controller.fetchVisitorSlots();
+    // Reset selection when slots change
+    setState(() {
+      selectedSlotId = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -34,15 +52,12 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
     super.dispose();
   }
 
+  // All slots
   List<ParkingSlotModel> get availableSlots {
-    return controller.slots
-        .where((s) =>
-            s.status.toLowerCase() == 'available' &&
-            (s.slotType?.toLowerCase() == 'visitor' ||
-                s.assignedFlatId == null))
-        .toList();
+    return controller.slots;
   }
 
+  // ─── Date & Time Pickers ────────────────────────────────────────
   Future<void> _selectDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -63,11 +78,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
         );
       },
     );
-    if (picked != null) {
-      setState(() {
-        selectedDate = picked;
-      });
-    }
+    if (picked != null) setState(() => selectedDate = picked);
   }
 
   Future<void> _selectStartTime() async {
@@ -88,11 +99,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
         );
       },
     );
-    if (picked != null) {
-      setState(() {
-        startTime = picked;
-      });
-    }
+    if (picked != null) setState(() => startTime = picked);
   }
 
   Future<void> _selectEndTime() async {
@@ -113,39 +120,37 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
         );
       },
     );
-    if (picked != null) {
-      setState(() {
-        endTime = picked;
-      });
-    }
+    if (picked != null) setState(() => endTime = picked);
   }
 
   String _formatTimeOfDay(TimeOfDay time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
+    return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
   }
 
   String _formatTimeOfDayDisplay(TimeOfDay time) {
     final period = time.hour >= 12 ? 'PM' : 'AM';
-    final displayHour =
-        time.hour > 12 ? time.hour - 12 : (time.hour == 0 ? 12 : time.hour);
+    final displayHour = time.hour > 12 ? time.hour - 12 : (time.hour == 0 ? 12 : time.hour);
     return '$displayHour:${time.minute.toString().padLeft(2, '0')} $period';
   }
 
   Future<void> _submit() async {
     if (!formKey.currentState!.validate()) return;
-
-    if (selectedSlot == null) {
+    if (selectedSlotId == null) {
       AppHelpers.showError('Please select a parking slot');
       return;
     }
+
+    // Find the selected slot from the list
+    final selectedSlot = controller.slots.firstWhere(
+          (slot) => slot.id == selectedSlotId,
+      orElse: () => throw Exception('Selected slot not found'),
+    );
 
     final dateStr =
         '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
 
     final data = <String, dynamic>{
-      'slot_id': selectedSlot!.id,
+      'slot_id': selectedSlot.id,
       'vehicle_number': vehicleNumberController.text.trim(),
       'booking_date': dateStr,
       'start_time': _formatTimeOfDay(startTime),
@@ -154,9 +159,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
     };
 
     final success = await controller.bookSlot(data);
-    if (success) {
-      Get.back();
-    }
+    if (success) Get.back();
   }
 
   @override
@@ -171,11 +174,8 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Select slot
-              _buildSlotSelector(),
+              _buildSlotDropdown(),
               const SizedBox(height: 16),
-
-              // Vehicle number
               CustomTextField(
                 label: 'Vehicle Number *',
                 hint: 'e.g., MH 01 AB 1234',
@@ -190,28 +190,20 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
                 },
               ),
               const SizedBox(height: 16),
-
-              // Booking date
               _buildDatePicker(),
               const SizedBox(height: 16),
-
-              // Start time
               _buildTimePicker(
                 label: 'Start Time',
                 time: startTime,
                 onTap: _selectStartTime,
               ),
               const SizedBox(height: 16),
-
-              // End time
               _buildTimePicker(
                 label: 'End Time',
                 time: endTime,
                 onTap: _selectEndTime,
               ),
               const SizedBox(height: 16),
-
-              // Purpose
               CustomTextField(
                 label: 'Purpose (Optional)',
                 hint: 'Enter purpose of booking',
@@ -221,14 +213,12 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
                     color: AppColors.textHint),
               ),
               const SizedBox(height: 24),
-
-              // Submit
               Obx(() => CustomButton(
-                    text: 'Book Slot',
-                    onPressed: _submit,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.check_circle_outline,
-                  )),
+                text: 'Book Slot',
+                onPressed: _submit,
+                isLoading: controller.isSubmitting.value,
+                icon: Icons.check_circle_outline,
+              )),
             ],
           ),
         ),
@@ -236,7 +226,8 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
     );
   }
 
-  Widget _buildSlotSelector() {
+  // ─── SLOT DROPDOWN ────────────────────────────────────────────────
+  Widget _buildSlotDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -279,17 +270,22 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
               decoration: BoxDecoration(
                 color: AppColors.pendingBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.warning.withOpacity(0.3)),
+                border: Border.all(
+                  color: AppColors.warning.withAlpha((0.3 * 255).round()),
+                ),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.info_outline,
-                      color: AppColors.pendingText, size: 20),
-                  SizedBox(width: 8),
+                  const Icon(
+                    Icons.info_outline,
+                    color: AppColors.pendingText,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'No available visitor parking slots',
-                      style: TextStyle(
+                      'No slots available',
+                      style: const TextStyle(
                         fontSize: 14,
                         color: AppColors.pendingText,
                       ),
@@ -300,48 +296,57 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
             );
           }
 
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: slots.map((slot) {
-              final isSelected = selectedSlot?.id == slot.id;
-              return ChoiceChip(
-                label: Text(
+          // ✅ Use slot id as value – unique and comparable
+          return DropdownButtonFormField<int>(
+            value: selectedSlotId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              hintText: 'Select a slot',
+              hintStyle: const TextStyle(color: AppColors.textHint),
+              filled: true,
+              fillColor: Colors.grey.shade50,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.divider),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.divider),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+              ),
+            ),
+            items: slots.map((slot) {
+              return DropdownMenuItem<int>(
+                value: slot.id, // ✅ use id
+                child: Text(
                   '${slot.slotNumber}${slot.floor != null ? ' (${slot.floor})' : ''}',
-                ),
-                selected: isSelected,
-                onSelected: (_) {
-                  setState(() {
-                    selectedSlot = slot;
-                  });
-                },
-                selectedColor: AppColors.primary.withOpacity(0.15),
-                labelStyle: TextStyle(
-                  fontSize: 13,
-                  color: isSelected ? AppColors.primary : AppColors.textPrimary,
-                  fontWeight:
-                      isSelected ? FontWeight.w600 : FontWeight.normal,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: isSelected ? AppColors.primary : AppColors.divider,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-                backgroundColor: AppColors.surface,
-                avatar: isSelected
-                    ? const Icon(Icons.check_circle,
-                        size: 18, color: AppColors.primary)
-                    : Icon(Icons.local_parking,
-                        size: 18, color: AppColors.textHint),
               );
             }).toList(),
+            onChanged: (value) {
+              setState(() {
+                selectedSlotId = value;
+              });
+            },
+            validator: (value) {
+              if (value == null) return 'Please select a parking slot';
+              return null;
+            },
           );
         }),
       ],
     );
   }
 
+  // ─── DATE PICKER ──────────────────────────────────────────────────
   Widget _buildDatePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,8 +365,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
           borderRadius: BorderRadius.circular(12),
           child: Container(
             width: double.infinity,
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
               borderRadius: BorderRadius.circular(12),
@@ -369,19 +373,14 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.calendar_today,
-                    size: 20, color: AppColors.primary),
+                const Icon(Icons.calendar_today, size: 20, color: AppColors.primary),
                 const SizedBox(width: 10),
                 Text(
                   AppHelpers.formatDate(selectedDate.toIso8601String()),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
+                  style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
                 ),
                 const Spacer(),
-                const Icon(Icons.arrow_drop_down,
-                    color: AppColors.textSecondary),
+                const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
               ],
             ),
           ),
@@ -390,6 +389,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
     );
   }
 
+  // ─── TIME PICKER ──────────────────────────────────────────────────
   Widget _buildTimePicker({
     required String label,
     required TimeOfDay time,
@@ -412,8 +412,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
           borderRadius: BorderRadius.circular(12),
           child: Container(
             width: double.infinity,
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
               borderRadius: BorderRadius.circular(12),
@@ -421,19 +420,14 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.access_time,
-                    size: 20, color: AppColors.primary),
+                const Icon(Icons.access_time, size: 20, color: AppColors.primary),
                 const SizedBox(width: 10),
                 Text(
                   _formatTimeOfDayDisplay(time),
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
+                  style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
                 ),
                 const Spacer(),
-                const Icon(Icons.arrow_drop_down,
-                    color: AppColors.textSecondary),
+                const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
               ],
             ),
           ),

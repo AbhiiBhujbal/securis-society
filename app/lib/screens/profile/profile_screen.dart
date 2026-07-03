@@ -52,13 +52,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (response['success'] == true && response['data'] != null) {
       profileData = Map<String, dynamic>.from(response['data']);
+      // ✅ सभी fields को update करें
       nameController.text = profileData['name'] ?? '';
       emailController.text = profileData['email'] ?? '';
       phoneController.text = profileData['phone'] ?? '';
     } else {
+      // Fallback – storage से लें
       nameController.text = ApiClient.userName;
-      phoneController.text =
-          _storage.read(AppConstants.keyUserPhone) ?? '';
+      phoneController.text = _storage.read(AppConstants.keyUserPhone) ?? '';
     }
 
     setState(() => isLoading = false);
@@ -67,14 +68,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _saveProfile() async {
     setState(() => isSaving = true);
 
+    // ✅ सभी fields भेजें – name, email, phone
     final response = await ApiClient.put('profile', body: {
       'name': nameController.text.trim(),
       'email': emailController.text.trim(),
+      'phone': phoneController.text.trim(),
     });
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Profile updated successfully');
+      // ✅ Storage भी update करें
       _storage.write(AppConstants.keyUserName, nameController.text.trim());
+      _storage.write(AppConstants.keyUserPhone, phoneController.text.trim());
       setState(() => isEditing = false);
     } else {
       AppHelpers.showError(response['message'] ?? 'Failed to update profile');
@@ -97,8 +102,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () {
                 setState(() {
                   if (isEditing) {
+                    // Cancel – revert to original data
                     nameController.text = profileData['name'] ?? '';
                     emailController.text = profileData['email'] ?? '';
+                    phoneController.text = profileData['phone'] ?? '';
                   }
                   isEditing = !isEditing;
                 });
@@ -109,28 +116,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: isLoading
           ? const LoadingWidget(message: 'Loading profile...')
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  _buildAvatarSection(),
-                  const SizedBox(height: 24),
-                  _buildProfileForm(),
-                  if (isEditing) ...[
-                    const SizedBox(height: 20),
-                    CustomButton(
-                      text: 'Save Changes',
-                      onPressed: _saveProfile,
-                      isLoading: isSaving,
-                      icon: Icons.check,
-                    ),
-                  ],
-                  if (!isEditing) ...[
-                    const SizedBox(height: 24),
-                    _buildMenuSection(),
-                  ],
-                ],
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            _buildAvatarSection(),
+            const SizedBox(height: 24),
+            _buildProfileForm(),
+            if (isEditing) ...[
+              const SizedBox(height: 20),
+              CustomButton(
+                text: 'Save Changes',
+                onPressed: _saveProfile,
+                isLoading: isSaving,
+                icon: Icons.check,
               ),
-            ),
+            ],
+            if (!isEditing) ...[
+              const SizedBox(height: 24),
+              _buildMenuSection(),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -140,10 +147,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : ApiClient.userName;
     final initials = name.isNotEmpty
         ? name
-            .split(' ')
-            .take(2)
-            .map((e) => e.isNotEmpty ? e[0].toUpperCase() : '')
-            .join()
+        .split(' ')
+        .take(2)
+        .map((e) => e.isNotEmpty ? e[0].toUpperCase() : '')
+        .join()
         : 'U';
 
     return Column(
@@ -200,7 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               controller: nameController,
               readOnly: !isEditing,
               prefixIcon:
-                  const Icon(Icons.person_outline, color: AppColors.textSecondary),
+              const Icon(Icons.person_outline, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
             CustomTextField(
@@ -209,15 +216,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               keyboardType: TextInputType.emailAddress,
               readOnly: !isEditing,
               prefixIcon:
-                  const Icon(Icons.email_outlined, color: AppColors.textSecondary),
+              const Icon(Icons.email_outlined, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
+            // ✅ Phone field – now editable when in edit mode
             CustomTextField(
               label: 'Phone',
               controller: phoneController,
-              readOnly: true,
+              keyboardType: TextInputType.phone,
+              readOnly: !isEditing,   // ✅ Edit mode में editable
               prefixIcon:
-                  const Icon(Icons.phone_outlined, color: AppColors.textSecondary),
+              const Icon(Icons.phone_outlined, color: AppColors.textSecondary),
             ),
           ],
         ),
@@ -287,7 +296,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
         onTap: onTap,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );

@@ -66,7 +66,7 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
         final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
         final period = time.period == DayPeriod.am ? 'AM' : 'PM';
         timeController.text =
-            '$hour:${time.minute.toString().padLeft(2, '0')} $period';
+        '$hour:${time.minute.toString().padLeft(2, '0')} $period';
       });
     }
   }
@@ -80,13 +80,26 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
   }
 
   Future<void> _submit() async {
-    if (!formKey.currentState!.validate()) return;
+    debugPrint("========== CARPOOL SUBMIT START ==========");
+
+    debugPrint("Checking form validation...");
+    if (!formKey.currentState!.validate()) {
+      debugPrint("Form validation FAILED");
+      return;
+    }
+    debugPrint("Form validation PASSED");
+
+    debugPrint("Selected Days: $selectedDays");
     if (selectedDays.isEmpty) {
+      debugPrint("No days selected");
       AppHelpers.showError('Please select at least one day');
       return;
     }
 
+    debugPrint("Setting loading = true");
     isSubmitting.value = true;
+
+    debugPrint("Preparing request body...");
 
     final body = <String, dynamic>{
       'type': selectedType,
@@ -98,22 +111,63 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
       'notes': notesController.text.trim(),
     };
 
+    debugPrint("Body after creation:");
+    debugPrint(body.toString());
+
+    debugPrint("Checking departure time...");
+
     if (departureTime != null) {
-      body['departure_time'] =
+      final formattedTime =
           '${departureTime!.hour.toString().padLeft(2, '0')}:${departureTime!.minute.toString().padLeft(2, '0')}';
+
+      body['departure_time'] = formattedTime;
+
+      debugPrint("Departure Time Added: $formattedTime");
+    } else {
+      debugPrint("Departure Time is NULL");
     }
 
-    final response = await ApiClient.post('carpools', body: body);
+    debugPrint("Final Request Body:");
+    debugPrint(body.toString());
 
+    debugPrint("Calling API...");
+    debugPrint("Endpoint: carpools");
+
+    final response = await ApiClient.post(
+      'marketplace/carpool',
+      body: body,
+    );
+
+    debugPrint("API call completed");
+
+    debugPrint("Raw Response:");
+    debugPrint(response.toString());
+
+    debugPrint("Setting loading = false");
     isSubmitting.value = false;
 
+    debugPrint("Checking response success...");
+
     if (response['success'] == true) {
+      debugPrint("SUCCESS received from API");
+
       AppHelpers.showSuccess('Carpool posted successfully');
+
+      debugPrint("Closing screen...");
       Get.back(result: true);
+
+      debugPrint("Screen closed");
     } else {
+      debugPrint("FAILED received from API");
+
+      debugPrint("Message: ${response['message']}");
+
       AppHelpers.showError(
-          response['message'] ?? 'Failed to post carpool');
+        response['message'] ?? 'Failed to post carpool',
+      );
     }
+
+    debugPrint("========== CARPOOL SUBMIT END ==========");
   }
 
   @override
@@ -211,11 +265,11 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
               ),
               const SizedBox(height: 24),
               Obx(() => CustomButton(
-                    text: 'Post Carpool',
-                    onPressed: _submit,
-                    isLoading: isSubmitting.value,
-                    icon: Icons.send,
-                  )),
+                text: 'Post Carpool',
+                onPressed: _submit,
+                isLoading: isSubmitting.value,
+                icon: Icons.send,
+              )),
             ],
           ),
         ),
@@ -344,42 +398,42 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
         ),
         const SizedBox(height: 8),
         Obx(() => Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: allDays.map((day) {
-                final isSelected = selectedDays.contains(day);
-                return GestureDetector(
-                  onTap: () => _toggleDay(day),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
+          spacing: 8,
+          runSpacing: 8,
+          children: allDays.map((day) {
+            final isSelected = selectedDays.contains(day);
+            return GestureDetector(
+              onTap: () => _toggleDay(day),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.divider,
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    day,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                       color: isSelected
-                          ? AppColors.primary
-                          : AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.divider,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        day,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected
-                              ? Colors.white
-                              : AppColors.textSecondary,
-                        ),
-                      ),
+                          ? Colors.white
+                          : AppColors.textSecondary,
                     ),
                   ),
-                );
-              }).toList(),
-            )),
+                ),
+              ),
+            );
+          }).toList(),
+        )),
       ],
     );
   }

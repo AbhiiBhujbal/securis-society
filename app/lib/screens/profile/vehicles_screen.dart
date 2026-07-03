@@ -30,7 +30,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   Future<void> _fetchVehicles() async {
     setState(() => isLoading = true);
 
-    final response = await ApiClient.get('profile/vehicles');
+    final response = await ApiClient.get('resident/vehicles');
 
     if (response['success'] == true) {
       final data = response['data'];
@@ -47,12 +47,12 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
 
   void _showVehicleDialog({Map<String, dynamic>? vehicle}) {
     final numberCtrl =
-        TextEditingController(text: vehicle?['number'] ?? '');
+        TextEditingController(text: vehicle?['vehicle_number'] ?? '');
     final modelCtrl =
         TextEditingController(text: vehicle?['model'] ?? '');
     final colorCtrl =
         TextEditingController(text: vehicle?['color'] ?? '');
-    String selectedType = vehicle?['type'] ?? 'car';
+    String selectedType = vehicle?['vehicle_type'] ?? 'car';
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
@@ -156,8 +156,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 setDialogState(() => isSaving = true);
 
                 final body = {
-                  'type': selectedType,
-                  'number': numberCtrl.text.trim(),
+                  'vehicle_type': selectedType,
+                  'vehicle_number': numberCtrl.text.trim(),
                   'model': modelCtrl.text.trim(),
                   'color': colorCtrl.text.trim(),
                 };
@@ -165,10 +165,10 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 Map<String, dynamic> response;
                 if (vehicle == null) {
                   response =
-                      await ApiClient.post('profile/vehicles', body: body);
+                      await ApiClient.post('resident/vehicles', body: body);
                 } else {
                   response = await ApiClient.put(
-                      'profile/vehicles/${vehicle['id']}',
+                      'resident/vehicles/${vehicle['id']}',
                       body: body);
                 }
 
@@ -215,7 +215,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     );
 
     if (confirmed == true) {
-      final response = await ApiClient.delete('profile/vehicles/$id');
+      final response = await ApiClient.delete('resident/vehicles/$id');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Vehicle removed successfully');
         _fetchVehicles();
@@ -276,8 +276,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   }
 
   Widget _buildVehicleCard(Map<String, dynamic> vehicle) {
-    final type = vehicle['type'] ?? 'car';
-    final number = vehicle['number'] ?? '';
+    final type = vehicle['vehicle_type'] ?? 'car';
+    final number = vehicle['vehicle_number'] ?? '';
     final model = vehicle['model'] ?? '';
     final color = vehicle['color'] ?? '';
 
@@ -327,7 +327,9 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          type.capitalizeFirst ?? type,
+                          type.isNotEmpty
+                              ? type[0].toUpperCase() + type.substring(1)
+                              : '',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,

@@ -3,19 +3,17 @@ import '../api/api_client.dart';
 import '../utils/helpers.dart';
 
 class FacilityController extends GetxController {
-  final RxBool isLoading = false.obs;
-  final RxBool isSlotsLoading = false.obs;
-  final RxBool isBooking = false.obs;
-  final RxBool isBookingsLoading = false.obs;
-  final RxList<Map<String, dynamic>> facilities =
-      <Map<String, dynamic>>[].obs;
+  final RxList<Map<String, dynamic>> facilities = <Map<String, dynamic>>[].obs;
+  final RxList<Map<String, dynamic>> myBookings = <Map<String, dynamic>>[].obs;
   final RxList<Map<String, dynamic>> slots = <Map<String, dynamic>>[].obs;
-  final RxList<Map<String, dynamic>> myBookings =
-      <Map<String, dynamic>>[].obs;
-  final Rx<Map<String, dynamic>?> selectedFacility =
-      Rx<Map<String, dynamic>?>(null);
-  final Rx<DateTime> selectedDate = DateTime.now().obs;
+  final Rxn<Map<String, dynamic>> selectedFacility = Rxn<Map<String, dynamic>>(); // ✅ nullable reactive map
   final RxInt selectedSlotIndex = (-1).obs;
+  final Rx<DateTime> selectedDate = DateTime.now().obs; // ✅ correct Rx<DateTime>
+
+  final RxBool isLoading = false.obs;
+  final RxBool isBooking = false.obs;
+  final RxBool isSlotsLoading = false.obs;
+  final RxBool isBookingsLoading = false.obs;
 
   @override
   void onInit() {
@@ -23,92 +21,80 @@ class FacilityController extends GetxController {
     fetchFacilities();
   }
 
+  // ─── Facilities ────────────────────────────────────────────────
   Future<void> fetchFacilities() async {
-    isLoading.value = true;
-
-    final response = await ApiClient.get('facilities');
-
-    if (response['success'] == true) {
-      final data = response['data'];
-      if (data is List) {
-        facilities.value =
-            data.map((e) => Map<String, dynamic>.from(e)).toList();
+    try {
+      isLoading.value = true;
+      final response = await ApiClient.get('facilities');
+      if (response['success'] == true) {
+        facilities.value = List<Map<String, dynamic>>.from(response['data']);
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Failed to load facilities');
       }
-    } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to fetch facilities');
-    }
-
-    isLoading.value = false;
-  }
-
-  Future<void> getSlots(int facilityId, DateTime date) async {
-    isSlotsLoading.value = true;
-    selectedSlotIndex.value = -1;
-
-    final dateStr =
-        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-    final response = await ApiClient.get('facilities/$facilityId/slots', params: {
-      'date': dateStr,
-    });
-
-    if (response['success'] == true) {
-      final data = response['data'];
-      if (data is List) {
-        slots.value =
-            data.map((e) => Map<String, dynamic>.from(e)).toList();
-      }
-    } else {
-      AppHelpers.showError(response['message'] ?? 'Failed to fetch slots');
-    }
-
-    isSlotsLoading.value = false;
-  }
-
-  Future<bool> bookFacility(Map<String, dynamic> data) async {
-    isBooking.value = true;
-
-    final response = await ApiClient.post('facilities/book', body: data);
-
-    isBooking.value = false;
-
-    if (response['success'] == true) {
-      AppHelpers.showSuccess('Facility booked successfully');
-      return true;
-    } else {
-      AppHelpers.showError(response['message'] ?? 'Failed to book facility');
-      return false;
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
+    } finally {
+      isLoading.value = false;
     }
   }
 
-  Future<void> fetchMyBookings() async {
-    isBookingsLoading.value = true;
-
-    final response = await ApiClient.get('facilities/my-bookings');
-
-    if (response['success'] == true) {
-      final data = response['data'];
-      if (data is List) {
-        myBookings.value =
-            data.map((e) => Map<String, dynamic>.from(e)).toList();
-      }
-    } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to fetch bookings');
-    }
-
-    isBookingsLoading.value = false;
+  Future<void> refreshFacilities() async {
+    await fetchFacilities();
   }
 
   void selectFacility(Map<String, dynamic> facility) {
     selectedFacility.value = facility;
+    selectedSlotIndex.value = -1;
   }
 
+  // ─── Bookings ──────────────────────────────────────────────────
+  Future<void> fetchMyBookings() async {
+    try {
+      isBookingsLoading.value = true;
+      // ✅ Correct endpoint: 'facilities/bookings' (not 'my-bookings')
+      final response = await ApiClient.get('facilities/bookings');
+      if (response['success'] == true) {
+        final data = response['data'] as List? ?? [];
+        myBookings.value = List<Map<String, dynamic>>.from(data);
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Failed to load bookings');
+      }
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
+    } finally {
+      isBookingsLoading.value = false;
+    }
+  }
+
+  Future<void> refreshBookings() async {
+    await fetchMyBookings();
+  }
+
+  // ─── Date & Slots ──────────────────────────────────────────────
   void selectDate(DateTime date) {
     selectedDate.value = date;
-    if (selectedFacility.value != null) {
-      getSlots(selectedFacility.value!['id'], date);
+    final facility = selectedFacility.value;
+    if (facility != null) {
+      getSlots(facility['id'], date);
+    }
+  }
+
+  Future<void> getSlots(int facilityId, DateTime date) async {
+    try {
+      isSlotsLoading.value = true;
+      final dateStr =
+          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+      final response = await ApiClient.get('facilities/$facilityId/slots',
+          params: {'date': dateStr});
+      if (response['success'] == true) {
+        slots.value = List<Map<String, dynamic>>.from(response['data']['slots']);
+      } else {
+        slots.clear();
+      }
+    } catch (e) {
+      slots.clear();
+    } finally {
+      isSlotsLoading.value = false;
     }
   }
 
@@ -116,11 +102,42 @@ class FacilityController extends GetxController {
     selectedSlotIndex.value = index;
   }
 
-  Future<void> refreshFacilities() async {
-    await fetchFacilities();
+  // ─── Book Facility ─────────────────────────────────────────────
+  Future<bool> bookFacility(Map<String, dynamic> data) async {
+    try {
+      isBooking.value = true;
+      final response = await ApiClient.post('facilities/book', body: data);
+      if (response['success'] == true) {
+        AppHelpers.showSuccess('Booking successful! Waiting for approval.');
+        await fetchMyBookings();
+        return true;
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Booking failed');
+        return false;
+      }
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
+      return false;
+    } finally {
+      isBooking.value = false;
+    }
   }
 
-  Future<void> refreshBookings() async {
-    await fetchMyBookings();
+  Future<bool> cancelBooking(int bookingId) async {
+    try {
+      final response =
+      await ApiClient.put('facilities/bookings/$bookingId/cancel');
+      if (response['success'] == true) {
+        AppHelpers.showSuccess('Booking cancelled');
+        await fetchMyBookings();
+        return true;
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Cancel failed');
+        return false;
+      }
+    } catch (e) {
+      AppHelpers.showError('Something went wrong');
+      return false;
+    }
   }
 }
