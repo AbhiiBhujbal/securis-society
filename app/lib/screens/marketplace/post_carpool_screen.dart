@@ -66,7 +66,7 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
         final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
         final period = time.period == DayPeriod.am ? 'AM' : 'PM';
         timeController.text =
-            '$hour:${time.minute.toString().padLeft(2, '0')} $period';
+        '$hour:${time.minute.toString().padLeft(2, '0')} $period';
       });
     }
   }
@@ -265,11 +265,11 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
               ),
               const SizedBox(height: 24),
               Obx(() => CustomButton(
-                    text: 'Post Carpool',
-                    onPressed: _submit,
-                    isLoading: isSubmitting.value,
-                    icon: Icons.send,
-                  )),
+                text: 'Post Carpool',
+                onPressed: _submit,
+                isLoading: isSubmitting.value,
+                icon: Icons.send,
+              )),
             ],
           ),
         ),
@@ -398,42 +398,42 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
         ),
         const SizedBox(height: 8),
         Obx(() => Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: allDays.map((day) {
-                final isSelected = selectedDays.contains(day);
-                return GestureDetector(
-                  onTap: () => _toggleDay(day),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
+          spacing: 8,
+          runSpacing: 8,
+          children: allDays.map((day) {
+            final isSelected = selectedDays.contains(day);
+            return GestureDetector(
+              onTap: () => _toggleDay(day),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.divider,
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    day,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                       color: isSelected
-                          ? AppColors.primary
-                          : AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.divider,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        day,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected
-                              ? Colors.white
-                              : AppColors.textSecondary,
-                        ),
-                      ),
+                          ? Colors.white
+                          : AppColors.textSecondary,
                     ),
                   ),
-                );
-              }).toList(),
-            )),
+                ),
+              ),
+            );
+          }).toList(),
+        )),
       ],
     );
   }

@@ -115,6 +115,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (response['success'] == true) {
       AppHelpers.showSuccess('Profile updated successfully');
+      // ✅ Storage भी update करें
       _storage.write(AppConstants.keyUserName, nameController.text.trim());
       _storage.write(AppConstants.keyUserPhone, phoneController.text.trim());
       setState(() => isEditing = false);
@@ -260,6 +261,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const Icon(Icons.email_outlined, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
+            // ✅ Phone field – now editable when in edit mode
             CustomTextField(
               label: 'Phone',
               controller: phoneController,

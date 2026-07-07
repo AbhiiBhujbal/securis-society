@@ -7,14 +7,15 @@ import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/loading_widget.dart';
-
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
 
   @override
-  State<CreateGroupScreen> createState() => _CreateGroupScreenState();
+  State<CreateGroupScreen> createState() {
+    debugPrint("createState called");
+    return _CreateGroupScreenState();
+  }
 }
-
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final controller = Get.find<ChatController>();
   final nameController = TextEditingController();
@@ -29,6 +30,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   void initState() {
     super.initState();
+
+    print("initState called");
     _fetchResidents();
   }
 
@@ -43,19 +46,36 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     isLoadingResidents.value = true;
 
     final params = <String, String>{};
-    if (search != null && search.isNotEmpty) {
-      params['search'] = search;
+
+    if (search != null && search.trim().isNotEmpty) {
+      params['search'] = search.trim();
     }
 
-    final response = await ApiClient.get('resident/list', params: params);
+    print("Request Params: $params");
+
+    final response = await ApiClient.get(
+      'resident/list',
+      params: params,
+    );
+
+    print("Response:");
+    print(response);
 
     if (response['success'] == true) {
       final data = response['data'];
+
       if (data is List) {
-        residents.value =
-            data.map((e) => Map<String, dynamic>.from(e)).toList();
+        residents.assignAll(
+          data.map((e) => Map<String, dynamic>.from(e)).toList(),
+        );
+      } else {
+        residents.clear();
+        print("Data is not List");
       }
+    } else {
+      residents.clear();
     }
+
     isLoadingResidents.value = false;
   }
 
@@ -101,8 +121,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   const SizedBox(height: 8),
                   TextField(
                     controller: searchController,
-                    onChanged: (val) => _fetchResidents(search: val),
-                    decoration: InputDecoration(
+                    onChanged: (val) {
+                      print("Searching: $val");
+                      _fetchResidents(search: val);
+                    },                    decoration: InputDecoration(
                       hintText: 'Search residents...',
                       hintStyle: const TextStyle(color: AppColors.textHint),
                       prefixIcon: const Icon(Icons.search,
