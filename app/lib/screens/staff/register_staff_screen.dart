@@ -1,3 +1,4 @@
+
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -10,6 +11,9 @@ import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
 
+// ✅ Import the staff list screen for navigation
+import 'staff_list_screen.dart';
+
 class RegisterStaffScreen extends StatefulWidget {
   const RegisterStaffScreen({super.key});
 
@@ -18,6 +22,7 @@ class RegisterStaffScreen extends StatefulWidget {
 }
 
 class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
+  // -------------------- Controllers --------------------
   final controller = Get.find<StaffController>();
   final formKey = GlobalKey<FormState>();
   final nameController = TextEditingController();
@@ -31,6 +36,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
 
   final ImagePicker _picker = ImagePicker();
 
+  // -------------------- State Variables --------------------
   String selectedStaffType = 'maid';
   String? selectedIdProofType;
   File? selectedPhoto;
@@ -49,6 +55,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
 
   @override
   void dispose() {
+    // Clean up controllers to prevent memory leaks
     nameController.dispose();
     phoneController.dispose();
     addressController.dispose();
@@ -62,6 +69,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
 
   // ==================== Image Picker Methods ====================
 
+  /// Opens camera to take a profile photo.
   Future<void> _pickPhoto() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.camera,
@@ -76,6 +84,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     }
   }
 
+  /// Opens gallery to choose a profile photo.
   Future<void> _pickPhotoFromGallery() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -90,6 +99,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     }
   }
 
+  /// Takes a photo for ID proof.
   Future<void> _pickIdProofImage() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.camera,
@@ -104,6 +114,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     }
   }
 
+  /// Picks an ID proof image from gallery.
   Future<void> _pickIdProofFromGallery() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -120,6 +131,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
 
   // ==================== Submit ====================
 
+  /// Validates and submits the staff registration form.
   Future<void> _submit() async {
     debugPrint('========== STAFF REGISTRATION START ==========');
 
@@ -128,7 +140,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       return;
     }
 
-    // Build data map
+    // Build the data map to send to the API
     final data = <String, String>{
       'name': nameController.text.trim(),
       'phone': phoneController.text.trim(),
@@ -159,6 +171,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     debugPrint('Photo: ${selectedPhoto?.path}');
     debugPrint('ID Proof: ${selectedIdProofImage?.path}');
 
+    // Call the API via controller
     final success = await controller.registerStaff(
       data,
       photo: selectedPhoto,
@@ -170,10 +183,10 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     if (success && mounted) {
       debugPrint('Staff registered successfully');
 
-      // ✅ Reset the form – clears all validation error messages
+      // Reset the form – clears all validation error messages
       formKey.currentState?.reset();
 
-      // ✅ Clear all text controllers
+      // Clear all text controllers
       nameController.clear();
       phoneController.clear();
       addressController.clear();
@@ -183,7 +196,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       scheduleController.clear();
       categoriesController.clear();
 
-      // ✅ Reset all selections and file picks
+      // Reset all selections and file picks
       setState(() {
         selectedPhoto = null;
         selectedIdProofImage = null;
@@ -193,14 +206,16 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         selectedStaffType = 'maid';
       });
 
+      // Show success message
       AppHelpers.showSuccess('Staff registered successfully!');
 
+      // ✅ NAVIGATION FIX: Go directly to StaffListScreen
+      //    and remove all previous screens from the stack.
       await Future.delayed(const Duration(milliseconds: 500));
       if (mounted) {
-        Get.back(result: true);
+        Get.offAll(() => StaffListScreen());
       }
     } else if (mounted) {
-      // Show a generic error message (or you can use controller.errorMessage if available)
       AppHelpers.showError('Registration failed. Please try again.');
     }
 
@@ -209,6 +224,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
 
   // ==================== UI Builders ====================
 
+  /// Builds the profile photo picker widget.
   Widget _buildPhotoPicker() {
     return Center(
       child: Column(
@@ -231,6 +247,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     );
   }
 
+  /// Shows a bottom sheet with options to take/choose/remove photo.
   void _showPhotoOptions({required bool isProfile}) {
     showModalBottomSheet(
       context: context,
@@ -299,6 +316,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     );
   }
 
+  /// Builds the staff type dropdown.
   Widget _buildStaffTypeDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,7 +327,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: selectedStaffType, // fixed deprecated 'value'
+          initialValue: selectedStaffType, // ✅ Fixed deprecated 'value'
           decoration: InputDecoration(
             hintText: 'Select staff type',
             hintStyle: const TextStyle(color: AppColors.textHint),
@@ -347,6 +365,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     );
   }
 
+  /// Builds the ID proof type dropdown.
   Widget _buildIdProofTypeDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,7 +376,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: selectedIdProofType, // fixed deprecated 'value'
+          initialValue: selectedIdProofType, // ✅ Fixed deprecated 'value'
           decoration: InputDecoration(
             hintText: 'Select ID proof type',
             hintStyle: const TextStyle(color: AppColors.textHint),
@@ -393,6 +412,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     );
   }
 
+  /// Builds the ID proof image picker with preview.
   Widget _buildIdProofImagePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -462,6 +482,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     );
   }
 
+  /// Builds a reusable document upload tile.
   Widget _buildDocUploadTile({
     required String label,
     required File? file,
@@ -476,7 +497,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
           border: Border.all(color: AppColors.divider),
           borderRadius: BorderRadius.circular(10),
           color: file != null
-              ? AppColors.success.withAlpha((0.05 * 255).round()) // fixed deprecated withOpacity
+              ? AppColors.success.withAlpha((0.05 * 255).round()) // ✅ Fixed deprecated withOpacity
               : null,
         ),
         child: Row(
@@ -527,7 +548,7 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         padding: const EdgeInsets.all(16),
         child: Form(
           key: formKey,
-          autovalidateMode: AutovalidateMode.onUserInteraction, // <- prevents showing errors on load
+          autovalidateMode: AutovalidateMode.onUserInteraction, // Prevents showing errors on load
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

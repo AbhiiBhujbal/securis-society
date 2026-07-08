@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../controllers/facility_controller.dart';
@@ -8,6 +9,9 @@ import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/loading_widget.dart';
 
+// ✅ Import FacilityListScreen for navigation
+import 'facility_list_screen.dart';
+
 class BookingScreen extends StatefulWidget {
   const BookingScreen({super.key});
 
@@ -16,12 +20,14 @@ class BookingScreen extends StatefulWidget {
 }
 
 class _BookingScreenState extends State<BookingScreen> {
+  // Get the FacilityController instance
   final controller = Get.find<FacilityController>();
   final purposeController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    // Load available slots for the selected facility and current date
     final facility = controller.selectedFacility.value;
     if (facility != null) {
       controller.getSlots(facility['id'], controller.selectedDate.value);
@@ -34,6 +40,7 @@ class _BookingScreenState extends State<BookingScreen> {
     super.dispose();
   }
 
+  // Opens a date picker for selecting the booking date
   Future<void> _selectDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -60,10 +67,12 @@ class _BookingScreenState extends State<BookingScreen> {
     }
   }
 
+  // Submits the booking request to the API
   Future<void> _bookFacility() async {
     final facility = controller.selectedFacility.value;
-    final slotIndex = controller.selectedSlotIndex; // ✅ Now .value not needed
+    final slotIndex = controller.selectedSlotIndex; // No .value needed
 
+    // Validation: ensure facility and slot are selected
     if (facility == null) return;
     if (slotIndex < 0 || slotIndex >= controller.slots.length) {
       AppHelpers.showError('Please select a time slot');
@@ -75,6 +84,7 @@ class _BookingScreenState extends State<BookingScreen> {
     final dateStr =
         '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
+    // Prepare data for the API
     final data = <String, dynamic>{
       'facility_id': facility['id'],
       'booking_date': dateStr,
@@ -83,9 +93,22 @@ class _BookingScreenState extends State<BookingScreen> {
       'purpose': purposeController.text.trim(),
     };
 
+    // Call the controller method to book the facility
     final success = await controller.bookFacility(data);
     if (success) {
-      Get.back();
+      // Show success message
+      Get.snackbar(
+        'Success',
+        'Booking confirmed!',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(12),
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+      );
+
+      // ✅ Navigate to FacilityListScreen and clear the entire navigation stack
+      // This ensures the user cannot go back to the booking screen.
+      Get.offAll(() => FacilityListScreen());
     }
   }
 
@@ -107,7 +130,7 @@ class _BookingScreenState extends State<BookingScreen> {
             const SizedBox(height: 16),
             _buildDatePicker(),
             const SizedBox(height: 16),
-            _buildSlotsSection(), // ✅ uses GetBuilder now
+            _buildSlotsSection(),
             const SizedBox(height: 16),
             CustomTextField(
               label: 'Purpose (Optional)',
@@ -128,6 +151,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
+  // Builds the facility info card
   Widget _buildFacilityInfo(Map<String, dynamic>? facility) {
     if (facility == null) return const SizedBox();
 
@@ -177,6 +201,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
+  // Builds the date picker widget
   Widget _buildDatePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,7 +251,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  // ✅ Slots section – now with GetBuilder
+  // Builds the time slots grid
   Widget _buildSlotsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,6 +267,7 @@ class _BookingScreenState extends State<BookingScreen> {
         const SizedBox(height: 8),
         GetBuilder<FacilityController>(
           builder: (controller) {
+            // Show loading indicator while slots are being fetched
             if (controller.isSlotsLoading.value) {
               return const Padding(
                 padding: EdgeInsets.all(20),
@@ -251,6 +277,7 @@ class _BookingScreenState extends State<BookingScreen> {
               );
             }
 
+            // Show empty state if no slots available
             if (controller.slots.isEmpty) {
               return Container(
                 width: double.infinity,
@@ -271,6 +298,7 @@ class _BookingScreenState extends State<BookingScreen> {
               );
             }
 
+            // Display slots in a 3-column grid
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -284,14 +312,13 @@ class _BookingScreenState extends State<BookingScreen> {
               itemBuilder: (context, index) {
                 final slot = controller.slots[index];
                 final isAvailable = slot['is_available'] ?? true;
-                final isSelected = controller.selectedSlotIndex == index; // value not needed
+                final isSelected = controller.selectedSlotIndex == index;
                 final startTime = slot['start_time'] ?? '';
                 final endTime = slot['end_time'] ?? '';
 
                 return GestureDetector(
                   onTap: isAvailable
                       ? () {
-                    print('Slot $index tapped!');
                     controller.selectSlot(index);
                   }
                       : null,
