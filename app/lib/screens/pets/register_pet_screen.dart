@@ -102,7 +102,6 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
     }
 
     final success = await controller.registerPet(data, selectedPhoto);
-    print("SUCCESS = $success");
     if (success) {
       Navigator.of(context).pop();
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../api/api_client.dart';
+import '../../controllers/marketplace_controller.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 import '../../widgets/custom_app_bar.dart';
@@ -80,27 +81,14 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
   }
 
   Future<void> _submit() async {
-    debugPrint("========== CARPOOL SUBMIT START ==========");
-
-    debugPrint("Checking form validation...");
     if (!formKey.currentState!.validate()) {
-      debugPrint("Form validation FAILED");
       return;
     }
-    debugPrint("Form validation PASSED");
-
-    debugPrint("Selected Days: $selectedDays");
     if (selectedDays.isEmpty) {
-      debugPrint("No days selected");
       AppHelpers.showError('Please select at least one day');
       return;
     }
-
-    debugPrint("Setting loading = true");
     isSubmitting.value = true;
-
-    debugPrint("Preparing request body...");
-
     final body = <String, dynamic>{
       'type': selectedType,
       'from_location': fromController.text.trim(),
@@ -110,63 +98,33 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
       'days': selectedDays.toList(),
       'notes': notesController.text.trim(),
     };
-
-    debugPrint("Body after creation:");
-    debugPrint(body.toString());
-
-    debugPrint("Checking departure time...");
-
     if (departureTime != null) {
       final formattedTime =
-          '${departureTime!.hour.toString().padLeft(2, '0')}:${departureTime!.minute.toString().padLeft(2, '0')}';
+          '${departureTime!.hour.toString().padLeft(2, '0')}:${departureTime!
+          .minute.toString().padLeft(2, '0')}';
 
       body['departure_time'] = formattedTime;
-
-      debugPrint("Departure Time Added: $formattedTime");
     } else {
       debugPrint("Departure Time is NULL");
     }
-
-    debugPrint("Final Request Body:");
-    debugPrint(body.toString());
-
-    debugPrint("Calling API...");
-    debugPrint("Endpoint: carpools");
-
     final response = await ApiClient.post(
       'marketplace/carpool',
       body: body,
     );
-
-    debugPrint("API call completed");
-
-    debugPrint("Raw Response:");
-    debugPrint(response.toString());
-
-    debugPrint("Setting loading = false");
     isSubmitting.value = false;
-
-    debugPrint("Checking response success...");
-
     if (response['success'] == true) {
-      debugPrint("SUCCESS received from API");
+      if (response['success'] == true) {
+        final controller = Get.find<MarketplaceController>();
 
-      // Instead of just showing a snackbar and popping, navigate to success screen
-      // Replace the current route with the success screen
-      Get.off(() => CarpoolSuccessScreen(data: body));
+        await controller.fetchCarpool();
 
-      debugPrint("Navigated to success screen");
-    } else {
-      debugPrint("FAILED received from API");
-
-      debugPrint("Message: ${response['message']}");
-
-      AppHelpers.showError(
-        response['message'] ?? 'Failed to post carpool',
-      );
+        Get.off(() => CarpoolSuccessScreen(data: body));
+      } else {
+        AppHelpers.showError(
+          response['message'] ?? 'Failed to post carpool',
+        );
+      }
     }
-
-    debugPrint("========== CARPOOL SUBMIT END ==========");
   }
 
   @override

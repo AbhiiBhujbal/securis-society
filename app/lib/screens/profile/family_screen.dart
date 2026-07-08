@@ -115,7 +115,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
             CustomButton(
               text: member == null ? 'Add' : 'Save',
               width: 100,
-              height: 40,
+              height: 50,
               isLoading: isSaving,
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;

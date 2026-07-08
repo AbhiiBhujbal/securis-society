@@ -23,7 +23,6 @@ class ChatListScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.group_add),
             onPressed: () {
-              debugPrint("Button Pressed");
               Get.to(() => const CreateGroupScreen());
             },
           ),

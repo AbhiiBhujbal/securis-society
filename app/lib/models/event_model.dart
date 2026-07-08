@@ -49,9 +49,11 @@ class EventModel {
       maxParticipants: json['max_participants'],
       isRsvpRequired:
           json['is_rsvp_required'] == true || json['is_rsvp_required'] == 1,
-      createdBy: json['created_by'],
+      createdBy: json['created_by'] is Map
+          ? json['created_by']['id']
+          : json['created_by'],
       status: json['status'] ?? 'upcoming',
-      goingCount: json['going_count'] ?? 0,
+      goingCount: json['rsvp_going_count'] ?? 0,
       maybeCount: json['maybe_count'] ?? 0,
       myRsvpStatus: json['my_rsvp_status'],
     );

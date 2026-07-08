@@ -28,7 +28,9 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   void initState() {
     super.initState();
     _controller = Get.find<StaffController>();
-    _fetchAttendance();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fetchAttendance();
+    });
   }
 
   void _fetchAttendance() {

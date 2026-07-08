@@ -339,7 +339,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
 
                     Obx(() => SizedBox(
                           width: double.infinity,
-                          height: 46,
+                          height: 52,
                           child: ElevatedButton(
                             onPressed: controller
                                     .isReviewSubmitting.value

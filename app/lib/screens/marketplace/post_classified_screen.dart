@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../controllers/marketplace_controller.dart';
@@ -193,8 +194,26 @@ class _PostClassifiedScreenState extends State<PostClassifiedScreen> {
                       label: 'Contact Phone',
                       hint: 'Your contact number',
                       controller: phoneController,
-                      keyboardType: TextInputType.phone,
+                      keyboardType: TextInputType.number,
                       prefixIcon: const Icon(Icons.phone, size: 18),
+
+                      // Allow only digits and limit to 10 characters
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(10),
+                      ],
+
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Phone number is required';
+                        }
+
+                        if (!RegExp(r'^\d{10}$').hasMatch(value.trim())) {
+                          return 'Enter a valid 10-digit phone number';
+                        }
+
+                        return null;
+                      },
                     ),
                   ],
                 ),

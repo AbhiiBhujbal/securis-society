@@ -59,12 +59,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final userData = response['data']['user'] as Map<String, dynamic>?;
 
       if (userData != null) {
-        profileData = userData;
-          emailController.text = userData['email'] ?? '';
+        profileData = Map<String, dynamic>.from(userData);
+
+        nameController.text = userData['name'] ?? '';
+        emailController.text = userData['email'] ?? '';
         phoneController.text = userData['phone'] ?? '';
-
-      } else {
-
       }
     } else {
       // Fallback – storage
@@ -139,19 +138,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (!isLoading)
             IconButton(
               icon: Icon(isEditing ? Icons.close : Icons.edit),
-              onPressed: () {
-                setState(() {
-                  if (isEditing) {
-                    // Cancel – revert to original data
-                    nameController.text = profileData['name'] ?? '';
-                    emailController.text = profileData['email'] ?? '';
-                    phoneController.text = profileData['phone'] ?? '';
-                    print('debug');
-                  }
-                  isEditing = !isEditing;
-                  print('debug');
-                });
-              },
+                onPressed: () {
+                  setState(() {
+                    if (!isEditing) {
+                      // Entering edit mode
+                      nameController.text = profileData['name'] ?? '';
+                      emailController.text = profileData['email'] ?? '';
+                      phoneController.text = profileData['phone'] ?? '';
+                    } else {
+                      // Cancel edit
+                      nameController.text = profileData['name'] ?? '';
+                      emailController.text = profileData['email'] ?? '';
+                      phoneController.text = profileData['phone'] ?? '';
+                    }
+
+                    isEditing = !isEditing;
+                  });
+                }
             ),
         ],
       ),

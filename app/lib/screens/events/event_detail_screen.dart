@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:xrda3_society/api/api_config.dart';
 import '../../controllers/event_controller.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
@@ -78,12 +79,12 @@ class EventDetailScreen extends StatelessWidget {
     return SizedBox(
       height: 220,
       width: double.infinity,
-      child: event.imageUrl != null && event.imageUrl!.isNotEmpty
+      child: event.image != null && event.image!.isNotEmpty
           ? Image.network(
-              event.imageUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _buildPlaceholderImage(),
-            )
+        '${ApiConfig.imageBaseUrl}${event.image!}',
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _buildPlaceholderImage(),
+      )
           : _buildPlaceholderImage(),
     );
   }
@@ -229,7 +230,7 @@ class EventDetailScreen extends StatelessWidget {
                 Expanded(
                   child: _rsvpCountTile(
                     'Going',
-                    event.goingCount ?? 0,
+                    event.goingCount,
                     AppColors.success,
                     Icons.check_circle_outline,
                   ),
@@ -237,21 +238,13 @@ class EventDetailScreen extends StatelessWidget {
                 Expanded(
                   child: _rsvpCountTile(
                     'Maybe',
-                    event.maybeCount ?? 0,
+                    event.maybeCount,
                     AppColors.warning,
                     Icons.help_outline,
                   ),
                 ),
-                Expanded(
-                  child: _rsvpCountTile(
-                    'Not Going',
-                    event.notGoingCount ?? 0,
-                    AppColors.error,
-                    Icons.cancel_outlined,
-                  ),
-                ),
               ],
-            ),
+            )
           ],
         ),
       ),

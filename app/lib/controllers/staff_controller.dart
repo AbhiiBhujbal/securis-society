@@ -281,36 +281,106 @@ class StaffController extends GetxController {
   }
 
   Future<void> fetchAttendance(int staffId, {String? date}) async {
+    print("🔥 fetchAttendance STARTED");
+    print("🔥 Staff ID = $staffId");
+    print("🔥 Date = $date");
+
     isAttendanceLoading.value = true;
 
-    final params = <String, String>{};
-    if (date != null) params['date'] = date;
+    final params = <String, String>{
+      'staff_id': staffId.toString(),
+    };
+
+    print("🔥 API Params = $params");
 
     try {
-      final response = await ApiClient.get('staff/$staffId/attendance', params: params);
+      final response = await ApiClient.get(
+        'guard/staff-attendance',
+        params: params,
+      );
+
+      print("🔥 Full Response = $response");
+
+      print("🔥 Success = ${response['success']}");
 
       if (response['success'] == true) {
         final data = response['data'];
+
+        print("🔥 Response Data Type = ${data.runtimeType}");
+        print("🔥 Response Data = $data");
+
         if (data is List) {
+          print("🔥 Data is List");
+          print("🔥 List Length = ${data.length}");
+
           attendanceList.value = data
-              .map((e) => StaffAttendanceModel.fromJson(Map<String, dynamic>.from(e)))
+              .map((e) {
+            print("🔥 Parsing Item = $e");
+
+            return StaffAttendanceModel.fromJson(
+              Map<String, dynamic>.from(e),
+            );
+          })
               .toList();
+
+          print(
+            "🔥 attendanceList Updated Count = ${attendanceList.length}",
+          );
+
         } else if (data is Map && data['attendance'] is List) {
-          attendanceList.value = (data['attendance'] as List)
-              .map((e) => StaffAttendanceModel.fromJson(Map<String, dynamic>.from(e)))
+
+          print("🔥 Data is Map");
+
+          final attendanceData = data['attendance'] as List;
+
+          print(
+            "🔥 Attendance List Length = ${attendanceData.length}",
+          );
+
+          attendanceList.value = attendanceData
+              .map((e) {
+            print("🔥 Parsing Attendance Item = $e");
+
+            return StaffAttendanceModel.fromJson(
+              Map<String, dynamic>.from(e),
+            );
+          })
               .toList();
+
+          print(
+            "🔥 attendanceList Updated Count = ${attendanceList.length}",
+          );
+
         } else {
+
+          print("❌ Unexpected data format");
           attendanceList.clear();
+
         }
+
       } else {
-        print('Fetch attendance error: ${response['message']}');
+
+        print("❌ API success false");
+        print("❌ Message = ${response['message']}");
+
         attendanceList.clear();
+
       }
-    } catch (e) {
-      print('Error fetching attendance: $e');
+
+    } catch (e, stackTrace) {
+
+      print("❌ fetchAttendance ERROR = $e");
+      print("❌ StackTrace = $stackTrace");
+
       attendanceList.clear();
+
     } finally {
+
       isAttendanceLoading.value = false;
+
+      print(
+        "🔥 Loading Finished. Final Attendance Count = ${attendanceList.length}",
+      );
     }
   }
 

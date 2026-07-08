@@ -148,7 +148,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             CustomButton(
               text: vehicle == null ? 'Add' : 'Save',
               width: 100,
-              height: 40,
+              height: 50,
               isLoading: isSaving,
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;

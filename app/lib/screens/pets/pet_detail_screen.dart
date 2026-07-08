@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:xrda3_society/api/api_config.dart';
 import '../../controllers/pet_controller.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
@@ -73,10 +74,12 @@ class PetDetailScreen extends StatelessWidget {
       width: double.infinity,
       child: pet.photoUrl != null && pet.photoUrl!.isNotEmpty
           ? Image.network(
-              pet.photoUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _buildPhotoPlaceholder(pet),
-            )
+        "${ApiConfig.imageBaseUrl}${pet.photoUrl!}",
+        fit: BoxFit.cover,
+        errorBuilder: (_, error, stackTrace) {
+          return _buildPhotoPlaceholder(pet);
+        },
+      )
           : _buildPhotoPlaceholder(pet),
     );
   }

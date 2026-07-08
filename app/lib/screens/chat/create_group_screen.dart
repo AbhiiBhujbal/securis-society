@@ -12,7 +12,6 @@ class CreateGroupScreen extends StatefulWidget {
 
   @override
   State<CreateGroupScreen> createState() {
-    debugPrint("createState called");
     return _CreateGroupScreenState();
   }
 }
@@ -30,8 +29,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   void initState() {
     super.initState();
-
-    print("initState called");
     _fetchResidents();
   }
 
@@ -51,6 +48,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       params['search'] = search.trim();
     }
 
+    print("========== FETCH RESIDENTS ==========");
+    print("Search Text: $search");
     print("Request Params: $params");
 
     final response = await ApiClient.get(
@@ -58,23 +57,37 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       params: params,
     );
 
-    print("Response:");
+    print("API Response:");
     print(response);
 
     if (response['success'] == true) {
       final data = response['data'];
 
+      print("Success: ${response['success']}");
+      print("Data Type: ${data.runtimeType}");
+      print("Residents Count: ${data is List ? data.length : 0}");
+
       if (data is List) {
+        for (var resident in data) {
+          print(resident);
+        }
+
         residents.assignAll(
           data.map((e) => Map<String, dynamic>.from(e)).toList(),
         );
+
+        print("Residents assigned: ${residents.length}");
       } else {
+        print("Data is not a List.");
         residents.clear();
-        print("Data is not List");
       }
     } else {
+      print("API Failed.");
+      print("Message: ${response['message']}");
       residents.clear();
     }
+
+    print("=====================================");
 
     isLoadingResidents.value = false;
   }
@@ -122,9 +135,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   TextField(
                     controller: searchController,
                     onChanged: (val) {
-                      print("Searching: $val");
+                      print("Search Input: $val");
                       _fetchResidents(search: val);
-                    },                    decoration: InputDecoration(
+                    },
+                    decoration: InputDecoration(
                       hintText: 'Search residents...',
                       hintStyle: const TextStyle(color: AppColors.textHint),
                       prefixIcon: const Icon(Icons.search,
