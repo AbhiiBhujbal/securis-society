@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../api/api_client.dart';
+import '../../controllers/marketplace_controller.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 import '../../widgets/custom_app_bar.dart';
@@ -80,27 +81,14 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
   }
 
   Future<void> _submit() async {
-    debugPrint("========== CARPOOL SUBMIT START ==========");
-
-    debugPrint("Checking form validation...");
     if (!formKey.currentState!.validate()) {
-      debugPrint("Form validation FAILED");
       return;
     }
-    debugPrint("Form validation PASSED");
-
-    debugPrint("Selected Days: $selectedDays");
     if (selectedDays.isEmpty) {
-      debugPrint("No days selected");
       AppHelpers.showError('Please select at least one day');
       return;
     }
-
-    debugPrint("Setting loading = true");
     isSubmitting.value = true;
-
-    debugPrint("Preparing request body...");
-
     final body = <String, dynamic>{
       'type': selectedType,
       'from_location': fromController.text.trim(),
@@ -110,64 +98,33 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
       'days': selectedDays.toList(),
       'notes': notesController.text.trim(),
     };
-
-    debugPrint("Body after creation:");
-    debugPrint(body.toString());
-
-    debugPrint("Checking departure time...");
-
     if (departureTime != null) {
       final formattedTime =
-          '${departureTime!.hour.toString().padLeft(2, '0')}:${departureTime!.minute.toString().padLeft(2, '0')}';
+          '${departureTime!.hour.toString().padLeft(2, '0')}:${departureTime!
+          .minute.toString().padLeft(2, '0')}';
 
       body['departure_time'] = formattedTime;
-
-      debugPrint("Departure Time Added: $formattedTime");
     } else {
       debugPrint("Departure Time is NULL");
     }
-
-    debugPrint("Final Request Body:");
-    debugPrint(body.toString());
-
-    debugPrint("Calling API...");
-    debugPrint("Endpoint: carpools");
-
     final response = await ApiClient.post(
       'marketplace/carpool',
       body: body,
     );
-
-    debugPrint("API call completed");
-
-    debugPrint("Raw Response:");
-    debugPrint(response.toString());
-
-    debugPrint("Setting loading = false");
     isSubmitting.value = false;
-
-    debugPrint("Checking response success...");
-
     if (response['success'] == true) {
-      debugPrint("SUCCESS received from API");
+      if (response['success'] == true) {
+        final controller = Get.find<MarketplaceController>();
 
-      AppHelpers.showSuccess('Carpool posted successfully');
+        await controller.fetchCarpool();
 
-      debugPrint("Closing screen...");
-      Get.back(result: true);
-
-      debugPrint("Screen closed");
-    } else {
-      debugPrint("FAILED received from API");
-
-      debugPrint("Message: ${response['message']}");
-
-      AppHelpers.showError(
-        response['message'] ?? 'Failed to post carpool',
-      );
+        Get.off(() => CarpoolSuccessScreen(data: body));
+      } else {
+        AppHelpers.showError(
+          response['message'] ?? 'Failed to post carpool',
+        );
+      }
     }
-
-    debugPrint("========== CARPOOL SUBMIT END ==========");
   }
 
   @override
@@ -435,6 +392,154 @@ class _PostCarpoolScreenState extends State<PostCarpoolScreen> {
           }).toList(),
         )),
       ],
+    );
+  }
+}
+
+// ==================== SUCCESS SCREEN (FIXED) ====================
+class CarpoolSuccessScreen extends StatelessWidget {
+  final Map<String, dynamic> data;
+
+  const CarpoolSuccessScreen({super.key, required this.data});
+
+  String _formatType(String type) {
+    return type == 'offer' ? 'Offering a ride' : 'Requesting a ride';
+  }
+
+  String _formatDays(List<String> days) {
+    return days.join(', ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: 'Carpool Posted!',
+        // automaticallyImplyLeading: false, // No back button
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: SingleChildScrollView(   // ✅ Wrap with scroll to prevent overflow
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Success icon
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_circle,
+                    color: AppColors.success,
+                    size: 80,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Center(
+                child: Text(
+                  'Your carpool has been posted successfully!',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 32),
+              // Details card
+              Card(
+                elevation: 2,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildDetailRow('Type', _formatType(data['type'])),
+                      const Divider(),
+                      _buildDetailRow('From', data['from_location']),
+                      const Divider(),
+                      _buildDetailRow('To', data['to_location']),
+                      const Divider(),
+                      _buildDetailRow(
+                        'Departure Time',
+                        data['departure_time'] ?? 'Not specified',
+                      ),
+                      const Divider(),
+                      _buildDetailRow(
+                        'Days',
+                        _formatDays(data['days'] as List<String>),
+                      ),
+                      const Divider(),
+                      _buildDetailRow(
+                        'Seats',
+                        data['seats_available'].toString(),
+                      ),
+                      const Divider(),
+                      _buildDetailRow('Vehicle', data['vehicle_type']),
+                      if (data['notes'] != null && data['notes'].isNotEmpty) ...[
+                        const Divider(),
+                        _buildDetailRow('Notes', data['notes']),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24), // Spacing before button
+              // Done button
+              CustomButton(
+                text: 'Done',
+                onPressed: () {
+                  // Pop the success screen, which goes back to the previous screen (marketplace)
+                  Get.back();
+                },
+                icon: Icons.check,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

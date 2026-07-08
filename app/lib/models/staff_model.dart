@@ -130,8 +130,7 @@ class StaffAttendanceModel {
   final String? checkInTime;
   final String? checkOutTime;
   final String status;
-  final String? markedBy;
-
+  final int? markedBy;
   StaffAttendanceModel({
     required this.id,
     this.staffId,

@@ -73,7 +73,7 @@ class StaffDetailScreen extends StatelessWidget {
     if (photo.isNotEmpty && !photo.startsWith('http')) {
       photo = "${ApiConfig.imageBaseUrl}$photo";
     }
-
+    debugPrint("Photo URl :${photo}");
 
     final hasImage = photo.isNotEmpty;
     return Container(
@@ -93,7 +93,7 @@ class StaffDetailScreen extends StatelessWidget {
             radius: 40,
             backgroundColor: Colors.white.withOpacity(0.2),
             backgroundImage:
-            staff.photo != null ? NetworkImage(staff.photo!) : null,
+            staff.photo != null ? NetworkImage(photo) : null,
             child: staff.photo == null
                 ? Text(
               staff.name.isNotEmpty
@@ -646,20 +646,21 @@ class StaffDetailScreen extends StatelessWidget {
           const SizedBox(width: 8),
 
           // Status Badge - Wrapped in Flexible
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: statusColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                record.status.replaceAll('_', ' ').capitalizeFirst!,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: statusColor,
-                ),
+          Container(
+            constraints: const BoxConstraints(minWidth: 70),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              record.status.replaceAll('_', ' ').capitalizeFirst!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: statusColor,
               ),
             ),
           ),
@@ -731,12 +732,12 @@ class StaffDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           // Assign to flat
-          CustomButton(
-            text: 'Assign to Flat',
-            icon: Icons.add_home_work_outlined,
-            outlined: true,
-            onPressed: () => _showAssignDialog(controller, context),
-          ),
+          // CustomButton(
+          //   text: 'Assign to Flat',
+          //   icon: Icons.add_home_work_outlined,
+          //   outlined: true,
+          //   onPressed: () => _showAssignDialog(controller, context),
+          // ),
           if (isAdmin) ...[
             const SizedBox(height: 12),
             Row(
