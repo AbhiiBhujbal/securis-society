@@ -7,6 +7,50 @@ import '../../utils/constants.dart';
 import '../../utils/helpers.dart';
 import 'more_screen.dart';
 
+// Helper for safe capitalize (if needed)
+String capitalizeStr(String? str) {
+  if (str == null || str.isEmpty) return '';
+  return str[0].toUpperCase() + str.substring(1);
+}
+
+class StatusBadge extends StatelessWidget {
+  final String status;
+  const StatusBadge({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    Color bgColor, textColor;
+    switch (status.toLowerCase()) {
+      case 'approved':
+        bgColor = AppColors.approvedBg;
+        textColor = AppColors.approvedText;
+        break;
+      case 'pending':
+        bgColor = AppColors.pendingBg;
+        textColor = AppColors.pendingText;
+        break;
+      case 'rejected':
+        bgColor = AppColors.rejectedBg;
+        textColor = AppColors.rejectedText;
+        break;
+      default:
+        bgColor = AppColors.textHint.withOpacity(0.2);
+        textColor = AppColors.textSecondary;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        capitalizeStr(status),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+      ),
+    );
+  }
+}
+
 class CommitteeHome extends StatefulWidget {
   const CommitteeHome({super.key});
 
@@ -36,6 +80,9 @@ class _CommitteeHomeState extends State<CommitteeHome> {
   Future<void> _loadDashboard() async {
     setState(() => _isLoading = true);
     try {
+      // API calls: Fetch dashboard statistics (total residents, pending approvals,
+      // revenue, pending dues, complaints, upcoming meetings, etc.)
+      // Also fetch the 5 most recent complaints and the next 3 upcoming meetings.
       final results = await Future.wait([
         ApiClient.get('committee/dashboard-stats'),
         ApiClient.get('committee/recent-complaints', params: {'limit': '5'}),
@@ -121,15 +168,13 @@ class _CommitteeHomeState extends State<CommitteeHome> {
       color: AppColors.accent,
       child: CustomScrollView(
         slivers: [
-          // Header
           SliverToBoxAdapter(child: _buildHeader()),
-          // Stats
           SliverToBoxAdapter(
             child: _isLoading
                 ? const Padding(
-                    padding: EdgeInsets.all(40),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
+              padding: EdgeInsets.all(40),
+              child: Center(child: CircularProgressIndicator()),
+            )
                 : _buildDashboardContent(),
           ),
         ],
@@ -203,60 +248,68 @@ class _CommitteeHomeState extends State<CommitteeHome> {
   }
 
   Widget _buildDashboardContent() {
+    final totalResidents = (_stats['total_residents'] ?? 0) as num;
+    final pendingApprovals = (_stats['pending_approvals'] ?? 0) as num;
+    final revenueCollected = (_stats['revenue_collected'] ?? 0) as num;
+    final pendingDues = (_stats['pending_dues'] ?? 0) as num;
+    final openComplaints = (_stats['open_complaints'] ?? 0) as num;
+    final upcomingMeetings = (_stats['upcoming_meetings'] ?? 0) as num;
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Stat cards - Row 1
+          // Row 1
           Row(
             children: [
               _buildStatCard('Total Residents',
-                  '${_stats['total_residents'] ?? 0}', Icons.people, AppColors.info),
+                  totalResidents.toString(), Icons.people, AppColors.info),
               const SizedBox(width: 12),
               _buildStatCard(
                   'Pending Approvals',
-                  '${_stats['pending_approvals'] ?? 0}',
+                  pendingApprovals.toString(),
                   Icons.pending_actions,
-                  AppColors.warning),
+                  AppColors.warning,
+                  onTap: pendingApprovals > 0 ? _showPendingRequests : null),
             ],
           ),
           const SizedBox(height: 12),
-          // Stat cards - Row 2
+          // Row 2
           Row(
             children: [
               _buildStatCard(
                   'Revenue Collected',
-                  AppHelpers.formatCurrency(_stats['revenue_collected'] ?? 0),
+                  AppHelpers.formatCurrency(revenueCollected),
                   Icons.account_balance_wallet,
                   AppColors.success),
               const SizedBox(width: 12),
               _buildStatCard(
                   'Pending Dues',
-                  AppHelpers.formatCurrency(_stats['pending_dues'] ?? 0),
+                  AppHelpers.formatCurrency(pendingDues),
                   Icons.money_off,
                   AppColors.error),
             ],
           ),
           const SizedBox(height: 12),
-          // Stat cards - Row 3
+          // Row 3
           Row(
             children: [
               _buildStatCard(
                   'Open Complaints',
-                  '${_stats['open_complaints'] ?? 0}',
+                  openComplaints.toString(),
                   Icons.report_problem,
                   AppColors.warning),
               const SizedBox(width: 12),
               _buildStatCard(
                   'Upcoming Meetings',
-                  '${_stats['upcoming_meetings'] ?? 0}',
+                  upcomingMeetings.toString(),
                   Icons.event,
                   AppColors.secondary),
             ],
           ),
           const SizedBox(height: 24),
-          // Quick Actions
+          // Quick Actions – with corrected routes
           const Text(
             'Quick Actions',
             style: TextStyle(
@@ -276,15 +329,15 @@ class _CommitteeHomeState extends State<CommitteeHome> {
                 }),
                 _buildQuickAction(
                     'Create\nNotice', Icons.campaign, AppColors.info, () {
-                  Get.toNamed('/create-notice');
+                  Get.toNamed('/notices/create');   // ✅ FIXED
                 }),
                 _buildQuickAction(
                     'Schedule\nMeeting', Icons.event_available, AppColors.secondary, () {
-                  Get.toNamed('/schedule-meeting');
+                  Get.toNamed('/meetings/schedule'); // ✅ FIXED
                 }),
                 _buildQuickAction(
                     'View\nReports', Icons.bar_chart, AppColors.warning, () {
-                  Get.toNamed('/dashboard-report');
+                  Get.toNamed('/reports');          // ✅ FIXED
                 }),
               ],
             ),
@@ -315,56 +368,61 @@ class _CommitteeHomeState extends State<CommitteeHome> {
     );
   }
 
+  // ─── Stat Card ──────────────────────────────────────────
   Widget _buildStatCard(
-      String title, String value, IconData icon, Color color) {
+      String title, String value, IconData icon, Color color, {VoidCallback? onTap}) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.shadow,
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(8),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.shadow,
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: color, size: 20),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 10),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  // ─── Quick Action ──────────────────────────────────────
   Widget _buildQuickAction(
       String label, IconData icon, Color color, VoidCallback onTap) {
     return GestureDetector(
@@ -411,6 +469,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
     );
   }
 
+  // ─── Section Header ────────────────────────────────────
   Widget _buildSectionHeader(String title, VoidCallback onViewAll) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -438,8 +497,9 @@ class _CommitteeHomeState extends State<CommitteeHome> {
     );
   }
 
+  // ─── Complaint Tile ─────────────────────────────────────
   Widget _buildComplaintTile(Map<String, dynamic> complaint) {
-    final status = complaint['status'] ?? 'pending';
+    final String status = complaint['status'] as String? ?? 'pending';
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
@@ -465,7 +525,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  complaint['title'] ?? 'Untitled',
+                  complaint['title'] as String? ?? 'Untitled',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -476,7 +536,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Flat ${complaint['flat_number'] ?? ''} - ${AppHelpers.timeAgo(complaint['created_at'])}',
+                  'Flat ${complaint['flat_number'] as String? ?? ''} - ${AppHelpers.timeAgo(complaint['created_at'] as String?)}',
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.textSecondary),
                 ),
@@ -490,7 +550,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              status.capitalizeFirst ?? status,
+              capitalizeStr(status),
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -503,6 +563,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
     );
   }
 
+  // ─── Meeting Tile ──────────────────────────────────────
   Widget _buildMeetingTile(Map<String, dynamic> meeting) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -528,7 +589,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  meeting['title'] ?? 'Meeting',
+                  meeting['title'] as String? ?? 'Meeting',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -537,7 +598,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${AppHelpers.formatDate(meeting['date'])} - ${meeting['venue'] ?? ''}',
+                  '${AppHelpers.formatDate(meeting['date'] as String?)} - ${meeting['venue'] as String? ?? ''}',
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.textSecondary),
                 ),
@@ -551,7 +612,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              meeting['type'] ?? 'General',
+              meeting['type'] as String? ?? 'General',
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -564,6 +625,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
     );
   }
 
+  // ─── Empty State ────────────────────────────────────────
   Widget _buildEmptyState(String message) {
     return Container(
       padding: const EdgeInsets.all(24),
@@ -580,6 +642,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
     );
   }
 
+  // ─── Tabs ──────────────────────────────────────────────
   Widget _buildResidentsTab() {
     return Center(
       child: Column(
@@ -607,7 +670,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
               size: 48, color: AppColors.textHint),
           const SizedBox(height: 12),
           ElevatedButton(
-            onPressed: () => Get.toNamed('/billing-dashboard'),
+            onPressed: () => Get.toNamed('/billing'),
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent),
             child: const Text('View Billing',
                 style: TextStyle(color: Colors.white)),
@@ -634,5 +697,128 @@ class _CommitteeHomeState extends State<CommitteeHome> {
         ],
       ),
     );
+  }
+
+  // ─── Pending Approvals Dialog ──────────────────────────
+  Future<void> _showPendingRequests() async {
+    try {
+      // API call: Fetch all pending move requests from the server
+      // to display in a dialog for approval/rejection.
+      final response = await ApiClient.get('move-requests', params: {'status': 'pending'});
+      final List<dynamic> pendingList = response['data'] ?? [];
+
+      if (pendingList.isEmpty) {
+        AppHelpers.showInfo('No pending requests');
+        return;
+      }
+
+      Get.dialog(
+        Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Container(
+            width: double.maxFinite,
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Pending Move Requests',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const Divider(),
+                Expanded(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: pendingList.length,
+                    itemBuilder: (ctx, index) => _buildPendingRequestTile(pendingList[index]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      AppHelpers.showError('Failed to load pending requests');
+    }
+  }
+
+  Widget _buildPendingRequestTile(Map<String, dynamic> request) {
+    final String flat = request['flat_number'] as String? ?? '';
+    final String type = request['resident_type'] as String? ?? '';
+    final int id = request['id'] as int? ?? 0;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.home, size: 16, color: AppColors.textSecondary),
+                const SizedBox(width: 6),
+                Text('Flat $flat', style: const TextStyle(fontWeight: FontWeight.w600)),
+                const Spacer(),
+                StatusBadge(status: 'pending'),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Type: ${capitalizeStr(type)}',
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _approveRejectRequest(id, 'approved'),
+                    icon: const Icon(Icons.check_circle, size: 16),
+                    label: const Text('Approve'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.success,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _approveRejectRequest(id, 'rejected'),
+                    icon: const Icon(Icons.cancel, size: 16),
+                    label: const Text('Reject'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _approveRejectRequest(int requestId, String status) async {
+    try {
+      // API call: Send the approval or rejection decision for a specific move request.
+      final response = await ApiClient.put('move-requests/$requestId/status', body: {'status': status});
+      if (response['success'] == true) {
+        AppHelpers.showSuccess('Request $status');
+        Get.back();
+        _loadDashboard();
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Failed to update');
+      }
+    } catch (e) {
+      AppHelpers.showError('Failed to update request');
+    }
   }
 }

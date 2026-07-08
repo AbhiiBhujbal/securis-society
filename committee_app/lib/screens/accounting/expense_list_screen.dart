@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
 class ExpenseListScreen extends StatefulWidget {
@@ -26,16 +25,17 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
     _loadExpenses();
   }
 
+  // ✅ API CALL - accounting module use kar rahe hain
   Future<void> _loadExpenses() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/expenses');
+      final response = await ApiClient.get('accounting/expenses');
       setState(() {
         _expenses = response['data'] ?? [];
         _applyFilter();
       });
     } catch (e) {
-      AppHelpers.showError('Failed to load expenses');
+      Get.snackbar('Error', 'Failed to load expenses');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -56,10 +56,10 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
         0, (sum, e) => sum + ((e['amount'] ?? 0) as num).toDouble());
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
         title: const Text('Expenses'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: Colors.blue.shade700,
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
@@ -75,16 +75,15 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
           await Get.toNamed('/add-expense');
           _loadExpenses();
         },
-        backgroundColor: AppColors.accent,
+        backgroundColor: Colors.blue.shade700,
         child: const Icon(Icons.add, color: Colors.white),
       ),
       body: Column(
         children: [
-          // Total banner
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
-            color: AppColors.primary.withOpacity(0.05),
+            color: Colors.blue.shade50,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -92,19 +91,18 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary)),
-                Text(AppHelpers.formatCurrency(total),
+                        color: Colors.grey)),
+                Text('₹${total.toStringAsFixed(2)}',
                     style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.error)),
+                        color: Colors.red)),
               ],
             ),
           ),
-          // Category filter
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: AppColors.surface,
+            color: Colors.white,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -121,8 +119,8 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                           horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
                         color: selected
-                            ? AppColors.primary
-                            : AppColors.background,
+                            ? Colors.blue.shade700
+                            : Colors.grey.shade200,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -130,9 +128,7 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: selected
-                              ? Colors.white
-                              : AppColors.textSecondary,
+                          color: selected ? Colors.white : Colors.grey.shade700,
                         ),
                       ),
                     ),
@@ -145,28 +141,27 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filtered.isEmpty
-                    ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.account_balance_outlined,
-                                size: 56, color: AppColors.textHint),
-                            SizedBox(height: 12),
-                            Text('No expenses found',
-                                style:
-                                    TextStyle(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadExpenses,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) =>
-                              _buildExpenseTile(_filtered[i]),
-                        ),
-                      ),
+                ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.account_balance_outlined,
+                      size: 56, color: Colors.grey),
+                  SizedBox(height: 12),
+                  Text('No expenses found',
+                      style: TextStyle(color: Colors.grey)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadExpenses,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (_, i) =>
+                    _buildExpenseTile(_filtered[i]),
+              ),
+            ),
           ),
         ],
       ),
@@ -178,20 +173,19 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
+        boxShadow: [BoxShadow(color: Colors.grey.shade200, blurRadius: 4)],
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.error.withOpacity(0.12),
+              color: Colors.red.shade50,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.receipt_long,
-                color: AppColors.error, size: 20),
+            child: const Icon(Icons.receipt_long, color: Colors.red, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -202,26 +196,26 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
                     style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
+                        color: Colors.black87)),
                 const SizedBox(height: 3),
                 Text(
-                  '${(expense['category'] ?? '').toString().capitalizeFirst} - ${AppHelpers.formatDate(expense['date'])}',
+                  '${(expense['category'] ?? '').toString().capitalizeFirst} - ${expense['date']?.toString().split('T')[0] ?? ''}',
                   style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary),
+                      fontSize: 12, color: Colors.grey),
                 ),
                 if (expense['vendor_name'] != null)
                   Text('Vendor: ${expense['vendor_name']}',
                       style: const TextStyle(
-                          fontSize: 11, color: AppColors.textHint)),
+                          fontSize: 11, color: Colors.grey)),
               ],
             ),
           ),
           Text(
-            AppHelpers.formatCurrency(expense['amount']),
+            '₹${(expense['amount'] ?? 0).toStringAsFixed(2)}',
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: AppColors.error),
+                color: Colors.red),
           ),
         ],
       ),

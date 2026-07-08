@@ -95,16 +95,20 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  // ─── FIXED ROW ────────────────────────────────
                   Row(
                     children: [
                       Expanded(
                         flex: 2,
                         child: DropdownButtonFormField<int>(
                           value: _selectedMonth,
+                          isDense: true, // ✅ reduces vertical padding
                           decoration: InputDecoration(
                             labelText: 'Month',
                             filled: true,
                             fillColor: AppColors.background,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8), // ✅ less horizontal padding
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide.none,
@@ -124,14 +128,17 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8), // ✅ reduced gap
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           value: _selectedYear,
+                          isDense: true,
                           decoration: InputDecoration(
                             labelText: 'Year',
                             filled: true,
                             fillColor: AppColors.background,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide.none,
@@ -159,9 +166,9 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                       onPressed: _isPreviewing ? null : _previewBills,
                       icon: _isPreviewing
                           ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2))
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.preview),
                       label: const Text('Preview Bills'),
                       style: OutlinedButton.styleFrom(
@@ -249,10 +256,10 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                         onPressed: _isLoading ? null : _generateBills,
                         icon: _isLoading
                             ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white))
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
                             : const Icon(Icons.receipt_long),
                         label: Text(
                           _isLoading ? 'Generating...' : 'Generate Bills',
@@ -284,7 +291,7 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
         children: [
           Text(label,
               style:
-                  const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+              const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
           Text(
             value,
             style: TextStyle(

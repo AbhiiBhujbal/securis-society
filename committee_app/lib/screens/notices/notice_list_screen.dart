@@ -15,6 +15,12 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
   bool _isLoading = true;
   List<dynamic> _notices = [];
 
+  // ✅ Helper method to capitalize first letter
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -22,13 +28,17 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
   }
 
   Future<void> _loadNotices() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final response = await ApiClient.get('committee/notices');
+      if (!mounted) return;
       setState(() => _notices = response['data'] ?? []);
     } catch (e) {
+      if (!mounted) return;
       AppHelpers.showError('Failed to load notices');
     } finally {
+      if (!mounted) return;
       setState(() => _isLoading = false);
     }
   }
@@ -46,7 +56,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
             onPressed: () => Get.back(result: true),
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             child:
-                const Text('Delete', style: TextStyle(color: Colors.white)),
+            const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -56,7 +66,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
       final response = await ApiClient.delete('committee/notices/$id');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Notice deleted');
-        _loadNotices();
+        await _loadNotices();
       }
     } catch (e) {
       AppHelpers.showError('Failed to delete notice');
@@ -90,8 +100,8 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          await Get.toNamed('/create-notice');
-          _loadNotices();
+          await Get.toNamed('/notices/create'); // ✅ FIXED ROUTE
+          if (mounted) _loadNotices();
         },
         backgroundColor: AppColors.accent,
         child: const Icon(Icons.add, color: Colors.white),
@@ -99,32 +109,35 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _notices.isEmpty
-              ? const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.campaign_outlined,
-                          size: 56, color: AppColors.textHint),
-                      SizedBox(height: 12),
-                      Text('No notices yet',
-                          style: TextStyle(color: AppColors.textSecondary)),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _loadNotices,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _notices.length,
-                    itemBuilder: (_, i) => _buildNoticeTile(_notices[i]),
-                  ),
-                ),
+          ? const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.campaign_outlined,
+                size: 56, color: AppColors.textHint),
+            SizedBox(height: 12),
+            Text('No notices yet',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ],
+        ),
+      )
+          : RefreshIndicator(
+        onRefresh: _loadNotices,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: _notices.length,
+          itemBuilder: (_, i) => _buildNoticeTile(_notices[i]),
+        ),
+      ),
     );
   }
 
   Widget _buildNoticeTile(Map<String, dynamic> notice) {
     final type = notice['type'] ?? 'general';
     final typeColor = _getTypeColor(type);
+
+    // ✅ FIX: manually capitalize type using helper
+    final displayType = _capitalize(type);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -143,13 +156,13 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
               children: [
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: typeColor.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    type.capitalizeFirst ?? type,
+                    displayType, // ✅ FIXED
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -166,8 +179,10 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
                 PopupMenuButton<String>(
                   onSelected: (val) {
                     if (val == 'edit') {
-                      Get.toNamed('/create-notice', arguments: notice)
-                          ?.then((_) => _loadNotices());
+                      Get.toNamed('/notices/create', arguments: notice)
+                          ?.then((_) {
+                        if (mounted) _loadNotices();
+                      });
                     } else if (val == 'delete') {
                       _deleteNotice(notice['id']);
                     }

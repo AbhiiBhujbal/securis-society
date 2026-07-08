@@ -58,21 +58,38 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
         _selectedTime.hour,
         _selectedTime.minute,
       );
+      // ✅ MySQL DATETIME format: YYYY-MM-DD HH:MM:SS
+      final formattedDate =
+          '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')} '
+          '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}:00';
+
+      print('📤 Sending: ${{
+        'title': _titleController.text.trim(),
+        'meeting_type': _type,
+        'meeting_date': formattedDate,
+        'venue': _venueController.text.trim(),
+        'agenda': _agendaController.text.trim(),
+      }}');
+
       final response = await ApiClient.post('committee/meetings', body: {
         'title': _titleController.text.trim(),
-        'type': _type,
-        'date': dateTime.toIso8601String(),
+        'meeting_type': _type,
+        'meeting_date': formattedDate,
         'venue': _venueController.text.trim(),
         'agenda': _agendaController.text.trim(),
       });
+
+      print('📥 Response: $response');
+
       if (response['success'] == true) {
-        AppHelpers.showSuccess('Meeting scheduled');
-        Get.back();
+        AppHelpers.showSuccess('Meeting scheduled successfully');
+        Get.back(result: true);
       } else {
-        AppHelpers.showError(response['message'] ?? 'Failed to schedule');
+        AppHelpers.showError(response['message'] ?? 'Failed to schedule meeting');
       }
     } catch (e) {
-      AppHelpers.showError('Failed to schedule meeting');
+      print('❌ Error: $e');
+      AppHelpers.showError('Failed to schedule meeting: $e');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -106,7 +123,7 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                 TextFormField(
                   controller: _titleController,
                   decoration: InputDecoration(
-                    labelText: 'Meeting Title',
+                    labelText: 'Meeting Title *',
                     filled: true,
                     fillColor: AppColors.background,
                     border: OutlineInputBorder(
@@ -115,15 +132,19 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                     ),
                   ),
                   validator: (v) =>
-                      v == null || v.isEmpty ? 'Title is required' : null,
+                  v == null || v.isEmpty ? 'Title is required' : null,
                 ),
                 const SizedBox(height: 14),
+
                 // Type
-                const Text('Meeting Type',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
+                const Text(
+                  'Meeting Type',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -136,6 +157,7 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
+
                 // Date & Time
                 Row(
                   children: [
@@ -197,11 +219,12 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
+
                 // Venue
                 TextFormField(
                   controller: _venueController,
                   decoration: InputDecoration(
-                    labelText: 'Venue',
+                    labelText: 'Venue *',
                     filled: true,
                     fillColor: AppColors.background,
                     border: OutlineInputBorder(
@@ -210,9 +233,10 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                     ),
                   ),
                   validator: (v) =>
-                      v == null || v.isEmpty ? 'Venue is required' : null,
+                  v == null || v.isEmpty ? 'Venue is required' : null,
                 ),
                 const SizedBox(height: 14),
+
                 // Agenda
                 TextFormField(
                   controller: _agendaController,
@@ -230,6 +254,8 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
+
+                // Submit button
                 SizedBox(
                   width: double.infinity,
                   height: 52,
@@ -237,13 +263,19 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
                     onPressed: _isLoading ? null : _scheduleMeeting,
                     icon: _isLoading
                         ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
                         : const Icon(Icons.event_available),
                     label: Text(
-                        _isLoading ? 'Scheduling...' : 'Schedule Meeting'),
+                      _isLoading ? 'Scheduling...' : 'Schedule Meeting',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.accent,
                       foregroundColor: Colors.white,

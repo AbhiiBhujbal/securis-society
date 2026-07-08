@@ -1,6 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:mime/mime.dart';
+import 'package:http_parser/http_parser.dart';
 import '../../api/api_client.dart';
+import '../../api/api_config.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
@@ -16,7 +22,7 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
   final _titleController = TextEditingController();
   String _category = 'circular';
   bool _isLoading = false;
-  String? _selectedFileName;
+  PlatformFile? _selectedFile;
 
   final List<Map<String, dynamic>> _categories = [
     {'value': 'rules', 'label': 'Rules & Regulations', 'icon': Icons.gavel},
@@ -34,29 +40,78 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
   }
 
   Future<void> _pickFile() async {
-    // File picker integration
-    setState(() => _selectedFileName = 'document.pdf');
-    AppHelpers.showInfo('File picker - select document');
+    final result = await FilePicker.platform.pickFiles(
+      allowMultiple: false,
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'],
+    );
+    if (result != null) {
+      setState(() => _selectedFile = result.files.first);
+    }
   }
 
   Future<void> _uploadDocument() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedFile == null) {
+      AppHelpers.showError('Please select a file');
+      return;
+    }
+
     setState(() => _isLoading = true);
+
     try {
-      final response = await ApiClient.post('committee/documents', body: {
-        'title': _titleController.text.trim(),
-        'category': _category,
+      final String baseUrl = ApiConfig.baseUrl;
+      final Uri uri = Uri.parse('$baseUrl/committee/documents');
+
+      final request = http.MultipartRequest('POST', uri);
+
+      final token = ApiClient.token;
+      // 🔥 DEBUG: check token
+      print('Token: $token');
+      if (token == null || token.isEmpty) {
+        AppHelpers.showError('Please login again');
+        Get.offAllNamed('/login');
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      request.headers.addAll({
+        'Authorization': 'Bearer $token',
+        'Accept': 'application/json',
       });
-      if (response['success'] == true) {
-        AppHelpers.showSuccess('Document uploaded');
-        Get.back();
+
+      request.fields['title'] = _titleController.text.trim();
+      request.fields['category'] = _category;
+
+      final filePath = _selectedFile!.path!;
+      final mimeType = lookupMimeType(filePath) ?? 'application/octet-stream';
+      final file = await http.MultipartFile.fromPath(
+        'file',
+        filePath,
+        contentType: MediaType.parse(mimeType),
+      );
+      request.files.add(file);
+
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+
+      print('Response status: ${response.statusCode}');
+      print('Response body: ${response.body}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        AppHelpers.showSuccess('Document uploaded successfully');
+        if (mounted) Get.back(result: true);
       } else {
-        AppHelpers.showError(response['message'] ?? 'Upload failed');
+        final body = jsonDecode(response.body);
+        AppHelpers.showError(body['message'] ?? 'Upload failed');
+        if (mounted) setState(() => _isLoading = false);
       }
     } catch (e) {
-      AppHelpers.showError('Failed to upload document');
+      print('Upload error: $e');
+      AppHelpers.showError('Failed to upload: $e');
+      if (mounted) setState(() => _isLoading = false);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -84,7 +139,6 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Title
                 TextFormField(
                   controller: _titleController,
                   decoration: InputDecoration(
@@ -97,10 +151,9 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
                     ),
                   ),
                   validator: (v) =>
-                      v == null || v.isEmpty ? 'Title is required' : null,
+                  v == null || v.isEmpty ? 'Title is required' : null,
                 ),
                 const SizedBox(height: 14),
-                // Category
                 const Text('Category',
                     style: TextStyle(
                         fontSize: 14,
@@ -155,7 +208,6 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
                   }).toList(),
                 ),
                 const SizedBox(height: 20),
-                // File picker
                 GestureDetector(
                   onTap: _pickFile,
                   child: Container(
@@ -170,23 +222,25 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
                     child: Column(
                       children: [
                         Icon(
-                          _selectedFileName != null
+                          _selectedFile != null
                               ? Icons.check_circle
                               : Icons.cloud_upload_outlined,
                           size: 40,
-                          color: _selectedFileName != null
+                          color: _selectedFile != null
                               ? AppColors.success
                               : AppColors.textHint,
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          _selectedFileName ?? 'Tap to select a file',
+                          _selectedFile != null
+                              ? _selectedFile!.name
+                              : 'Tap to select a file',
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: _selectedFileName != null
+                            fontWeight: _selectedFile != null
                                 ? FontWeight.w600
                                 : FontWeight.normal,
-                            color: _selectedFileName != null
+                            color: _selectedFile != null
                                 ? AppColors.textPrimary
                                 : AppColors.textHint,
                           ),
@@ -209,10 +263,10 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
                     onPressed: _isLoading ? null : _uploadDocument,
                     icon: _isLoading
                         ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
                         : const Icon(Icons.upload),
                     label: Text(_isLoading ? 'Uploading...' : 'Upload'),
                     style: ElevatedButton.styleFrom(

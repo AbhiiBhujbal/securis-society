@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../api/api_client.dart';
+import '../../api/api_config.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
@@ -18,6 +20,11 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     'rules', 'bylaws', 'circular', 'minutes', 'financial', 'other'
   ];
 
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -25,23 +32,54 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
   }
 
   Future<void> _loadDocuments() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final response = await ApiClient.get('committee/documents');
-      final docs = response['data'] ?? [];
+      if (!mounted) return;
+      final List<dynamic> docs = (response['data'] as List?) ?? [];
       final Map<String, List<dynamic>> grouped = {};
       for (final cat in _categories) {
         grouped[cat] = [];
       }
       for (final doc in docs) {
-        final cat = doc['category'] ?? 'other';
+        final cat = (doc['category'] as String?) ?? 'other';
         grouped.putIfAbsent(cat, () => []).add(doc);
       }
       setState(() => _grouped = grouped);
     } catch (e) {
+      debugPrint('Load docs error: $e');
+      if (!mounted) return;
+      setState(() {
+        _grouped = {};
+        for (final cat in _categories) {
+          _grouped[cat] = [];
+        }
+      });
       AppHelpers.showError('Failed to load documents');
     } finally {
+      if (!mounted) return;
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _viewDocument(String filePath) async {
+    if (filePath == null || filePath.isEmpty) {
+      AppHelpers.showError('File path not available');
+      return;
+    }
+    String base = ApiConfig.baseUrl;
+    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+    if (base.endsWith('/api/v1')) {
+      base = base.substring(0, base.length - 7);
+    } else if (base.endsWith('/api/v1/')) {
+      base = base.substring(0, base.length - 8);
+    }
+    final url = filePath.startsWith('http') ? filePath : '$base$filePath';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } else {
+      AppHelpers.showError('Cannot open file');
     }
   }
 
@@ -67,7 +105,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
       final response = await ApiClient.delete('committee/documents/$id');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Document deleted');
-        _loadDocuments();
+        await _loadDocuments();
       }
     } catch (e) {
       AppHelpers.showError('Failed to delete');
@@ -108,8 +146,8 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          await Get.toNamed('/upload-document');
-          _loadDocuments();
+          final result = await Get.toNamed('/documents/upload');
+          if (result == true && mounted) _loadDocuments();
         },
         backgroundColor: AppColors.accent,
         child: const Icon(Icons.upload_file, color: Colors.white),
@@ -117,41 +155,43 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: _loadDocuments,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: _grouped.entries
-                    .where((e) => e.value.isNotEmpty)
-                    .map((entry) => _buildCategorySection(
-                        entry.key, entry.value))
-                    .toList()
-                  ..addAll([
-                    if (_grouped.values.every((v) => v.isEmpty))
-                      const SizedBox(
-                        height: 300,
-                        child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.folder_off,
-                                  size: 56, color: AppColors.textHint),
-                              SizedBox(height: 12),
-                              Text('No documents uploaded',
-                                  style: TextStyle(
-                                      color: AppColors.textSecondary)),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ]),
-              ),
+        onRefresh: _loadDocuments,
+        child: _buildContent(),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    final bool hasData = _grouped.values.any((list) => list.isNotEmpty);
+    if (!hasData) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.folder_off, size: 56, color: AppColors.textHint),
+            SizedBox(height: 12),
+            Text(
+              'No documents uploaded',
+              style: TextStyle(color: AppColors.textSecondary),
             ),
+          ],
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: _grouped.entries
+          .where((e) => e.value.isNotEmpty)
+          .map((entry) => _buildCategorySection(entry.key, entry.value))
+          .toList(),
     );
   }
 
   Widget _buildCategorySection(String category, List<dynamic> docs) {
     final color = _getCategoryColor(category);
     final icon = _getCategoryIcon(category);
+    final displayCategory = _capitalize(category);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,7 +201,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
             Icon(icon, size: 18, color: color),
             const SizedBox(width: 8),
             Text(
-              category.capitalizeFirst ?? category,
+              displayCategory,
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -224,7 +264,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  AppHelpers.formatDate(doc['uploaded_at']),
+                  AppHelpers.formatDate(doc['created_at'] ?? doc['uploaded_at']),
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.textSecondary),
                 ),
@@ -233,6 +273,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
           ),
           PopupMenuButton<String>(
             onSelected: (val) {
+              if (val == 'view') _viewDocument(doc['file_path'] ?? '');
               if (val == 'delete') _deleteDocument(doc['id']);
             },
             itemBuilder: (_) => [

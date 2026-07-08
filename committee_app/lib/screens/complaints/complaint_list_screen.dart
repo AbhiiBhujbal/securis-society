@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+import '../../screens/complaints/complaint_categories_screen.dart';
 
 class ComplaintListScreen extends StatefulWidget {
   const ComplaintListScreen({super.key});
@@ -62,6 +63,11 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
     }).toList();
   }
 
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -74,7 +80,7 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.category),
-            onPressed: () => Get.toNamed('/complaint-categories'),
+            onPressed: () => Get.to(() => const ComplaintCategoriesScreen()), // ✅ FIX
             tooltip: 'Categories',
           ),
         ],
@@ -92,7 +98,7 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                     hintText: 'Search complaints...',
                     hintStyle: const TextStyle(color: AppColors.textHint),
                     prefixIcon:
-                        const Icon(Icons.search, color: AppColors.textHint),
+                    const Icon(Icons.search, color: AppColors.textHint),
                     filled: true,
                     fillColor: AppColors.background,
                     border: OutlineInputBorder(
@@ -104,7 +110,6 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                   onChanged: (_) => setState(() => _applyFilters()),
                 ),
                 const SizedBox(height: 12),
-                // Status filters
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -118,9 +123,9 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                       }),
                       const SizedBox(width: 8),
                       _buildChip('In Progress', _statusFilter == 'in_progress',
-                          () {
-                        setState(() { _statusFilter = 'in_progress'; _applyFilters(); });
-                      }),
+                              () {
+                            setState(() { _statusFilter = 'in_progress'; _applyFilters(); });
+                          }),
                       const SizedBox(width: 8),
                       _buildChip('Resolved', _statusFilter == 'resolved', () {
                         setState(() { _statusFilter = 'resolved'; _applyFilters(); });
@@ -133,7 +138,6 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Priority filters
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -157,28 +161,28 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filtered.isEmpty
-                    ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.check_circle_outline,
-                                size: 56, color: AppColors.textHint),
-                            SizedBox(height: 12),
-                            Text('No complaints found',
-                                style:
-                                    TextStyle(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadComplaints,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) =>
-                              _buildComplaintTile(_filtered[i]),
-                        ),
-                      ),
+                ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle_outline,
+                      size: 56, color: AppColors.textHint),
+                  SizedBox(height: 12),
+                  Text('No complaints found',
+                      style:
+                      TextStyle(color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadComplaints,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (_, i) =>
+                    _buildComplaintTile(_filtered[i]),
+              ),
+            ),
           ),
         ],
       ),
@@ -240,6 +244,12 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
   Widget _buildComplaintTile(Map<String, dynamic> complaint) {
     final status = complaint['status'] ?? 'open';
     final priority = complaint['priority'] ?? 'medium';
+
+    String displayStatus = status.replaceAll('_', ' ');
+    if (displayStatus.isNotEmpty) {
+      displayStatus = _capitalize(displayStatus);
+    }
+
     return GestureDetector(
       onTap: () => Get.toNamed('/complaint-detail', arguments: complaint),
       child: Container(
@@ -275,13 +285,13 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                 ),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppHelpers.getStatusBgColor(status),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    status.replaceAll('_', ' ').capitalizeFirst ?? status,
+                    displayStatus,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

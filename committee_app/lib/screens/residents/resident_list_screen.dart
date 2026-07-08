@@ -4,6 +4,11 @@ import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
+String capitalize(String? str) {
+  if (str == null || str.isEmpty) return '';
+  return str[0].toUpperCase() + str.substring(1);
+}
+
 class ResidentListScreen extends StatefulWidget {
   const ResidentListScreen({super.key});
 
@@ -45,7 +50,16 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
         _applyFilters();
       });
     } catch (e) {
-      AppHelpers.showError('Failed to load residents');
+      try {
+        final response = await ApiClient.get('committee/residents');
+        setState(() {
+          _residents = response['data'] ?? [];
+          _towers = [];
+          _applyFilters();
+        });
+      } catch (e2) {
+        AppHelpers.showError('Failed to load residents');
+      }
     } finally {
       setState(() => _isLoading = false);
     }
@@ -80,7 +94,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.pending_actions),
-            onPressed: () => Get.toNamed('/pending-approvals'),
+            onPressed: () => Get.toNamed('/residents/pending'),
             tooltip: 'Pending Approvals',
           ),
         ],
@@ -110,48 +124,40 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
                   onChanged: (_) => setState(() => _applyFilters()),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildFilterChip(
-                          'All', _statusFilter == 'all', () {
+                // ─── FIX: Horizontal scrollable filter chips ───
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildFilterChip('All', _statusFilter == 'all', () {
                         setState(() {
                           _statusFilter = 'all';
                           _applyFilters();
                         });
                       }),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterChip(
-                          'Approved', _statusFilter == 'approved', () {
+                      const SizedBox(width: 8),
+                      _buildFilterChip('Approved', _statusFilter == 'approved', () {
                         setState(() {
                           _statusFilter = 'approved';
                           _applyFilters();
                         });
                       }),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterChip(
-                          'Pending', _statusFilter == 'pending', () {
+                      const SizedBox(width: 8),
+                      _buildFilterChip('Pending', _statusFilter == 'pending', () {
                         setState(() {
                           _statusFilter = 'pending';
                           _applyFilters();
                         });
                       }),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterChip(
-                          'Blocked', _statusFilter == 'blocked', () {
+                      const SizedBox(width: 8),
+                      _buildFilterChip('Blocked', _statusFilter == 'blocked', () {
                         setState(() {
                           _statusFilter = 'blocked';
                           _applyFilters();
                         });
                       }),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 if (_towers.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -175,27 +181,27 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filtered.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.people_outline,
-                                size: 56, color: AppColors.textHint),
-                            const SizedBox(height: 12),
-                            const Text('No residents found',
-                                style: TextStyle(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadResidents,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) =>
-                              _buildResidentTile(_filtered[i]),
-                        ),
-                      ),
+                ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.people_outline,
+                      size: 56, color: AppColors.textHint),
+                  const SizedBox(height: 12),
+                  const Text('No residents found',
+                      style: TextStyle(color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadResidents,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (_, i) =>
+                    _buildResidentTile(_filtered[i]),
+              ),
+            ),
           ),
         ],
       ),
@@ -206,19 +212,20 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), // added horizontal padding
         decoration: BoxDecoration(
           color: selected ? AppColors.primary : AppColors.background,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.divider,
+          ),
         ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : AppColors.textSecondary,
-            ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textSecondary,
           ),
         ),
       ),
@@ -257,7 +264,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
   Widget _buildResidentTile(Map<String, dynamic> resident) {
     final status = resident['status'] ?? 'pending';
     return GestureDetector(
-      onTap: () => Get.toNamed('/resident-detail', arguments: resident),
+      onTap: () => Get.toNamed('/residents/detail', arguments: resident),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -308,7 +315,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                status.capitalizeFirst ?? status,
+                capitalize(status),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,

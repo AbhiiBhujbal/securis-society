@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
+// ---------- CONTROLLERS ----------
 import 'controllers/auth_controller.dart';
 import 'controllers/home_controller.dart';
 import 'controllers/resident_controller.dart';
@@ -10,7 +11,9 @@ import 'controllers/billing_controller.dart';
 import 'controllers/complaint_controller.dart';
 import 'controllers/notice_controller.dart';
 import 'controllers/meeting_controller.dart';
+import 'controllers/setting_controller.dart';
 
+// ---------- SCREENS ----------
 import 'screens/splash/splash_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/otp_screen.dart';
@@ -36,7 +39,7 @@ import 'screens/documents/document_list_screen.dart';
 import 'screens/documents/upload_document_screen.dart';
 import 'screens/facilities/facility_list_screen.dart';
 import 'screens/facilities/booking_requests_screen.dart';
-import 'screens/visitors/visitor_overview_screen.dart';
+import 'screens/visitors/visitor_overview_screen.dart';   // ✅ Single import
 import 'screens/parking/parking_management_screen.dart';
 import 'screens/parking/violations_screen.dart';
 import 'screens/vendors/vendor_list_screen.dart';
@@ -48,7 +51,9 @@ import 'screens/reports/dashboard_report_screen.dart';
 import 'screens/reports/revenue_report_screen.dart';
 import 'screens/reports/complaint_report_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/settings/settings_screen.dart';
 
+// ---------- UTILS ----------
 import 'utils/app_theme.dart';
 
 void main() async {
@@ -72,6 +77,7 @@ class InitialBinding extends Bindings {
   @override
   void dependencies() {
     Get.put(AuthController(), permanent: true);
+    Get.put(SettingsController(), permanent: true);
   }
 }
 
@@ -88,13 +94,21 @@ class SecurisCommitteeApp extends StatelessWidget {
       themeMode: ThemeMode.light,
       initialBinding: InitialBinding(),
       initialRoute: '/',
+      unknownRoute: GetPage(
+        name: '/not-found',
+        page: () => Scaffold(
+          body: Center(
+            child: Text('Route not found: ${Get.currentRoute}'),
+          ),
+        ),
+      ),
       getPages: [
-        // Splash & Auth
+        // ---------- SPLASH & AUTH ----------
         GetPage(name: '/', page: () => const SplashScreen()),
         GetPage(name: '/login', page: () => const LoginScreen()),
         GetPage(name: '/otp', page: () => const OtpScreen()),
 
-        // Home
+        // ---------- HOME ----------
         GetPage(
           name: '/home',
           page: () => const CommitteeHome(),
@@ -103,7 +117,7 @@ class SecurisCommitteeApp extends StatelessWidget {
           }),
         ),
 
-        // Residents
+        // ---------- RESIDENTS ----------
         GetPage(
           name: '/residents',
           page: () => const ResidentListScreen(),
@@ -122,7 +136,7 @@ class SecurisCommitteeApp extends StatelessWidget {
           }),
         ),
 
-        // Billing
+        // ---------- BILLING ----------
         GetPage(
           name: '/billing',
           page: () => const BillingDashboardScreen(),
@@ -130,12 +144,16 @@ class SecurisCommitteeApp extends StatelessWidget {
             Get.lazyPut(() => BillingController());
           }),
         ),
+        GetPage(name: '/generate-bills', page: () => const GenerateBillsScreen()),
         GetPage(name: '/billing/generate', page: () => const GenerateBillsScreen()),
+        GetPage(name: '/bill-list', page: () => const BillListScreen()),
         GetPage(name: '/billing/list', page: () => const BillListScreen()),
+        GetPage(name: '/record-payment', page: () => const RecordPaymentScreen()),
         GetPage(name: '/billing/record-payment', page: () => const RecordPaymentScreen()),
+        GetPage(name: '/financial-report', page: () => const FinancialReportScreen()),
         GetPage(name: '/billing/report', page: () => const FinancialReportScreen()),
 
-        // Complaints
+        // ---------- COMPLAINTS ----------
         GetPage(
           name: '/complaints',
           page: () => const ComplaintListScreen(),
@@ -146,7 +164,7 @@ class SecurisCommitteeApp extends StatelessWidget {
         GetPage(name: '/complaints/detail', page: () => const ComplaintDetailScreen()),
         GetPage(name: '/complaints/categories', page: () => const ComplaintCategoriesScreen()),
 
-        // Notices & Polls
+        // ---------- NOTICES & POLLS ----------
         GetPage(
           name: '/notices',
           page: () => const NoticeListScreen(),
@@ -157,7 +175,7 @@ class SecurisCommitteeApp extends StatelessWidget {
         GetPage(name: '/notices/create', page: () => const CreateNoticeScreen()),
         GetPage(name: '/polls', page: () => const PollsScreen()),
 
-        // Meetings
+        // ---------- MEETINGS ----------
         GetPage(
           name: '/meetings',
           page: () => const MeetingListScreen(),
@@ -168,37 +186,47 @@ class SecurisCommitteeApp extends StatelessWidget {
         GetPage(name: '/meetings/schedule', page: () => const ScheduleMeetingScreen()),
         GetPage(name: '/meetings/detail', page: () => const MeetingDetailScreen()),
 
-        // Documents
+        // ---------- DOCUMENTS ----------
         GetPage(name: '/documents', page: () => const DocumentListScreen()),
         GetPage(name: '/documents/upload', page: () => const UploadDocumentScreen()),
 
-        // Facilities
+        // ---------- FACILITIES ----------
         GetPage(name: '/facilities', page: () => const FacilityListScreen()),
         GetPage(name: '/facilities/bookings', page: () => const BookingRequestsScreen()),
 
-        // Visitors
+        // ✅---------- VISITORS (BOTH ROUTES) ----------
         GetPage(name: '/visitors', page: () => const VisitorOverviewScreen()),
+        GetPage(name: '/visitor-overview', page: () => const VisitorOverviewScreen()), // alias
 
-        // Parking
+        // ✅---------- PARKING (BOTH ROUTES) ----------
         GetPage(name: '/parking', page: () => const ParkingManagementScreen()),
+        GetPage(name: '/parking-management', page: () => const ParkingManagementScreen()), // alias
         GetPage(name: '/parking/violations', page: () => const ViolationsScreen()),
 
-        // Vendors
+        // ---------- VENDORS ----------
         GetPage(name: '/vendors', page: () => const VendorListScreen()),
         GetPage(name: '/vendors/detail', page: () => const VendorDetailScreen()),
 
-        // Accounting
+        // ---------- ACCOUNTING ----------
+        GetPage(name: '/expenses', page: () => const ExpenseListScreen()),
         GetPage(name: '/accounting/expenses', page: () => const ExpenseListScreen()),
-        GetPage(name: '/accounting/add', page: () => const AddExpenseScreen()),
-        GetPage(name: '/accounting/ledger', page: () => const LedgerScreen()),
+        GetPage(name: '/add-expense', page: () => const AddExpenseScreen()),
+        GetPage(name: '/ledger', page: () => const LedgerScreen()),
 
-        // Reports
+        // ✅---------- REPORTS (BOTH ROUTES) ----------
         GetPage(name: '/reports', page: () => const DashboardReportScreen()),
-        GetPage(name: '/reports/revenue', page: () => const RevenueReportScreen()),
-        GetPage(name: '/reports/complaints', page: () => const ComplaintReportScreen()),
+        GetPage(name: '/dashboard-report', page: () => const DashboardReportScreen()), // alias
+        GetPage(name: '/revenue-report', page: () => const RevenueReportScreen()),
+        GetPage(name: '/complaint-report', page: () => const ComplaintReportScreen()),
 
-        // Profile
+        // ---------- PROFILE ----------
         GetPage(name: '/profile', page: () => const ProfileScreen()),
+
+        // ✅---------- SETTINGS ----------
+        GetPage(name: '/settings', page: () => const SettingsScreen()),
+
+        // ---------- EXTRA ----------
+        GetPage(name: '/complaint-categories', page: () => const ComplaintCategoriesScreen()),
       ],
     );
   }

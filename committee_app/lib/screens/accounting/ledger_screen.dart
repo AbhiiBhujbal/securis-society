@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
 class LedgerScreen extends StatefulWidget {
@@ -22,19 +21,20 @@ class _LedgerScreenState extends State<LedgerScreen> {
     _loadLedger();
   }
 
+  // ✅ API CALL - accounting module
   Future<void> _loadLedger() async {
     setState(() => _isLoading = true);
     try {
       final results = await Future.wait([
-        ApiClient.get('committee/ledger'),
-        ApiClient.get('committee/ledger/summary'),
+        ApiClient.get('accounting/ledger'),
+        ApiClient.get('accounting/ledger/summary'),
       ]);
       setState(() {
         _entries = results[0]['data'] ?? [];
         _summary = results[1]['data'] ?? {};
       });
     } catch (e) {
-      AppHelpers.showError('Failed to load ledger');
+      Get.snackbar('Error', 'Failed to load ledger');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -43,90 +43,87 @@ class _LedgerScreenState extends State<LedgerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
         title: const Text('General Ledger'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: Colors.blue.shade700,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: _loadLedger,
-              child: Column(
+        onRefresh: _loadLedger,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              color: Colors.white,
+              child: Row(
                 children: [
-                  // Summary bar
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    color: AppColors.surface,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _buildSummaryItem(
-                            'Income',
-                            _summary['total_income'] ?? 0,
-                            AppColors.success,
-                            Icons.arrow_downward,
-                          ),
-                        ),
-                        Container(
-                          width: 1,
-                          height: 40,
-                          color: AppColors.divider,
-                        ),
-                        Expanded(
-                          child: _buildSummaryItem(
-                            'Expenses',
-                            _summary['total_expense'] ?? 0,
-                            AppColors.error,
-                            Icons.arrow_upward,
-                          ),
-                        ),
-                        Container(
-                          width: 1,
-                          height: 40,
-                          color: AppColors.divider,
-                        ),
-                        Expanded(
-                          child: _buildSummaryItem(
-                            'Balance',
-                            _summary['balance'] ?? 0,
-                            (_summary['balance'] ?? 0) >= 0
-                                ? AppColors.success
-                                : AppColors.error,
-                            Icons.account_balance_wallet,
-                          ),
-                        ),
-                      ],
+                  Expanded(
+                    child: _buildSummaryItem(
+                      'Income',
+                      _summary['total_income'] ?? 0,
+                      Colors.green,
+                      Icons.arrow_downward,
                     ),
                   ),
-                  // Ledger entries
+                  Container(
+                    width: 1,
+                    height: 40,
+                    color: Colors.grey.shade300,
+                  ),
                   Expanded(
-                    child: _entries.isEmpty
-                        ? const Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.book_outlined,
-                                    size: 56, color: AppColors.textHint),
-                                SizedBox(height: 12),
-                                Text('No ledger entries',
-                                    style: TextStyle(
-                                        color: AppColors.textSecondary)),
-                              ],
-                            ),
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _entries.length,
-                            itemBuilder: (_, i) =>
-                                _buildLedgerEntry(_entries[i]),
-                          ),
+                    child: _buildSummaryItem(
+                      'Expenses',
+                      _summary['total_expense'] ?? 0,
+                      Colors.red,
+                      Icons.arrow_upward,
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 40,
+                    color: Colors.grey.shade300,
+                  ),
+                  Expanded(
+                    child: _buildSummaryItem(
+                      'Balance',
+                      _summary['balance'] ?? 0,
+                      (_summary['balance'] ?? 0) >= 0
+                          ? Colors.green
+                          : Colors.red,
+                      Icons.account_balance_wallet,
+                    ),
                   ),
                 ],
               ),
             ),
+            Expanded(
+              child: _entries.isEmpty
+                  ? const Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.book_outlined,
+                        size: 56, color: Colors.grey),
+                    SizedBox(height: 12),
+                    Text('No ledger entries',
+                        style: TextStyle(color: Colors.grey)),
+                  ],
+                ),
+              )
+                  : ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _entries.length,
+                itemBuilder: (_, i) =>
+                    _buildLedgerEntry(_entries[i]),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -137,13 +134,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
         Icon(icon, size: 16, color: color),
         const SizedBox(height: 4),
         Text(
-          AppHelpers.formatCurrency(amount),
+          '₹${(amount ?? 0).toStringAsFixed(2)}',
           style: TextStyle(
               fontSize: 14, fontWeight: FontWeight.w800, color: color),
         ),
         Text(label,
             style: const TextStyle(
-                fontSize: 11, color: AppColors.textSecondary)),
+                fontSize: 11, color: Colors.grey)),
       ],
     );
   }
@@ -154,22 +151,21 @@ class _LedgerScreenState extends State<LedgerScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
+        boxShadow: [BoxShadow(color: Colors.grey.shade200, blurRadius: 4)],
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: (isIncome ? AppColors.success : AppColors.error)
-                  .withOpacity(0.12),
+              color: (isIncome ? Colors.green : Colors.red).withOpacity(0.12),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
               isIncome ? Icons.arrow_downward : Icons.arrow_upward,
-              color: isIncome ? AppColors.success : AppColors.error,
+              color: isIncome ? Colors.green : Colors.red,
               size: 18,
             ),
           ),
@@ -182,22 +178,22 @@ class _LedgerScreenState extends State<LedgerScreen> {
                     style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
+                        color: Colors.black87)),
                 const SizedBox(height: 2),
                 Text(
-                  '${(entry['category'] ?? '').toString().capitalizeFirst} - ${AppHelpers.formatDate(entry['date'])}',
+                  '${(entry['category'] ?? '').toString().capitalizeFirst} - ${entry['date']?.toString().split('T')[0] ?? ''}',
                   style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary),
+                      fontSize: 12, color: Colors.grey),
                 ),
               ],
             ),
           ),
           Text(
-            '${isIncome ? '+' : '-'} ${AppHelpers.formatCurrency(entry['amount'])}',
+            '${isIncome ? '+' : '-'} ₹${(entry['amount'] ?? 0).toStringAsFixed(2)}',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: isIncome ? AppColors.success : AppColors.error,
+              color: isIncome ? Colors.green : Colors.red,
             ),
           ),
         ],

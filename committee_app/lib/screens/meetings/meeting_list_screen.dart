@@ -18,6 +18,11 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   String _typeFilter = 'all';
   String _statusFilter = 'all';
 
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -25,24 +30,30 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   }
 
   Future<void> _loadMeetings() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final response = await ApiClient.get('committee/meetings');
+      if (!mounted) return;
       setState(() {
         _meetings = response['data'] ?? [];
         _applyFilters();
       });
     } catch (e) {
+      if (!mounted) return;
       AppHelpers.showError('Failed to load meetings');
     } finally {
+      if (!mounted) return;
       setState(() => _isLoading = false);
     }
   }
 
   void _applyFilters() {
     _filtered = _meetings.where((m) {
-      if (_typeFilter != 'all' && m['type'] != _typeFilter) return false;
-      if (_statusFilter != 'all' && m['status'] != _statusFilter) return false;
+      final type = (m['meeting_type'] ?? m['type'] ?? '').toString();
+      final status = (m['status'] ?? '').toString();
+      if (_typeFilter != 'all' && type != _typeFilter) return false;
+      if (_statusFilter != 'all' && status != _statusFilter) return false;
       return true;
     }).toList();
   }
@@ -59,8 +70,8 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          await Get.toNamed('/schedule-meeting');
-          _loadMeetings();
+          await Get.toNamed('/meetings/schedule'); // ✅ FIXED ROUTE
+          if (mounted) _loadMeetings();
         },
         backgroundColor: AppColors.accent,
         child: const Icon(Icons.add, color: Colors.white),
@@ -72,7 +83,6 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
             color: AppColors.surface,
             child: Column(
               children: [
-                // Type filter
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -100,14 +110,15 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Status filter
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
                       _buildStatusChip('All', 'all'),
                       const SizedBox(width: 8),
-                      _buildStatusChip('Upcoming', 'upcoming'),
+                      _buildStatusChip('Scheduled', 'scheduled'),
+                      const SizedBox(width: 8),
+                      _buildStatusChip('In Progress', 'in_progress'),
                       const SizedBox(width: 8),
                       _buildStatusChip('Completed', 'completed'),
                       const SizedBox(width: 8),
@@ -122,28 +133,28 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filtered.isEmpty
-                    ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.event_busy,
-                                size: 56, color: AppColors.textHint),
-                            SizedBox(height: 12),
-                            Text('No meetings found',
-                                style:
-                                    TextStyle(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadMeetings,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) =>
-                              _buildMeetingTile(_filtered[i]),
-                        ),
-                      ),
+                ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.event_busy,
+                      size: 56, color: AppColors.textHint),
+                  SizedBox(height: 12),
+                  Text('No meetings found',
+                      style:
+                      TextStyle(color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadMeetings,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (_, i) =>
+                    _buildMeetingTile(_filtered[i]),
+              ),
+            ),
           ),
         ],
       ),
@@ -194,7 +205,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color:
-                selected ? AppColors.secondary : AppColors.textSecondary,
+            selected ? AppColors.secondary : AppColors.textSecondary,
           ),
         ),
       ),
@@ -202,8 +213,9 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   }
 
   Widget _buildMeetingTile(Map<String, dynamic> meeting) {
-    final type = meeting['type'] ?? 'committee';
-    final status = meeting['status'] ?? 'upcoming';
+    final type = (meeting['meeting_type'] ?? meeting['type'] ?? 'committee').toString();
+    final status = (meeting['status'] ?? 'scheduled').toString();
+    String displayStatus = _capitalize(status.replaceAll('_', ' '));
 
     return GestureDetector(
       onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
@@ -244,7 +256,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        AppHelpers.formatDateTime(meeting['date']),
+                        AppHelpers.formatDateTime(meeting['meeting_date'] ?? meeting['date']),
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.textSecondary),
                       ),
@@ -279,7 +291,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        status.capitalizeFirst ?? status,
+                        displayStatus,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,

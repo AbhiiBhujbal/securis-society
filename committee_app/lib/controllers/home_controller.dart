@@ -60,6 +60,8 @@ class HomeController extends GetxController {
 
   Future<void> _fetchStats() async {
     try {
+      // API call: Fetch dashboard statistics (total residents, pending approvals,
+      // revenue, pending dues, complaints, meetings, flats, staff, overdue payments, etc.)
       final response = await ApiClient.get('${ApiConfig.committee}/dashboard');
 
       if (response['success'] == true && response['data'] != null) {
@@ -83,6 +85,7 @@ class HomeController extends GetxController {
 
   Future<void> _fetchRecentNotices() async {
     try {
+      // API call: Fetch the 5 most recent notices from the server to display on the home screen.
       final response = await ApiClient.get(
         '${ApiConfig.notices}/list',
         params: {'limit': '5'},
@@ -101,6 +104,8 @@ class HomeController extends GetxController {
 
   Future<void> _fetchRecentComplaints() async {
     try {
+      // API call: Fetch the 5 most recent complaints with status 'pending' or 'in_progress'
+      // to show them in the "Recent Complaints" section.
       final response = await ApiClient.get(
         '${ApiConfig.complaints}/list',
         params: {'limit': '5', 'status': 'pending,in_progress'},

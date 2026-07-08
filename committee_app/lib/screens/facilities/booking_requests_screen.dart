@@ -25,7 +25,8 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
   Future<void> _loadRequests() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/facility-bookings',
+      // ✅ CORRECT ENDPOINT: GET /facilities/bookings?status=pending
+      final response = await ApiClient.get('facilities/bookings',
           params: {'status': 'pending'});
       setState(() => _requests = response['data'] ?? []);
     } catch (e) {
@@ -38,14 +39,22 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
   Future<void> _handleAction(String id, String action) async {
     setState(() => _processingIds.add(id));
     try {
-      final response = await ApiClient.post(
-          'committee/facility-bookings/$id/$action', body: {});
-      if (response['success'] == true) {
-        AppHelpers.showSuccess(
-            'Booking ${action == 'approve' ? 'approved' : 'rejected'}');
-        setState(() {
-          _requests.removeWhere((r) => r['id'].toString() == id);
-        });
+      if (action == 'approve') {
+        // PUT /facilities/bookings/{id} with status=approved
+        final response = await ApiClient.put('facilities/bookings/$id',
+            body: {'status': 'approved'});
+        if (response['success'] == true) {
+          AppHelpers.showSuccess('Booking approved');
+          setState(() => _requests.removeWhere((r) => r['id'].toString() == id));
+        }
+      } else if (action == 'reject') {
+        // PUT /facilities/bookings/{id} with status=rejected
+        final response = await ApiClient.put('facilities/bookings/$id',
+            body: {'status': 'rejected'});
+        if (response['success'] == true) {
+          AppHelpers.showSuccess('Booking rejected');
+          setState(() => _requests.removeWhere((r) => r['id'].toString() == id));
+        }
       }
     } catch (e) {
       AppHelpers.showError('Failed to $action booking');
@@ -67,28 +76,28 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _requests.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle_outline,
-                          size: 56,
-                          color: AppColors.success.withOpacity(0.5)),
-                      const SizedBox(height: 12),
-                      const Text('No pending requests',
-                          style: TextStyle(color: AppColors.textSecondary)),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _loadRequests,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _requests.length,
-                    itemBuilder: (_, i) =>
-                        _buildRequestTile(_requests[i]),
-                  ),
-                ),
+          ? Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.check_circle_outline,
+                size: 56,
+                color: AppColors.success.withOpacity(0.5)),
+            const SizedBox(height: 12),
+            const Text('No pending requests',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ],
+        ),
+      )
+          : RefreshIndicator(
+        onRefresh: _loadRequests,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: _requests.length,
+          itemBuilder: (_, i) =>
+              _buildRequestTile(_requests[i]),
+        ),
+      ),
     );
   }
 
@@ -202,10 +211,10 @@ class _BookingRequestsScreenState extends State<BookingRequestsScreen> {
                   ),
                   child: isProcessing
                       ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
                       : const Text('Approve'),
                 ),
               ),

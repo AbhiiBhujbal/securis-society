@@ -17,7 +17,7 @@ class OtpScreen extends StatefulWidget {
 
 class _OtpScreenState extends State<OtpScreen> {
   final List<TextEditingController> _controllers =
-      List.generate(6, (_) => TextEditingController());
+  List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
   bool _isLoading = false;
   bool _isResending = false;
@@ -61,6 +61,23 @@ class _OtpScreenState extends State<OtpScreen> {
 
   String get _otp => _controllers.map((c) => c.text).join();
 
+  // ✅ Generate unique device ID
+  String _getDeviceId() {
+    final storage = GetStorage();
+    String? deviceId = storage.read('device_id');
+
+    if (deviceId == null) {
+      deviceId = 'device_${DateTime.now().millisecondsSinceEpoch}_${DateTime.now().microsecondsSinceEpoch}';
+      storage.write('device_id', deviceId);
+      print('🆕 New Device ID Created: $deviceId');
+    } else {
+      print('📱 Existing Device ID: $deviceId');
+    }
+
+    return deviceId;
+  }
+
+  // ✅ Fixed verify OTP with firebase_uid
   Future<void> _verifyOtp() async {
     if (_otp.length != 6) {
       AppHelpers.showError('Please enter complete OTP');
@@ -68,11 +85,24 @@ class _OtpScreenState extends State<OtpScreen> {
     }
     setState(() => _isLoading = true);
     try {
+      final deviceId = _getDeviceId();
+
+      // Debug print
+      print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      print('📞 Phone: $_phone');
+      print('🔑 OTP: $_otp');
+      print('🆔 Device ID: $deviceId');
+      print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+      // ✅ IMPORTANT: firebase_uid add kiya hai
       final response = await ApiClient.post('auth/verify-otp', body: {
         'phone': _phone,
         'otp': _otp,
         'role': 'committee',
+        'firebase_uid': deviceId,  // ✅ YEH LINE ADD KI HAI
       });
+
+      print('📥 Response: ${response}');
 
       if (response['success'] == true) {
         final data = response['data'] ?? {};
@@ -83,26 +113,35 @@ class _OtpScreenState extends State<OtpScreen> {
         await storage.write(AppConstants.keyUserPhone, _phone);
         await storage.write(AppConstants.keySocietyId, data['society_id']);
         await storage.write(AppConstants.keySocietyName, data['society_name'] ?? '');
+        // Save device ID also
+        await storage.write('device_id', deviceId);
         AppHelpers.showSuccess('Welcome back!');
         Get.offAllNamed('/home');
       } else {
         AppHelpers.showError(response['message'] ?? 'Invalid OTP');
       }
     } catch (e) {
+      print(' Error: $e');
       AppHelpers.showError('Verification failed. Try again.');
     } finally {
       setState(() => _isLoading = false);
     }
   }
 
+  // Fixed resend OTP with firebase_uid
   Future<void> _resendOtp() async {
     if (_resendTimer > 0) return;
     setState(() => _isResending = true);
     try {
+      final deviceId = _getDeviceId();
+
+      // ✅ IMPORTANT: firebase_uid add kiya hai
       final response = await ApiClient.post('auth/send-otp', body: {
         'phone': _phone,
         'role': 'committee',
+        'firebase_uid': deviceId,  // ✅ YEH LINE ADD KI HAI
       });
+
       if (response['success'] == true) {
         AppHelpers.showSuccess('OTP resent successfully');
         _startTimer();
@@ -110,6 +149,7 @@ class _OtpScreenState extends State<OtpScreen> {
         AppHelpers.showError(response['message'] ?? 'Failed to resend OTP');
       }
     } catch (e) {
+      print('❌ Resend Error: $e');
       AppHelpers.showError('Failed to resend OTP');
     } finally {
       setState(() => _isResending = false);
@@ -184,7 +224,7 @@ class _OtpScreenState extends State<OtpScreen> {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.accent, width: 2),
+                        const BorderSide(color: AppColors.accent, width: 2),
                       ),
                       contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     ),
@@ -220,20 +260,20 @@ class _OtpScreenState extends State<OtpScreen> {
                 ),
                 child: _isLoading
                     ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white,
-                        ),
-                      )
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.white,
+                  ),
+                )
                     : const Text(
-                        'Verify OTP',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                  'Verify OTP',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 24),
@@ -241,29 +281,29 @@ class _OtpScreenState extends State<OtpScreen> {
             Center(
               child: _resendTimer > 0
                   ? Text(
-                      'Resend OTP in ${_resendTimer}s',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                    )
+                'Resend OTP in ${_resendTimer}s',
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textSecondary,
+                ),
+              )
                   : TextButton(
-                      onPressed: _isResending ? null : _resendOtp,
-                      child: _isResending
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text(
-                              'Resend OTP',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.accent,
-                              ),
-                            ),
-                    ),
+                onPressed: _isResending ? null : _resendOtp,
+                child: _isResending
+                    ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                    : const Text(
+                  'Resend OTP',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ),
             ),
           ],
         ),

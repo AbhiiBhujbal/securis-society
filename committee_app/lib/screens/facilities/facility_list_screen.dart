@@ -24,7 +24,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
   Future<void> _loadFacilities() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/facilities');
+      // ✅ CORRECT ENDPOINT: GET /facilities (list)
+      final response = await ApiClient.get('facilities');
       setState(() => _facilities = response['data'] ?? []);
     } catch (e) {
       AppHelpers.showError('Failed to load facilities');
@@ -35,8 +36,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
 
   Future<void> _toggleActive(dynamic id, bool active) async {
     try {
-      final response = await ApiClient.post('committee/facilities/$id/toggle',
-          body: {'is_active': active});
+      // ✅ CORRECT ENDPOINT: PUT /facilities/{id} with is_active field
+      final response = await ApiClient.put('facilities/$id', body: {'is_active': active});
       if (response['success'] == true) {
         AppHelpers.showSuccess(active ? 'Facility activated' : 'Facility deactivated');
         _loadFacilities();
@@ -51,7 +52,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     final capacityController = TextEditingController(
         text: (facility?['capacity'] ?? '').toString());
     final descController =
-        TextEditingController(text: facility?['description'] ?? '');
+    TextEditingController(text: facility?['description'] ?? '');
     final formKey = GlobalKey<FormState>();
 
     Get.dialog(
@@ -68,7 +69,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                   decoration: const InputDecoration(
                       labelText: 'Name', border: OutlineInputBorder()),
                   validator: (v) =>
-                      v == null || v.isEmpty ? 'Required' : null,
+                  v == null || v.isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -117,9 +118,11 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
   }) async {
     try {
       final body = {'name': name, 'capacity': capacity, 'description': description};
+      // ✅ CORRECT ENDPOINTS:
+      // POST /facilities (create) or PUT /facilities/{id} (update)
       final response = id != null
-          ? await ApiClient.post('committee/facilities/$id', body: body)
-          : await ApiClient.post('committee/facilities', body: body);
+          ? await ApiClient.put('facilities/$id', body: body)
+          : await ApiClient.post('facilities', body: body);
       if (response['success'] == true) {
         AppHelpers.showSuccess('Facility saved');
         _loadFacilities();
@@ -154,26 +157,26 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _facilities.isEmpty
-              ? const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.meeting_room_outlined,
-                          size: 56, color: AppColors.textHint),
-                      SizedBox(height: 12),
-                      Text('No facilities added',
-                          style: TextStyle(color: AppColors.textSecondary)),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _loadFacilities,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _facilities.length,
-                    itemBuilder: (_, i) => _buildFacilityTile(_facilities[i]),
-                  ),
-                ),
+          ? const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.meeting_room_outlined,
+                size: 56, color: AppColors.textHint),
+            SizedBox(height: 12),
+            Text('No facilities added',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ],
+        ),
+      )
+          : RefreshIndicator(
+        onRefresh: _loadFacilities,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: _facilities.length,
+          itemBuilder: (_, i) => _buildFacilityTile(_facilities[i]),
+        ),
+      ),
     );
   }
 

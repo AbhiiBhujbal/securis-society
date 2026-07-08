@@ -81,7 +81,7 @@ class _BillListScreenState extends State<BillListScreen> {
                     hintText: 'Search by flat number or name...',
                     hintStyle: const TextStyle(color: AppColors.textHint),
                     prefixIcon:
-                        const Icon(Icons.search, color: AppColors.textHint),
+                    const Icon(Icons.search, color: AppColors.textHint),
                     filled: true,
                     fillColor: AppColors.background,
                     border: OutlineInputBorder(
@@ -119,27 +119,27 @@ class _BillListScreenState extends State<BillListScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filtered.isEmpty
-                    ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.receipt_long,
-                                size: 56, color: AppColors.textHint),
-                            SizedBox(height: 12),
-                            Text('No bills found',
-                                style:
-                                    TextStyle(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadBills,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) => _buildBillTile(_filtered[i]),
-                        ),
-                      ),
+                ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.receipt_long,
+                      size: 56, color: AppColors.textHint),
+                  SizedBox(height: 12),
+                  Text('No bills found',
+                      style:
+                      TextStyle(color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadBills,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (_, i) => _buildBillTile(_filtered[i]),
+              ),
+            ),
           ),
         ],
       ),
@@ -173,6 +173,11 @@ class _BillListScreenState extends State<BillListScreen> {
 
   Widget _buildBillTile(Map<String, dynamic> bill) {
     final status = bill['status'] ?? 'pending';
+    // ✅ FIX: replace `status.capitalizeFirst` with manual capitalization
+    String displayStatus = status.isNotEmpty
+        ? status[0].toUpperCase() + status.substring(1)
+        : status;
+
     return GestureDetector(
       onTap: () => Get.toNamed('/record-payment', arguments: bill),
       child: Container(
@@ -236,13 +241,13 @@ class _BillListScreenState extends State<BillListScreen> {
                 const SizedBox(height: 4),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppHelpers.getStatusBgColor(status),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    status.capitalizeFirst ?? status,
+                    displayStatus,  // ✅ Fixed
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

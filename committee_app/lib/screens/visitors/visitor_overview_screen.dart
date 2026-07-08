@@ -11,166 +11,255 @@ class VisitorOverviewScreen extends StatefulWidget {
   State<VisitorOverviewScreen> createState() => _VisitorOverviewScreenState();
 }
 
-class _VisitorOverviewScreenState extends State<VisitorOverviewScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
   bool _isLoading = true;
-  List<dynamic> _todayVisitors = [];
+  bool _hasError = false;
+  List<dynamic> _pendingVisitors = [];
   List<dynamic> _blacklist = [];
   Map<String, dynamic> _stats = {};
+
+  // 🔥 Helper to safely convert any numeric value to int
+  int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is double) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 0;
+    return 0;
+  }
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     _loadData();
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
     try {
+      final today = DateTime.now();
+      final dateFrom = today.subtract(const Duration(days: 30)).toIso8601String().split('T').first;
+      final dateTo = today.toIso8601String().split('T').first;
+
       final results = await Future.wait([
-        ApiClient.get('committee/visitors/today'),
-        ApiClient.get('committee/visitors/blacklist'),
-        ApiClient.get('committee/visitors/stats'),
+        ApiClient.get('visitors/pending'),
+        ApiClient.get('visitors/blacklist'),
+        ApiClient.get('visitors/analytics?date_from=$dateFrom&date_to=$dateTo'),
       ]);
+
       setState(() {
-        _todayVisitors = results[0]['data'] ?? [];
+        _pendingVisitors = results[0]['data'] ?? [];
         _blacklist = results[1]['data'] ?? [];
-        _stats = results[2]['data'] ?? {};
+        final analyticsData = results[2]['data'] ?? {};
+        _stats = _computeStats(analyticsData);
+        _isLoading = false;
+        _hasError = false;
       });
     } catch (e) {
-      AppHelpers.showError('Failed to load data');
-    } finally {
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+      Get.snackbar('Error', 'Could not load visitor data');
     }
+  }
+
+  Map<String, dynamic> _computeStats(Map<String, dynamic> data) {
+    // Use _toInt() everywhere – no num/int errors
+    final total = _toInt(data['total_visitors']);
+
+    final statusBreakdown = data['status_breakdown'] ?? {};
+    int pending = 0;
+    if (statusBreakdown.containsKey('expected')) {
+      pending = _toInt(statusBreakdown['expected']);
+    } else if (statusBreakdown.containsKey('pending')) {
+      pending = _toInt(statusBreakdown['pending']);
+    }
+
+    final dailyTrend = data['daily_trend'] as List? ?? [];
+
+    final todayStr = DateTime.now().toIso8601String().split('T').first;
+    int today = 0;
+    for (var entry in dailyTrend) {
+      if (entry['date'] == todayStr) {
+        today = _toInt(entry['count']);
+        break;
+      }
+    }
+
+    int thisWeek = 0;
+    final last7Days = dailyTrend.reversed.take(7).toList();
+    for (var entry in last7Days) {
+      thisWeek += _toInt(entry['count']);
+    }
+
+    return {
+      'today': today,
+      'this_week': thisWeek,
+      'total': total,
+      'pending': pending,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Visitor Management'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.accent,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white60,
-          tabs: const [
-            Tab(text: 'Visitor Log'),
-            Tab(text: 'Blacklist'),
-          ],
-        ),
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                // Stats row
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      _buildStat('Today', '${_stats['today'] ?? 0}',
-                          AppColors.info),
-                      const SizedBox(width: 8),
-                      _buildStat('This Week',
-                          '${_stats['this_week'] ?? 0}', AppColors.success),
-                      const SizedBox(width: 8),
-                      _buildStat('Blacklisted',
-                          '${_blacklist.length}', AppColors.error),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildVisitorLog(),
-                      _buildBlacklist(),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
 
-  Widget _buildStat(String label, String value, Color color) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
+    if (_hasError) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Visitors Overview'),
+          backgroundColor: Colors.blue.shade700,
+          foregroundColor: Colors.white,
+          elevation: 0,
         ),
-        child: Column(
-          children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.w800, color: color)),
-            const SizedBox(height: 2),
-            Text(label,
-                style: const TextStyle(
-                    fontSize: 11, color: AppColors.textSecondary)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildVisitorLog() {
-    if (_todayVisitors.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.people_outline, size: 56, color: AppColors.textHint),
-            SizedBox(height: 12),
-            Text('No visitors today',
-                style: TextStyle(color: AppColors.textSecondary)),
-          ],
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 56, color: Colors.grey.shade400),
+              const SizedBox(height: 16),
+              const Text(
+                'Unable to load visitor data',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Please try again later',
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _loadData,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
         ),
       );
     }
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _todayVisitors.length,
-        itemBuilder: (_, i) => _buildVisitorTile(_todayVisitors[i]),
+
+    return Scaffold(
+      backgroundColor: Colors.grey.shade50,
+      appBar: AppBar(
+        title: const Text('Visitors Overview'),
+        backgroundColor: Colors.blue.shade700,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadData,
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _loadData,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _buildStatCard('Today', _stats['today']?.toString() ?? '0', Colors.blue),
+                  const SizedBox(width: 10),
+                  _buildStatCard('This Week', _stats['this_week']?.toString() ?? '0', Colors.green),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _buildStatCard('Total', _stats['total']?.toString() ?? '0', Colors.orange),
+                  const SizedBox(width: 10),
+                  _buildStatCard('Pending', _stats['pending']?.toString() ?? '0', Colors.red),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Pending Visitors',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              if (_pendingVisitors.isEmpty)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No pending visitors'),
+                  ),
+                )
+              else
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _pendingVisitors.length,
+                  itemBuilder: (ctx, i) => _buildVisitorItem(_pendingVisitors[i]),
+                ),
+              const SizedBox(height: 24),
+              if (_blacklist.isNotEmpty) ...[
+                const Text(
+                  'Blacklisted',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _blacklist.length,
+                  itemBuilder: (ctx, i) => _buildBlacklistItem(_blacklist[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildVisitorTile(Map<String, dynamic> visitor) {
-    final status = visitor['status'] ?? 'expected';
+  Widget _buildStatCard(String label, String value, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [BoxShadow(color: Colors.grey.shade200, blurRadius: 4)],
+        ),
+        child: Column(
+          children: [
+            Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVisitorItem(Map<String, dynamic> visitor) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: [BoxShadow(color: Colors.grey.shade100, blurRadius: 4)],
       ),
       child: Row(
         children: [
           CircleAvatar(
-            radius: 20,
-            backgroundColor: AppHelpers.getStatusColor(status).withOpacity(0.12),
-            child: Icon(Icons.person,
-                color: AppHelpers.getStatusColor(status), size: 20),
+            backgroundColor: Colors.blue.shade100,
+            child: Text(
+              (visitor['name'] ?? 'V')[0].toUpperCase(),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -178,37 +267,31 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(visitor['name'] ?? 'Unknown',
-                    style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
-                const SizedBox(height: 2),
-                Text(
-                  'Flat ${visitor['flat_number'] ?? ''} - ${visitor['visitor_type'] ?? ''}',
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary),
-                ),
-                if (visitor['check_in_time'] != null)
-                  Text(
-                    'In: ${visitor['check_in_time']}',
-                    style: const TextStyle(
-                        fontSize: 11, color: AppColors.textHint),
-                  ),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(visitor['phone'] ?? '',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                if (visitor['flat_number'] != null)
+                  Text('Flat: ${visitor['flat_number']}',
+                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
               ],
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: AppHelpers.getStatusBgColor(status),
-              borderRadius: BorderRadius.circular(6),
+              color: visitor['status'] == 'approved'
+                  ? Colors.green.shade100
+                  : Colors.orange.shade100,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              status.replaceAll('_', ' ').capitalizeFirst ?? status,
+              visitor['status'] ?? 'pending',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10,
                 fontWeight: FontWeight.w600,
-                color: AppHelpers.getStatusColor(status),
+                color: visitor['status'] == 'approved'
+                    ? Colors.green.shade700
+                    : Colors.orange.shade700,
               ),
             ),
           ),
@@ -217,75 +300,31 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen>
     );
   }
 
-  Widget _buildBlacklist() {
-    if (_blacklist.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.block, size: 56, color: AppColors.textHint),
-            SizedBox(height: 12),
-            Text('No blacklisted visitors',
-                style: TextStyle(color: AppColors.textSecondary)),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: _blacklist.length,
-      itemBuilder: (_, i) {
-        final b = _blacklist[i];
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: const Border(
-                left: BorderSide(color: AppColors.error, width: 3)),
+  Widget _buildBlacklistItem(Map<String, dynamic> entry) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.block, color: Colors.red, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(entry['name'] ?? 'Unknown',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(entry['reason'] ?? '',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              ],
+            ),
           ),
-          child: Row(
-            children: [
-              const CircleAvatar(
-                radius: 20,
-                backgroundColor: AppColors.rejectedBg,
-                child: Icon(Icons.block, color: AppColors.error, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(b['name'] ?? '',
-                        style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary)),
-                    Text(
-                      'Reason: ${b['reason'] ?? 'N/A'}',
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: () async {
-                  try {
-                    await ApiClient.post(
-                        'committee/visitors/unblock/${b['id']}', body: {});
-                    AppHelpers.showSuccess('Visitor unblocked');
-                    _loadData();
-                  } catch (_) {}
-                },
-                child: const Text('Unblock',
-                    style: TextStyle(color: AppColors.error, fontSize: 12)),
-              ),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

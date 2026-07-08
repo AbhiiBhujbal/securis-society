@@ -33,6 +33,9 @@ class _PollsScreenState extends State<PollsScreen> {
     }
   }
 
+  // ============================================================
+  // NEW: Create Poll Dialog with End Date picker
+  // ============================================================
   void _showCreatePollDialog() {
     final questionController = TextEditingController();
     final optionControllers = [
@@ -40,6 +43,10 @@ class _PollsScreenState extends State<PollsScreen> {
       TextEditingController(),
     ];
     final formKey = GlobalKey<FormState>();
+
+    // Default end date: 7 days from now at 23:59:59
+    DateTime _selectedEndDate = DateTime.now().add(const Duration(days: 7));
+    TimeOfDay _selectedEndTime = const TimeOfDay(hour: 23, minute: 59);
 
     Get.dialog(
       StatefulBuilder(builder: (ctx, setDialogState) {
@@ -51,6 +58,7 @@ class _PollsScreenState extends State<PollsScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Question
                   TextFormField(
                     controller: questionController,
                     decoration: const InputDecoration(
@@ -58,9 +66,11 @@ class _PollsScreenState extends State<PollsScreen> {
                       border: OutlineInputBorder(),
                     ),
                     validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    v == null || v.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 12),
+
+                  // Options
                   ...optionControllers.asMap().entries.map((e) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -74,7 +84,7 @@ class _PollsScreenState extends State<PollsScreen> {
                                 border: const OutlineInputBorder(),
                               ),
                               validator: (v) =>
-                                  v == null || v.isEmpty ? 'Required' : null,
+                              v == null || v.isEmpty ? 'Required' : null,
                             ),
                           ),
                           if (optionControllers.length > 2)
@@ -100,6 +110,70 @@ class _PollsScreenState extends State<PollsScreen> {
                     icon: const Icon(Icons.add),
                     label: const Text('Add Option'),
                   ),
+
+                  const SizedBox(height: 12),
+
+                  // ---------- NEW: End Date Picker ----------
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () async {
+                            final date = await showDatePicker(
+                              context: ctx,
+                              initialDate: _selectedEndDate,
+                              firstDate: DateTime.now(),
+                              lastDate: DateTime.now().add(const Duration(days: 365)),
+                            );
+                            if (date != null) {
+                              setDialogState(() {
+                                _selectedEndDate = date;
+                              });
+                            }
+                          },
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'End Date',
+                              border: OutlineInputBorder(),
+                              suffixIcon: Icon(Icons.calendar_today),
+                            ),
+                            child: Text(
+                              '${_selectedEndDate.day}/${_selectedEndDate.month}/${_selectedEndDate.year}',
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () async {
+                            final time = await showTimePicker(
+                              context: ctx,
+                              initialTime: _selectedEndTime,
+                            );
+                            if (time != null) {
+                              setDialogState(() {
+                                _selectedEndTime = time;
+                              });
+                            }
+                          },
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'End Time',
+                              border: OutlineInputBorder(),
+                              suffixIcon: Icon(Icons.access_time),
+                            ),
+                            child: Text(
+                              _selectedEndTime.format(ctx),
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // -------------------------------------------
                 ],
               ),
             ),
@@ -110,14 +184,28 @@ class _PollsScreenState extends State<PollsScreen> {
             ElevatedButton(
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
+
+                // Build end_date string: YYYY-MM-DD HH:MM:SS
+                final endDateTime = DateTime(
+                  _selectedEndDate.year,
+                  _selectedEndDate.month,
+                  _selectedEndDate.day,
+                  _selectedEndTime.hour,
+                  _selectedEndTime.minute,
+                );
+                final endDateStr =
+                    '${endDateTime.year}-${endDateTime.month.toString().padLeft(2, '0')}-${endDateTime.day.toString().padLeft(2, '0')} '
+                    '${endDateTime.hour.toString().padLeft(2, '0')}:${endDateTime.minute.toString().padLeft(2, '0')}:00';
+
                 Get.back();
                 await _createPoll(
                   questionController.text.trim(),
                   optionControllers.map((c) => c.text.trim()).toList(),
+                  endDateStr,
                 );
               },
               style:
-                  ElevatedButton.styleFrom(backgroundColor: AppColors.accent),
+              ElevatedButton.styleFrom(backgroundColor: AppColors.accent),
               child: const Text('Create',
                   style: TextStyle(color: Colors.white)),
             ),
@@ -127,11 +215,13 @@ class _PollsScreenState extends State<PollsScreen> {
     );
   }
 
-  Future<void> _createPoll(String question, List<String> options) async {
+  // Updated create method with endDate parameter
+  Future<void> _createPoll(String question, List<String> options, String endDate) async {
     try {
       final response = await ApiClient.post('committee/polls', body: {
         'question': question,
         'options': options,
+        'end_date': endDate,   // ✅ Added
       });
       if (response['success'] == true) {
         AppHelpers.showSuccess('Poll created');
@@ -162,26 +252,26 @@ class _PollsScreenState extends State<PollsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _polls.isEmpty
-              ? const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.poll_outlined,
-                          size: 56, color: AppColors.textHint),
-                      SizedBox(height: 12),
-                      Text('No polls yet',
-                          style: TextStyle(color: AppColors.textSecondary)),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _loadPolls,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _polls.length,
-                    itemBuilder: (_, i) => _buildPollCard(_polls[i]),
-                  ),
-                ),
+          ? const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.poll_outlined,
+                size: 56, color: AppColors.textHint),
+            SizedBox(height: 12),
+            Text('No polls yet',
+                style: TextStyle(color: AppColors.textSecondary)),
+          ],
+        ),
+      )
+          : RefreshIndicator(
+        onRefresh: _loadPolls,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: _polls.length,
+          itemBuilder: (_, i) => _buildPollCard(_polls[i]),
+        ),
+      ),
     );
   }
 
@@ -215,7 +305,7 @@ class _PollsScreenState extends State<PollsScreen> {
               ),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: isActive
                       ? AppColors.success.withOpacity(0.12)
@@ -236,8 +326,7 @@ class _PollsScreenState extends State<PollsScreen> {
           const SizedBox(height: 14),
           ...options.map((opt) {
             final votes = (opt['votes'] ?? 0) as num;
-            final pct =
-                totalVotes > 0 ? (votes / totalVotes * 100) : 0.0;
+            final pct = totalVotes > 0 ? (votes / totalVotes * 100) : 0.0;
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Column(
@@ -283,12 +372,12 @@ class _PollsScreenState extends State<PollsScreen> {
               Text(
                 '${totalVotes.toInt()} total votes',
                 style:
-                    const TextStyle(fontSize: 12, color: AppColors.textHint),
+                const TextStyle(fontSize: 12, color: AppColors.textHint),
               ),
               Text(
                 AppHelpers.formatDate(poll['created_at']),
                 style:
-                    const TextStyle(fontSize: 12, color: AppColors.textHint),
+                const TextStyle(fontSize: 12, color: AppColors.textHint),
               ),
             ],
           ),

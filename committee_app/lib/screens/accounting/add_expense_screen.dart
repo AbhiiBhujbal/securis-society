@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
 class AddExpenseScreen extends StatefulWidget {
@@ -41,9 +40,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     super.dispose();
   }
 
+  // ✅ Vendors – agar fail ho toh bas ignore karein (optional hai)
   Future<void> _loadVendors() async {
     try {
-      final response = await ApiClient.get('committee/vendors');
+      final response = await ApiClient.get('accounting/vendors');
       setState(() {
         _vendors = response['data'] ?? [];
         _isLoadingVendors = false;
@@ -63,26 +63,31 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (picked != null) setState(() => _selectedDate = picked);
   }
 
+  // ✅ FIX: backend ko date format aur field name sahi bhejein
   Future<void> _saveExpense() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.post('committee/expenses', body: {
+      // Format date as YYYY-MM-DD
+      final dateStr = _selectedDate.toIso8601String().split('T')[0];
+
+      final response = await ApiClient.post('accounting/expenses', body: {
         'title': _titleController.text.trim(),
         'amount': double.tryParse(_amountController.text) ?? 0,
         'category': _category,
         'vendor_id': _vendorId,
-        'date': _selectedDate.toIso8601String(),
+        // 🔥 CHANGE: field name 'date' → 'expense_date'
+        'expense_date': dateStr,
         'notes': _notesController.text.trim(),
       });
       if (response['success'] == true) {
-        AppHelpers.showSuccess('Expense added');
+        Get.snackbar('Success', 'Expense added');
         Get.back();
       } else {
-        AppHelpers.showError(response['message'] ?? 'Failed to add');
+        Get.snackbar('Error', response['message'] ?? 'Failed to add');
       }
     } catch (e) {
-      AppHelpers.showError('Failed to add expense');
+      Get.snackbar('Error', 'Failed to add expense');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -91,10 +96,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
         title: const Text('Add Expense'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: Colors.blue.shade700,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -105,19 +110,19 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           child: Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+              boxShadow: [BoxShadow(color: Colors.grey.shade200, blurRadius: 8)],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Category
+                // Category chips
                 const Text('Category',
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
+                        color: Colors.black87)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -131,8 +136,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                             horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
                           color: selected
-                              ? AppColors.primary
-                              : AppColors.background,
+                              ? Colors.blue.shade700
+                              : Colors.grey.shade200,
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -142,7 +147,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                             fontWeight: FontWeight.w600,
                             color: selected
                                 ? Colors.white
-                                : AppColors.textSecondary,
+                                : Colors.grey.shade700,
                           ),
                         ),
                       ),
@@ -156,14 +161,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   decoration: InputDecoration(
                     labelText: 'Expense Title',
                     filled: true,
-                    fillColor: AppColors.background,
+                    fillColor: Colors.grey.shade50,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
                     ),
                   ),
                   validator: (v) =>
-                      v == null || v.isEmpty ? 'Required' : null,
+                  v == null || v.isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 14),
                 // Amount
@@ -172,9 +177,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: 'Amount',
-                    prefixText: '\u20B9 ',
+                    prefixText: '₹ ',
                     filled: true,
-                    fillColor: AppColors.background,
+                    fillColor: Colors.grey.shade50,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
@@ -187,27 +192,27 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   },
                 ),
                 const SizedBox(height: 14),
-                // Date
+                // Date picker
                 GestureDetector(
                   onTap: _pickDate,
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
+                      color: Colors.grey.shade50,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       children: [
                         const Icon(Icons.calendar_today,
-                            size: 18, color: AppColors.textSecondary),
+                            size: 18, color: Colors.grey),
                         const SizedBox(width: 10),
                         Text(
                           '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: Colors.black87,
                           ),
                         ),
                       ],
@@ -215,14 +220,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                // Vendor
+                // Vendor (optional) – agar vendors list empty hai toh skip karein
                 if (!_isLoadingVendors && _vendors.isNotEmpty)
                   DropdownButtonFormField<String>(
                     value: _vendorId,
                     decoration: InputDecoration(
                       labelText: 'Vendor (optional)',
                       filled: true,
-                      fillColor: AppColors.background,
+                      fillColor: Colors.grey.shade50,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -230,9 +235,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     ),
                     items: _vendors
                         .map((v) => DropdownMenuItem<String>(
-                              value: v['id'].toString(),
-                              child: Text(v['name'] ?? ''),
-                            ))
+                      value: v['id'].toString(),
+                      child: Text(v['name'] ?? ''),
+                    ))
                         .toList(),
                     onChanged: (v) => setState(() => _vendorId = v),
                   ),
@@ -245,7 +250,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     labelText: 'Notes / Receipt Info',
                     alignLabelWithHint: true,
                     filled: true,
-                    fillColor: AppColors.background,
+                    fillColor: Colors.grey.shade50,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
@@ -260,14 +265,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     onPressed: _isLoading ? null : _saveExpense,
                     icon: _isLoading
                         ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
                         : const Icon(Icons.save),
                     label: Text(_isLoading ? 'Saving...' : 'Add Expense'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.accent,
+                      backgroundColor: Colors.blue.shade700,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
