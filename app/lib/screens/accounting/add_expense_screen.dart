@@ -11,6 +11,9 @@ import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
 
+// ✅ Import the list screen (adjust path if needed)
+import 'expense_list_screen.dart';
+
 class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({super.key});
 
@@ -19,28 +22,34 @@ class AddExpenseScreen extends StatefulWidget {
 }
 
 class _AddExpenseScreenState extends State<AddExpenseScreen> {
-  final controller = Get.find<AccountingController>();
-  final formKey = GlobalKey<FormState>();
+  // ----------------------- CONTROLLERS & DEPENDENCIES -----------------------
+  final controller = Get.find<AccountingController>(); // Main accounting logic
+  final formKey = GlobalKey<FormState>(); // Form validation key
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final amountController = TextEditingController();
   final vendorNameController = TextEditingController();
-  final ImagePicker _picker = ImagePicker();
+  final ImagePicker _picker = ImagePicker(); // For picking receipt images
 
-  int? selectedCategoryId;
-  String selectedPaymentMode = 'cash';
-  DateTime? expenseDate;
-  File? receiptImage;
+  // ----------------------- STATE VARIABLES -----------------------
+  int? selectedCategoryId;       // ID of the selected expense category
+  String selectedPaymentMode = 'cash'; // Default payment mode
+  DateTime? expenseDate;         // Date of the expense (defaults to today)
+  File? receiptImage;            // Image file if user attaches a receipt
 
+  // ----------------------- LIFECYCLE METHODS -----------------------
   @override
   void initState() {
     super.initState();
+    // Load expense categories from the server when screen opens
     controller.fetchExpenseCategories();
+    // Default expense date to today
     expenseDate = DateTime.now();
   }
 
   @override
   void dispose() {
+    // Clean up controllers to prevent memory leaks
     titleController.dispose();
     descriptionController.dispose();
     amountController.dispose();
@@ -48,6 +57,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     super.dispose();
   }
 
+  // ----------------------- HELPER FUNCTIONS -----------------------
+
+  // Opens a date picker to select the expense date
   Future<void> _pickDate() async {
     final date = await showDatePicker(
       context: context,
@@ -57,8 +69,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme:
-                const ColorScheme.light(primary: AppColors.primary),
+            colorScheme: const ColorScheme.light(primary: AppColors.primary),
           ),
           child: child!,
         );
@@ -72,6 +83,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  // Opens the gallery to pick a receipt image
   Future<void> _pickReceipt() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -87,20 +99,30 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  // ----------------------- MAIN SUBMIT FUNCTION -----------------------
+  // Called when the user taps the "Add Expense" button
   Future<void> _submitExpense() async {
+    // 1. Validate the form
     if (!formKey.currentState!.validate()) return;
 
+    // 2. Ensure a category is selected
     if (selectedCategoryId == null) {
-      Get.snackbar('Error', 'Please select a category',
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(12),
-          backgroundColor: AppColors.error,
-          colorText: Colors.white);
+      Get.snackbar(
+        'Error',
+        'Please select a category',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(12),
+        backgroundColor: AppColors.error,
+        colorText: Colors.white,
+      );
       return;
     }
 
+    // 3. Prepare the data to send to the API
+    // ✅ IMPORTANT: The API expects the field name 'category' (not 'category_id')
+    //    as per the backend specification.
     final data = <String, String>{
-      'category_id': selectedCategoryId.toString(),
+      'category': selectedCategoryId.toString(),
       'title': titleController.text.trim(),
       'description': descriptionController.text.trim(),
       'amount': amountController.text.trim(),
@@ -109,13 +131,35 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       'expense_date': expenseDate?.toIso8601String() ?? '',
     };
 
-    final success =
-        await controller.addExpense(data, receiptImage);
+    // (Old commented code kept for reference – shows previous incorrect field name)
+    // final data = <String, String>{
+    //   'category_id': selectedCategoryId.toString(),
+    //   'title': titleController.text.trim(),
+    //   ...
+    // };
+
+    // 4. Call the controller's addExpense method (which uses multipart/form-data for image)
+    final success = await controller.addExpense(data, receiptImage);
+
+    // 5. If successful, show a success message and navigate to the expense list
     if (success) {
-      Get.back();
+      Get.snackbar(
+        'Success',
+        'Expense added successfully!',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(12),
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+      );
+
+      // ✅ Navigation: Use Get.offAll() to clear the navigation stack
+      //    and always go to ExpenseListScreen, regardless of how we got here.
+      //    This ensures the user cannot press back and return to the add screen.
+      Get.offAll(() => ExpenseListScreen());
     }
   }
 
+  // ----------------------- UI BUILD METHOD -----------------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -128,8 +172,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Category dropdown (fetched from API)
               _buildCategoryDropdown(),
               const SizedBox(height: 16),
+
+              // Title field (required)
               CustomTextField(
                 label: 'Title',
                 hint: 'Expense title',
@@ -142,6 +189,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 },
               ),
               const SizedBox(height: 16),
+
+              // Description (optional)
               CustomTextField(
                 label: 'Description (Optional)',
                 hint: 'Expense details...',
@@ -149,6 +198,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 maxLines: 3,
               ),
               const SizedBox(height: 16),
+
+              // Amount field with ₹ prefix and number format restrictions
               CustomTextField(
                 label: 'Amount',
                 hint: 'Enter amount',
@@ -166,8 +217,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   ),
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d+\.?\d{0,2}')),
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
                 ],
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
@@ -180,24 +230,34 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 },
               ),
               const SizedBox(height: 16),
+
+              // Payment Mode dropdown
               _buildPaymentModeDropdown(),
               const SizedBox(height: 16),
+
+              // Vendor Name (optional)
               CustomTextField(
                 label: 'Vendor Name (Optional)',
                 hint: 'e.g. ABC Services',
                 controller: vendorNameController,
               ),
               const SizedBox(height: 16),
+
+              // Date picker
               _buildDatePicker(),
               const SizedBox(height: 16),
+
+              // Receipt image picker (optional)
               _buildReceiptPicker(),
               const SizedBox(height: 24),
+
+              // Submit button – shows loading indicator while submitting
               Obx(() => CustomButton(
-                    text: 'Add Expense',
-                    onPressed: _submitExpense,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.save,
-                  )),
+                text: 'Add Expense',
+                onPressed: _submitExpense,
+                isLoading: controller.isSubmitting.value,
+                icon: Icons.save,
+              )),
             ],
           ),
         ),
@@ -205,6 +265,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
+  // ----------------------- WIDGET BUILDERS -----------------------
+
+  // Builds the category dropdown – fetches categories from controller
   Widget _buildCategoryDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,6 +282,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         ),
         const SizedBox(height: 6),
         Obx(() {
+          // Show loading spinner while categories are being fetched
           if (controller.isCategoriesLoading.value) {
             return Container(
               height: 50,
@@ -240,15 +304,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             );
           }
 
+          // DropdownButtonFormField with 'initialValue' (replaces deprecated 'value')
           return DropdownButtonFormField<int>(
-            value: selectedCategoryId,
+            initialValue: selectedCategoryId, // ✅ Fix: use initialValue
             decoration: InputDecoration(
               hintText: 'Select category',
               hintStyle: const TextStyle(color: AppColors.textHint),
               filled: true,
               fillColor: Colors.grey.shade50,
               contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: AppColors.divider),
@@ -259,15 +324,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
+                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
               ),
             ),
             items: controller.expenseCategories
                 .map((cat) => DropdownMenuItem<int>(
-                      value: cat.id,
-                      child: Text(cat.name),
-                    ))
+              value: cat.id,
+              child: Text(cat.name),
+            ))
                 .toList(),
             onChanged: (value) {
               setState(() {
@@ -280,6 +344,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
+  // Builds the payment mode dropdown – options from AppConstants
   Widget _buildPaymentModeDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,12 +359,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          value: selectedPaymentMode,
+          initialValue: selectedPaymentMode, // ✅ Fix: use initialValue
           decoration: InputDecoration(
             filled: true,
             fillColor: Colors.grey.shade50,
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.divider),
@@ -310,16 +375,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
             ),
           ),
           items: AppConstants.paymentModes
               .map((mode) => DropdownMenuItem<String>(
-                    value: mode,
-                    child: Text(
-                        mode.replaceAll('_', ' ').capitalizeFirst ?? mode),
-                  ))
+            value: mode,
+            child: Text(
+                mode.replaceAll('_', ' ').capitalizeFirst ?? mode),
+          ))
               .toList(),
           onChanged: (value) {
             setState(() {
@@ -331,6 +395,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
+  // Builds the date picker widget
   Widget _buildDatePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,8 +414,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           borderRadius: BorderRadius.circular(12),
           child: Container(
             width: double.infinity,
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
               borderRadius: BorderRadius.circular(12),
@@ -380,6 +444,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
+  // Builds the receipt image picker (shows preview if image selected)
   Widget _buildReceiptPicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,6 +459,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         ),
         const SizedBox(height: 8),
         if (receiptImage != null)
+        // Show preview with a close button to remove image
           Stack(
             children: [
               ClipRRect(
@@ -424,6 +490,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ],
           )
         else
+        // Show a placeholder to tap and pick image
           GestureDetector(
             onTap: _pickReceipt,
             child: Container(

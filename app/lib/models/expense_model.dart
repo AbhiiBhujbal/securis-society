@@ -1,3 +1,24 @@
+// lib/models/expense_model.dart
+
+// ==========================================
+//  NEW: User class to handle nested 'recorded_by'
+// ==========================================
+class User {
+  final int id;
+  final String name;
+
+  User({required this.id, required this.name});
+
+  factory User.fromJson(Map<String, dynamic> json) {
+    return User(
+      id: json['id'] as int,
+      name: json['name'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+}
+
 class ExpenseModel {
   final int id;
   final int? societyId;
@@ -9,7 +30,11 @@ class ExpenseModel {
   final String? vendorName;
   final String? receiptImage;
   final String? expenseDate;
-  final String? recordedBy;
+
+  // OLD WRONG LINE: final String? recordedBy;
+
+  final User? recordedBy;
+
   final String? createdAt;
 
   ExpenseModel({
@@ -23,6 +48,8 @@ class ExpenseModel {
     this.vendorName,
     this.receiptImage,
     this.expenseDate,
+    //  OLD: this.recordedBy,
+
     this.recordedBy,
     this.createdAt,
   });
@@ -39,26 +66,42 @@ class ExpenseModel {
       vendorName: json['vendor_name'],
       receiptImage: json['receipt_image'],
       expenseDate: json['expense_date'],
-      recordedBy: json['recorded_by'],
+
+      //  OLD WRONG LINE:
+      // recordedBy: json['recorded_by'],
+
+      recordedBy: json['recorded_by'] != null
+          ? User.fromJson(json['recorded_by'] as Map<String, dynamic>)
+          : null,
+
       createdAt: json['created_at'],
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'society_id': societyId,
-        'category': category,
-        'title': title,
-        'description': description,
-        'amount': amount,
-        'payment_mode': paymentMode,
-        'vendor_name': vendorName,
-        'receipt_image': receiptImage,
-        'expense_date': expenseDate,
-        'recorded_by': recordedBy,
-      };
+    'id': id,
+    'society_id': societyId,
+    'category': category,
+    'title': title,
+    'description': description,
+    'amount': amount,
+    'payment_mode': paymentMode,
+    'vendor_name': vendorName,
+    'receipt_image': receiptImage,
+    'expense_date': expenseDate,
+
+    // OLD WRONG LINE:
+    // 'recorded_by': recordedBy,
+
+    'recorded_by': recordedBy?.toJson(),
+
+    'created_at': createdAt,
+  };
 }
 
+// ==========================================
+// The two models below are already correct
+// ==========================================
 class ExpenseCategoryModel {
   final int id;
   final String name;
