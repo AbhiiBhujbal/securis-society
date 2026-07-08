@@ -8,7 +8,9 @@ import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
 
-// Simple Flat model
+// ---------------------------------------------------------------------
+// Flat model
+// ---------------------------------------------------------------------
 class Flat {
   final int id;
   final String flatNumber;
@@ -21,6 +23,9 @@ class Flat {
   );
 }
 
+// ---------------------------------------------------------------------
+// Main form screen
+// ---------------------------------------------------------------------
 class CreateMoveRequestScreen extends StatefulWidget {
   const CreateMoveRequestScreen({super.key});
 
@@ -65,7 +70,7 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
     super.dispose();
   }
 
-  // ─── Fetch Flats with Hardcoded Fallback ──────────────────
+  // ─── Fetch Flats with fallback ──────────────────────────
   Future<void> _fetchFlats() async {
     setState(() => isLoadingFlats = true);
     try {
@@ -79,7 +84,7 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
           if (flats.isNotEmpty) selectedFlat = flats.first;
         });
       } else {
-        // 🔥 FALLBACK: Hardcoded flats
+        // Fallback
         setState(() {
           flats = [
             Flat(id: 1, flatNumber: 'A-101', towerName: 'Tower A'),
@@ -96,7 +101,6 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
         });
       }
     } catch (e) {
-      // 🔥 FALLBACK on error
       setState(() {
         flats = [
           Flat(id: 1, flatNumber: 'A-101', towerName: 'Tower A'),
@@ -112,6 +116,7 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
     }
   }
 
+  // ─── Date / Time pickers ────────────────────────────────
   Future<void> _pickDate() async {
     final date = await showDatePicker(
       context: context,
@@ -155,6 +160,7 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
     }
   }
 
+  // ─── Submit – Navigate to success screen ────────────────
   Future<void> _submit() async {
     if (!formKey.currentState!.validate()) return;
     if (selectedFlat == null) {
@@ -170,6 +176,8 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
 
     final body = <String, dynamic>{
       'flat_id': selectedFlat!.id,
+      'flat_number': selectedFlat!.flatNumber,   // added for success screen
+      'tower_name': selectedFlat!.towerName,     // added for success screen
       'resident_type': residentType,
       'is_primary': isPrimary ? 1 : 0,
       'type': selectedType,
@@ -190,14 +198,14 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
     isSubmitting.value = false;
 
     if (response['success'] == true) {
-      AppHelpers.showSuccess('Move request submitted successfully');
-      Get.back(result: true);
+      // ✅ Navigate to the success screen
+      Get.off(() => MoveRequestSuccessScreen(data: body));
     } else {
-      AppHelpers.showError(
-          response['message'] ?? 'Failed to submit request');
+      AppHelpers.showError(response['message'] ?? 'Failed to submit request');
     }
   }
 
+  // ─── Build ──────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -212,16 +220,12 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
             children: [
               _buildTypeToggle(),
               const SizedBox(height: 20),
-
               _buildFlatDropdown(),
               const SizedBox(height: 16),
-
               _buildResidentTypeToggle(),
               const SizedBox(height: 16),
-
               _buildIsPrimaryToggle(),
               const SizedBox(height: 16),
-
               CustomTextField(
                 label: 'Scheduled Date',
                 hint: 'Select date',
@@ -574,6 +578,180 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
           activeColor: AppColors.primary,
         ),
       ],
+    );
+  }
+}
+
+// =====================================================================
+// SUCCESS SCREEN (with scrolling to prevent overflow)
+// =====================================================================
+class MoveRequestSuccessScreen extends StatelessWidget {
+  final Map<String, dynamic> data;
+
+  const MoveRequestSuccessScreen({super.key, required this.data});
+
+  String _formatType(String type) =>
+      type == 'move_in' ? 'Move In' : 'Move Out';
+
+  String _formatResidentType(String type) =>
+      type == 'owner' ? 'Owner' : 'Tenant';
+
+  String _formatBool(dynamic value) {
+    if (value is bool) return value ? 'Yes' : 'No';
+    if (value is int) return value == 1 ? 'Yes' : 'No';
+    return 'No';
+  }
+
+  String _formatDate(String isoString) {
+    try {
+      final date = DateTime.parse(isoString);
+      return DateFormat('dd MMM yyyy').format(date);
+    } catch (_) {
+      return isoString;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: const CustomAppBar(
+        title: 'Request Submitted!',
+        // automaticallyImplyLeading: false,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Success icon
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    // ✅ Fixed deprecation: use withValues(alpha:)
+                    color: AppColors.success.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_circle,
+                    color: AppColors.success,
+                    size: 80,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Center(
+                child: Text(
+                  'Your move request has been submitted successfully!',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 32),
+
+              // Details card
+              Card(
+                elevation: 2,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildDetailRow(
+                          'Move Type', _formatType(data['type'])),
+                      const Divider(),
+                      _buildDetailRow(
+                          'Flat',
+                          '${data['flat_number'] ?? ''} - ${data['tower_name'] ?? ''}'),
+                      const Divider(),
+                      _buildDetailRow('Resident Type',
+                          _formatResidentType(data['resident_type'])),
+                      const Divider(),
+                      _buildDetailRow('Primary Resident',
+                          _formatBool(data['is_primary'])),
+                      const Divider(),
+                      _buildDetailRow('Scheduled Date',
+                          _formatDate(data['scheduled_date'])),
+                      const Divider(),
+                      _buildDetailRow('Scheduled Time',
+                          data['scheduled_time'] ?? 'Not specified'),
+                      const Divider(),
+                      _buildDetailRow('Elevator Required',
+                          _formatBool(data['elevator_required'])),
+                      const Divider(),
+                      _buildDetailRow('Moving Company',
+                          data['moving_company']?.isNotEmpty == true
+                              ? data['moving_company']
+                              : 'Not specified'),
+                      const Divider(),
+                      _buildDetailRow('Vehicle Number',
+                          data['vehicle_number']?.isNotEmpty == true
+                              ? data['vehicle_number']
+                              : 'Not specified'),
+                      if (data['notes'] != null && data['notes'].isNotEmpty) ...[
+                        const Divider(),
+                        _buildDetailRow('Notes', data['notes']),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Done button
+              CustomButton(
+                text: 'Done',
+                onPressed: () {
+                  Get.back();
+                },
+                icon: Icons.check,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? 'N/A' : value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
