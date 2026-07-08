@@ -21,17 +21,32 @@ class ApiClient {
   };
 
   // ------ GET ------
-  static Future<Map<String, dynamic>> get(String endpoint,
-      {Map<String, String>? params}) async {
+  static Future<Map<String, dynamic>> get(
+      String endpoint, {
+        Map<String, String>? params,
+      }) async {
     try {
       var uri = Uri.parse('${ApiConfig.baseUrl}/$endpoint');
+
       if (params != null && params.isNotEmpty) {
         uri = uri.replace(queryParameters: params);
       }
-      debugPrint('[API] GET Token: ${token != null ? "Present" : "MISSING"}');
-      final response = await http.get(uri, headers: _headers).timeout(
+
+      debugPrint('================ API GET ================');
+      debugPrint('URL: $uri');
+      debugPrint('Endpoint: $endpoint');
+      debugPrint('Query Params: $params');
+      debugPrint('Headers: $_headers');
+      debugPrint('Token: ${token != null ? "Present" : "MISSING"}');
+      debugPrint('=========================================');
+
+      final response = await http.get(
+        uri,
+        headers: _headers,
+      ).timeout(
         const Duration(seconds: 30),
       );
+
       return _handleResponse(response);
     } catch (e) {
       return _handleError(e);
@@ -100,38 +115,145 @@ class ApiClient {
         String fileFieldName = 'images',
       }) async {
     try {
-      var uri = Uri.parse('${ApiConfig.baseUrl}/$endpoint');
-      var request = http.MultipartRequest('POST', uri);
+      final uri = Uri.parse('${ApiConfig.baseUrl}/$endpoint');
+
+      print("\n================= UPLOAD REQUEST =================");
+      print("URL : $uri");
+
+      final request = http.MultipartRequest('POST', uri);
 
       request.headers['X-API-Key'] = ApiConfig.apiKey;
       if (token != null) {
         request.headers['Authorization'] = 'Bearer $token';
       }
 
-      if (fields != null) request.fields.addAll(fields);
-      if (files != null) {
-        for (var entry in files.entries) {
-          request.files.add(
-            await http.MultipartFile.fromPath(entry.key, entry.value.path),
-          );
-        }
+      print("\nHeaders:");
+      request.headers.forEach((key, value) {
+        print("$key : $value");
+      });
+
+      // Add Fields
+      if (fields != null && fields.isNotEmpty) {
+        request.fields.addAll(fields);
+
+        print("\n========== FORM FIELDS ==========");
+        fields.forEach((key, value) {
+          print("$key : $value");
+        });
       }
-      if (fileList != null) {
-        for (var file in fileList) {
-          request.files.add(
-            await http.MultipartFile.fromPath(
-              '$fileFieldName[]',
-              file.path,
-            ),
+
+      // Add Single Files
+      if (files != null && files.isNotEmpty) {
+        print("\n========== FILES ==========");
+
+        for (final entry in files.entries) {
+          final file = entry.value;
+
+          print("--------------------------------");
+          print("Field Name : ${entry.key}");
+          print("Local Path : ${file.path}");
+          print("Exists     : ${await file.exists()}");
+          print("File Size  : ${await file.length()} bytes");
+
+          final multipartFile = await http.MultipartFile.fromPath(
+            entry.key,
+            file.path,
           );
+
+          request.files.add(multipartFile);
+
+          print("Filename   : ${multipartFile.filename}");
+          print("Length     : ${multipartFile.length}");
         }
       }
 
+      // Add Multiple Files
+      if (fileList != null && fileList.isNotEmpty) {
+        print("\n========== MULTIPLE FILES ==========");
+
+        for (final file in fileList) {
+          print("Path : ${file.path}");
+
+          final multipartFile = await http.MultipartFile.fromPath(
+            '$fileFieldName[]',
+            file.path,
+          );
+
+          request.files.add(multipartFile);
+
+          print("Filename : ${multipartFile.filename}");
+        }
+      }
+
+      print("\n========== REQUEST SUMMARY ==========");
+      print("Total Fields : ${request.fields.length}");
+      print("Total Files  : ${request.files.length}");
+
+      print("\nMultipart Files:");
+      for (final file in request.files) {
+        print(
+            "Field=${file.field}, Filename=${file.filename}, Length=${file.length}");
+      }
+
+      print("\nSending Request...");
+
       final streamedResponse =
       await request.send().timeout(const Duration(seconds: 60));
+
+      print("\n========== SERVER RESPONSE ==========");
+      print("Status Code : ${streamedResponse.statusCode}");
+
       final response = await http.Response.fromStream(streamedResponse);
-      return _handleResponse(response);
-    } catch (e) {
+
+      print("Raw Response:");
+      print(response.body);
+
+      final result = _handleResponse(response);
+
+      print("\n========== PARSED RESPONSE ==========");
+      print(result);
+
+      if (result['success'] == true) {
+        print("\n✅ Upload Successful");
+
+        if (result['data'] != null) {
+          print("Returned Data : ${result['data']}");
+
+          if (result['data'] is Map) {
+            final data = result['data'];
+
+            if (data.containsKey('photo')) {
+              final photo = data['photo'];
+
+              print("Uploaded Photo Path : $photo");
+
+              if (photo != null &&
+                  photo.toString().isNotEmpty &&
+                  photo.toString().startsWith('/')) {
+                final imageUrl =
+                    "${Uri.parse(ApiConfig.baseUrl).origin}$photo";
+
+                print("Uploaded Photo URL : $imageUrl");
+              }
+            } else {
+              print("⚠️ Photo key not found in API response.");
+            }
+          }
+        }
+      } else {
+        print("\n❌ Upload Failed");
+        print("Message : ${result['message']}");
+      }
+
+      print("================= END =================\n");
+
+      return result;
+    } catch (e, stackTrace) {
+      print("\n================= UPLOAD ERROR =================");
+      print("Error : $e");
+      print(stackTrace);
+      print("===============================================\n");
+
       return _handleError(e);
     }
   }

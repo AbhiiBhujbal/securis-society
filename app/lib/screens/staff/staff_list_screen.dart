@@ -284,8 +284,9 @@ class _StaffCard extends StatelessWidget {
               CircleAvatar(
                 radius: 26,
                 backgroundColor: typeColor.withOpacity(0.1),
-                backgroundImage:
-                    staff.photo != null ? NetworkImage(staff.photo!) : null,
+                backgroundImage: staff.photo != null && staff.photo!.isNotEmpty
+                    ? NetworkImage("https://securisglobal.com${staff.photo}")
+                    : null,
                 child: staff.photo == null
                     ? Text(
                         staff.name.isNotEmpty

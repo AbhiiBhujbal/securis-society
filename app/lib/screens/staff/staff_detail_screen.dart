@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:xrda3_society/api/api_config.dart';
 import '../../api/api_client.dart';
 import '../../controllers/staff_controller.dart';
 import '../../models/staff_model.dart';
@@ -63,9 +64,18 @@ class StaffDetailScreen extends StatelessWidget {
   }
 
   Widget _buildHeaderCard() {
-    final photo = (staff.photo ?? '').trim();
-    final hasImage = photo.isNotEmpty && photo.startsWith('http');
+    String photo = (staff.photo ?? '').trim();
 
+    photo = photo.replaceAll(r'\/', '/');
+    if (photo.startsWith('/community/')) {
+      photo = photo.replaceFirst('/community', '');
+    }
+    if (photo.isNotEmpty && !photo.startsWith('http')) {
+      photo = "${ApiConfig.imageBaseUrl}$photo";
+    }
+
+
+    final hasImage = photo.isNotEmpty;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),

@@ -47,23 +47,47 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     if (search != null && search.trim().isNotEmpty) {
       params['search'] = search.trim();
     }
+
+    print("========== FETCH RESIDENTS ==========");
+    print("Search Text: $search");
+    print("Request Params: $params");
+
     final response = await ApiClient.get(
       'resident/list',
       params: params,
     );
+
+    print("API Response:");
+    print(response);
+
     if (response['success'] == true) {
       final data = response['data'];
 
+      print("Success: ${response['success']}");
+      print("Data Type: ${data.runtimeType}");
+      print("Residents Count: ${data is List ? data.length : 0}");
+
       if (data is List) {
+        for (var resident in data) {
+          print(resident);
+        }
+
         residents.assignAll(
           data.map((e) => Map<String, dynamic>.from(e)).toList(),
         );
+
+        print("Residents assigned: ${residents.length}");
       } else {
+        print("Data is not a List.");
         residents.clear();
       }
     } else {
+      print("API Failed.");
+      print("Message: ${response['message']}");
       residents.clear();
     }
+
+    print("=====================================");
 
     isLoadingResidents.value = false;
   }
@@ -111,8 +135,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   TextField(
                     controller: searchController,
                     onChanged: (val) {
+                      print("Search Input: $val");
                       _fetchResidents(search: val);
-                    },                    decoration: InputDecoration(
+                    },
+                    decoration: InputDecoration(
                       hintText: 'Search residents...',
                       hintStyle: const TextStyle(color: AppColors.textHint),
                       prefixIcon: const Icon(Icons.search,

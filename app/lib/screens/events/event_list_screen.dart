@@ -145,18 +145,21 @@ class EventListScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (event.imageUrl != null && event.imageUrl!.isNotEmpty)
+            if (event.image != null && event.image!.isNotEmpty)
               SizedBox(
                 height: 150,
                 width: double.infinity,
                 child: Image.network(
-                  event.imageUrl!,
+                  event.image!,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => Container(
                     color: AppColors.primaryLight,
                     child: const Center(
-                      child: Icon(Icons.event, size: 48,
-                          color: AppColors.primary),
+                      child: Icon(
+                        Icons.event,
+                        size: 48,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ),
@@ -225,14 +228,14 @@ class EventListScreen extends StatelessWidget {
                     children: [
                       _buildEventTypeBadge(event.eventType ?? ''),
                       const Spacer(),
-                      if (event.rsvpCount != null)
+                      if (event.goingCount != null)
                         Row(
                           children: [
                             const Icon(Icons.people_outline,
                                 size: 14, color: AppColors.textSecondary),
                             const SizedBox(width: 4),
                             Text(
-                              '${event.rsvpCount} RSVP',
+                              '${event.goingCount} RSVP',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textSecondary,

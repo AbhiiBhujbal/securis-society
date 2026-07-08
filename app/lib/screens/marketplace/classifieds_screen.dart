@@ -166,7 +166,6 @@ class ClassifiedsScreen extends StatelessWidget {
       default:
         typeBadgeColor = AppColors.textSecondary;
     }
-
     return GestureDetector(
       onTap: () => Get.to(() => ClassifiedDetailScreen(classifiedId: item.id)),
       child: Card(
@@ -183,21 +182,36 @@ class ClassifiedsScreen extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   images.isNotEmpty
-                      ? Image.network(
-                          images.first,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
+                      ? Builder(
+                    builder: (context) {
+                      print("Image URL: ${images.first}");
+                      print("Images: $images");
+                      print("First Image: ${images.isNotEmpty ? images.first : "No Image"}");
+                      return Image.network(
+                        images.first,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, error, stackTrace) {
+                          print("Image Error: $error");
+                          return Container(
                             color: AppColors.background,
-                            child: const Icon(Icons.image,
-                                size: 40, color: AppColors.textHint),
-                          ),
-                        )
+                            child: const Icon(
+                              Icons.image,
+                              size: 40,
+                              color: AppColors.textHint,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  )
                       : Container(
-                          color: AppColors.background,
-                          child: const Icon(Icons.image,
-                              size: 40, color: AppColors.textHint),
-                        ),
-                  // Type badge
+                    color: AppColors.background,
+                    child: const Icon(
+                      Icons.image,
+                      size: 40,
+                      color: AppColors.textHint,
+                    ),
+                  ),
                   Positioned(
                     top: 8,
                     left: 8,

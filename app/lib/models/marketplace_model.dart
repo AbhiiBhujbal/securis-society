@@ -1,3 +1,5 @@
+import 'package:xrda3_society/api/api_config.dart';
+
 class ClassifiedModel {
   final int id;
   final int? societyId;
@@ -7,7 +9,7 @@ class ClassifiedModel {
   final String title;
   final String? description;
   final double? price;
-  final String? imagesJson;
+  final List<String> imageUrls;
   final String? contactPhone;
   final String status;
   final String? expiresAt;
@@ -24,7 +26,7 @@ class ClassifiedModel {
     required this.title,
     this.description,
     this.price,
-    this.imagesJson,
+    this.imageUrls = const [],
     this.contactPhone,
     this.status = 'active',
     this.expiresAt,
@@ -45,7 +47,11 @@ class ClassifiedModel {
       price: json['price'] != null
           ? double.tryParse(json['price'].toString())
           : null,
-      imagesJson: json['images_json'],
+      imageUrls: (json['images'] as List<dynamic>?)
+          ?.map((e) =>
+      "${ApiConfig.imageBaseUrl}${e.toString().replaceFirst('community/', '')}")
+          .toList() ??
+          [],
       contactPhone: json['contact_phone'],
       status: json['status'] ?? 'active',
       expiresAt: json['expires_at'],
@@ -65,7 +71,7 @@ class ClassifiedModel {
       'title': title,
       'description': description,
       'price': price,
-      'images_json': imagesJson,
+      'images': imageUrls,
       'contact_phone': contactPhone,
       'status': status,
       'expires_at': expiresAt,
@@ -75,25 +81,7 @@ class ClassifiedModel {
     };
   }
 
-  List<String> get imageUrls {
-    if (imagesJson == null || imagesJson!.isEmpty) return [];
-    try {
-      if (imagesJson!.startsWith('[')) {
-        return List<String>.from(
-          imagesJson!
-              .replaceAll('[', '')
-              .replaceAll(']', '')
-              .replaceAll('"', '')
-              .split(',')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty),
-        );
-      }
-      return [imagesJson!];
-    } catch (_) {
-      return [];
-    }
-  }
+
 }
 
 class ServiceProviderModel {
