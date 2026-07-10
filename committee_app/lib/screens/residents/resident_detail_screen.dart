@@ -36,24 +36,69 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
 
   Future<void> _loadDetails() async {
     setState(() => _isLoading = true);
+
     try {
       final id = _resident['id'] ?? _resident['resident_id'];
+
       final results = await Future.wait([
         ApiClient.get('committee/residents/$id'),
         ApiClient.get('committee/residents/$id/family'),
         ApiClient.get('committee/residents/$id/vehicles'),
-        ApiClient.get('committee/residents/$id/bills', params: {'limit': '5'}),
-        ApiClient.get('committee/residents/$id/complaints', params: {'limit': '5'}),
+        ApiClient.get(
+          'committee/residents/$id/bills',
+          params: {'limit': '5'},
+        ),
+        ApiClient.get(
+          'committee/residents/$id/complaints',
+          params: {'limit': '5'},
+        ),
       ]);
+
+      // -----------------------------
+      // Resident Details
+      // -----------------------------
+      dynamic residentData = results[0]['data'];
+
+      Map<String, dynamic> resident = _resident;
+
+      // If backend returns a LIST (current API)
+      if (residentData is List) {
+        try {
+          resident = Map<String, dynamic>.from(
+            residentData.firstWhere(
+                  (e) => e['id'].toString() == id.toString(),
+            ),
+          );
+        } catch (_) {
+          resident = _resident;
+        }
+      }
+
+      // If backend returns a MAP (future/fixed API)
+      else if (residentData is Map) {
+        resident = Map<String, dynamic>.from(residentData);
+      }
+
+      print("Resident = $resident");
+      print("Avatar = ${resident['avatar']}");
+
       setState(() {
-        _resident = results[0]['data'] ?? _resident;
-        _familyMembers = results[1]['data'] ?? [];
-        _vehicles = results[2]['data'] ?? [];
-        _bills = results[3]['data'] ?? [];
-        _complaints = results[4]['data'] ?? [];
+        _resident = resident;
+
+        _familyMembers =
+        results[1]['data'] is List ? results[1]['data'] : [];
+
+        _vehicles =
+        results[2]['data'] is List ? results[2]['data'] : [];
+
+        _bills =
+        results[3]['data'] is List ? results[3]['data'] : [];
+
+        _complaints =
+        results[4]['data'] is List ? results[4]['data'] : [];
       });
     } catch (e) {
-      // Use initial data from arguments
+      print("Resident Detail Error: $e");
     } finally {
       setState(() => _isLoading = false);
     }
@@ -101,18 +146,73 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
                 ),
                 child: Column(
                   children: [
+
+
+                  // ─── PROFILE AVATAR
                     CircleAvatar(
                       radius: 36,
                       backgroundColor: AppColors.primary.withOpacity(0.1),
-                      child: Text(
+                      child: (_resident['avatar'] != null &&
+                          _resident['avatar'].toString().isNotEmpty)
+                          ? ClipOval(
+                        child: Image.network(
+                          _resident['avatar'],
+                          width: 72,
+                          height: 72,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+
+                            return const SizedBox(
+                              width: 30,
+                              height: 30,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            );
+                          },
+                          errorBuilder: (context, error, stackTrace) {
+                            print("Image Error : $error");
+                            print("Image URL : ${_resident['avatar']}");
+
+                            return Text(
+                              (_resident['name'] ?? 'R')[0].toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            );
+                          },
+                        ),
+                      )
+                          : Text(
                         (_resident['name'] ?? 'R')[0].toUpperCase(),
                         style: const TextStyle(
                           fontSize: 28,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.bold,
                           color: AppColors.primary,
                         ),
                       ),
                     ),
+                    // CircleAvatar(
+                    //   radius: 36,
+                    //   backgroundColor: AppColors.primary.withOpacity(0.1),
+                    //   backgroundImage: _resident['profile_image'] != null &&
+                    //       _resident['profile_image'].toString().isNotEmpty
+                    //       ? NetworkImage(_resident['profile_image'])
+                    //       : null, // fallback to initials
+                    //   child: (_resident['profile_image'] == null ||
+                    //       _resident['profile_image'].toString().isEmpty)
+                    //       ? Text(
+                    //     (_resident['name'] ?? 'R')[0].toUpperCase(),
+                    //     style: const TextStyle(
+                    //       fontSize: 28,
+                    //       fontWeight: FontWeight.w700,
+                    //       color: AppColors.primary,
+                    //     ),
+                    //   )
+                    //       : null,
+                    // ),
+                    // ──────────────────────────────────────────────────────────────
                     const SizedBox(height: 12),
                     Text(
                       _resident['name'] ?? 'Unknown',
@@ -150,15 +250,24 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Contact info
+              // ─── Contact information (email conditional –
+              // ─── Contact information ───
               _buildInfoSection('Contact Information', [
+                // 🟢 NEW: Resident ID
+                _buildInfoRow(Icons.numbers, 'Resident ID', _resident['id']?.toString() ?? 'N/A'),
+
                 _buildInfoRow(Icons.phone, 'Phone', _resident['phone'] ?? 'N/A'),
-                _buildInfoRow(Icons.email, 'Email', _resident['email'] ?? 'N/A'),
+
+                // Email row –
+                if (_resident['email'] != null && _resident['email'].isNotEmpty)
+                  _buildInfoRow(Icons.email, 'Email', _resident['email']!),
+
                 _buildInfoRow(Icons.calendar_today, 'Move-in Date',
                     AppHelpers.formatDate(_resident['move_in_date'])),
                 _buildInfoRow(Icons.badge, 'Ownership',
                     _resident['ownership_type'] ?? 'Owner'),
               ]),
+              // ──────────────────────────────────────────────────
               const SizedBox(height: 16),
               // Family members
               _buildListSection(

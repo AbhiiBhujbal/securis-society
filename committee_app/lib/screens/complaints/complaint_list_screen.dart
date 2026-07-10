@@ -35,7 +35,8 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
   Future<void> _loadComplaints() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/complaints');
+      // final response = await ApiClient.get('committee/complaints');
+      final response = await ApiClient.get('complaints');
       setState(() {
         _complaints = response['data'] ?? [];
         _applyFilters();
@@ -46,6 +47,21 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
       setState(() => _isLoading = false);
     }
   }
+  //Complaints
+  // 7.1 Get Complaint List
+  // Method: GET
+  // URL: https://securisglobal.com/community/api/v1/complaints
+  // Access: Login required (send Bearer token).
+  // Body: Not required.
+  // Success Response: HTTP 200
+  // {
+  //   "success": true,
+  //   "message": "Complaint retrieved successfully",
+  //   "data": {},
+  //   "timestamp": "2026-07-09T10:30:00+05:30"
+  // }
+
+
 
   void _applyFilters() {
     _filtered = _complaints.where((c) {

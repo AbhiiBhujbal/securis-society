@@ -168,7 +168,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
                       children: [
                         _buildTowerChip(null, 'All Towers'),
                         ..._towers.map((t) =>
-                            _buildTowerChip(t['name'], t['name'] ?? '')),
+                            _buildTowerChip(t, t)), // ✅ fixed
                       ],
                     ),
                   ),

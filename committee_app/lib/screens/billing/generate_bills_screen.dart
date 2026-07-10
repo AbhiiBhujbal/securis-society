@@ -16,36 +16,100 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
   int _selectedYear = DateTime.now().year;
   bool _isLoading = false;
   bool _isPreviewing = false;
-  Map<String, dynamic> _preview = {};
+  Map<String, dynamic> _preview = {}; // will hold summary + list
+
+  // Dashboard stats
+  Map<String, dynamic> _dashboardStats = {};
+  bool _isLoadingStats = false;
+
   final List<String> _months = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _fetchDashboardStats();
+  }
+
+  // ─── Fetch dashboard stats ──────────────────────────────────────────
+  Future<void> _fetchDashboardStats() async {
+    setState(() => _isLoadingStats = true);
+    try {
+      final response = await ApiClient.get('committee/dashboard-stats');
+      setState(() {
+        _dashboardStats = response['data'] ?? {};
+      });
+    } catch (e) {
+      AppHelpers.showError('Failed to load dashboard stats');
+    } finally {
+      setState(() => _isLoadingStats = false);
+    }
+  }
+
+  // ─── Preview bills ──────────────────────────────────────────────────
   Future<void> _previewBills() async {
     setState(() => _isPreviewing = true);
     try {
-      final response = await ApiClient.get('committee/billing/preview', params: {
-        'month': '$_selectedMonth',
-        'year': '$_selectedYear',
-      });
+      final response = await ApiClient.get(
+        'maintenance/bills',
+        params: {
+          'month': '$_selectedMonth',
+          'year': '$_selectedYear',
+        },
+      );
+
+      // The API returns { data: [...] }
+      final List<dynamic> bills = response['data'] ?? [];
+
+      // Compute summary from the list
+      final totalBills = bills.length;
+      double totalAmount = 0;
+      for (var b in bills) {
+        totalAmount += (b['amount'] ?? 0).toDouble();
+      }
+      // Optional: count paid/pending if status exists
+      int paidCount = 0;
+      int pendingCount = 0;
+      for (var b in bills) {
+        final status = b['status'] ?? '';
+        if (status.toLowerCase() == 'paid') paidCount++;
+        else if (status.toLowerCase() == 'pending') pendingCount++;
+      }
+
       setState(() {
-        _preview = response['data'] ?? {};
+        _preview = {
+          'bills': bills,                     // full list
+          'total_bills': totalBills,
+          'total_amount': totalAmount,
+          'paid_count': paidCount,
+          'pending_count': pendingCount,
+          // Keep compatibility with old fields (optional)
+          'bills_to_generate': totalBills,
+          'already_generated': 0,             // not available from this endpoint
+          'maintenance_amount': totalBills > 0 ? (totalAmount / totalBills) : 0,
+        };
       });
     } catch (e) {
-      AppHelpers.showError('Failed to load preview');
+      AppHelpers.showError('Failed to load preview: ${e.toString()}');
     } finally {
       setState(() => _isPreviewing = false);
     }
   }
 
+  // ─── Generate bills ──────────────────────────────────────────────────
   Future<void> _generateBills() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.post('committee/billing/generate', body: {
-        'month': _selectedMonth,
-        'year': _selectedYear,
-      });
+      // ⚠️ CONFIRM THIS ENDPOINT WITH YOUR BACKEND
+      final response = await ApiClient.post(
+        'maintenance/generate',   // or 'committee/billing/generate' etc.
+        body: {
+          'month': _selectedMonth,
+          'year': _selectedYear,
+        },
+      );
       if (response['success'] == true) {
         final count = response['data']?['bills_generated'] ?? 0;
         AppHelpers.showSuccess('$count bills generated successfully');
@@ -54,7 +118,7 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
         AppHelpers.showError(response['message'] ?? 'Failed to generate bills');
       }
     } catch (e) {
-      AppHelpers.showError('Failed to generate bills');
+      AppHelpers.showError('Failed to generate bills: ${e.toString()}');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -75,7 +139,34 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Month/Year selection
+            // ─── Dashboard Stats Card ──────────────────────────────────
+            if (_dashboardStats.isNotEmpty || _isLoadingStats)
+              Container(
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+                ),
+                child: _isLoadingStats
+                    ? const Center(child: CircularProgressIndicator())
+                    : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Dashboard Overview',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildStatsRow('Total Flats', _dashboardStats['total_flats']),
+                    _buildStatsRow('Occupied', _dashboardStats['occupied']),
+                    _buildStatsRow('Pending Dues', _dashboardStats['pending_dues']),
+                  ],
+                ),
+              ),
+
+            // ─── Month/Year Selection ──────────────────────────────────
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
@@ -95,20 +186,19 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  // ─── FIXED ROW ────────────────────────────────
                   Row(
                     children: [
                       Expanded(
                         flex: 2,
                         child: DropdownButtonFormField<int>(
                           value: _selectedMonth,
-                          isDense: true, // ✅ reduces vertical padding
+                          isDense: true,
                           decoration: InputDecoration(
                             labelText: 'Month',
                             filled: true,
                             fillColor: AppColors.background,
                             contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 8), // ✅ less horizontal padding
+                                horizontal: 10, vertical: 8),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide.none,
@@ -128,7 +218,7 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(width: 8), // ✅ reduced gap
+                      const SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           value: _selectedYear,
@@ -184,7 +274,8 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            // Preview section
+
+            // ─── Preview Section ────────────────────────────────────────
             if (_preview.isNotEmpty) ...[
               Container(
                 width: double.infinity,
@@ -207,14 +298,14 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                     ),
                     const SizedBox(height: 16),
                     _buildPreviewRow(
-                        'Total Flats', '${_preview['total_flats'] ?? 0}'),
-                    _buildPreviewRow('Bills to Generate',
-                        '${_preview['bills_to_generate'] ?? 0}'),
-                    _buildPreviewRow('Already Generated',
-                        '${_preview['already_generated'] ?? 0}'),
+                        'Total Bills', '${_preview['total_bills'] ?? 0}'),
+                    _buildPreviewRow(
+                        'Paid', '${_preview['paid_count'] ?? 0}'),
+                    _buildPreviewRow(
+                        'Pending', '${_preview['pending_count'] ?? 0}'),
                     const Divider(height: 24),
                     _buildPreviewRow(
-                      'Maintenance per Flat',
+                      'Average Maintenance',
                       AppHelpers.formatCurrency(_preview['maintenance_amount']),
                     ),
                     _buildPreviewRow(
@@ -222,32 +313,38 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                       AppHelpers.formatCurrency(_preview['total_amount']),
                       bold: true,
                     ),
-                    const SizedBox(height: 8),
-                    // Bill components
-                    if (_preview['components'] != null)
-                      ...(_preview['components'] as List).map((c) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '  ${c['name'] ?? ''}',
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary),
-                              ),
-                              Text(
-                                AppHelpers.formatCurrency(c['amount']),
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
+                    const SizedBox(height: 12),
+                    // Show list of bills (optional)
+                    if (_preview['bills'] != null && (_preview['bills'] as List).isNotEmpty) ...[
+                      const Text(
+                        'Bills List',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...(_preview['bills'] as List).map((b) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Flat ${b['flat_number'] ?? ''}',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            Text(
+                              AppHelpers.formatCurrency(b['amount']),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      )),
+                    ] else
+                      const Text(
+                        'No bills found for this period',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
@@ -299,6 +396,22 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
               fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
               color: AppColors.textPrimary,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatsRow(String label, dynamic value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: AppColors.textSecondary)),
+          Text(
+            value?.toString() ?? 'N/A',
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ],
       ),

@@ -98,10 +98,30 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
       print('Response status: ${response.statusCode}');
       print('Response body: ${response.body}');
 
+      // if (response.statusCode == 200 || response.statusCode == 201) {
+      //   AppHelpers.showSuccess('Document uploaded successfully');
+      //   if (mounted) Get.back(result: true);
+      // }
+
       if (response.statusCode == 200 || response.statusCode == 201) {
-        AppHelpers.showSuccess('Document uploaded successfully');
-        if (mounted) Get.back(result: true);
-      } else {
+        // Show snackbar
+        Get.snackbar(
+          'Success',
+          'Document uploaded successfully',
+          snackPosition: SnackPosition.BOTTOM,
+          duration: const Duration(seconds: 2),
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+          margin: const EdgeInsets.all(12),
+        );
+        // Wait a moment so the snackbar is visible, then pop
+        await Future.delayed(const Duration(milliseconds: 500));
+        if (mounted) {
+          //  Navigate to list and pass a refresh flag
+          Get.offAllNamed('/documents', arguments: {'refresh': true});
+        }
+      }
+      else {
         final body = jsonDecode(response.body);
         AppHelpers.showError(body['message'] ?? 'Upload failed');
         if (mounted) setState(() => _isLoading = false);
