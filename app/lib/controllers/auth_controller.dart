@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:image_picker/image_picker.dart';
 import '../api/api_client.dart';
 import '../services/notification_service.dart';
 import '../utils/constants.dart';
@@ -13,7 +16,9 @@ class AuthController extends GetxController {
   // Profile setup
   final nameController = ''.obs;
   final emailController = ''.obs;
+  final ImagePicker _picker = ImagePicker();
 
+  final Rx<File?> selectedImage = Rx<File?>(null);
   // Society
   final societies = <Map<String, dynamic>>[].obs;
   final flats = <Map<String, dynamic>>[].obs;
@@ -41,6 +46,16 @@ class AuthController extends GetxController {
       Get.toNamed('/otp');
     } else {
       AppHelpers.showError(response['message'] ?? 'Failed to send OTP');
+    }
+  }
+  Future<void> pickImage() async {
+    final XFile? image = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
+
+    if (image != null) {
+      selectedImage.value = File(image.path);
     }
   }
 
@@ -111,11 +126,18 @@ class AuthController extends GetxController {
     }
 
     isLoading.value = true;
-
-    final response = await ApiClient.put('auth/profile', body: {
-      'name': name.trim(),
-      'email': email.trim(),
-    });
+    final response = await ApiClient.uploadFiles(
+      'auth/profile',
+      fields: {
+        'name': name.trim(),
+        'email': email.trim(),
+      },
+      files: selectedImage.value != null
+          ? {
+        'avatar': selectedImage.value!,
+      }
+          : null,
+    );
 
     isLoading.value = false;
 
