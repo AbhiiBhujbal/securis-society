@@ -12,7 +12,9 @@ class AuthController extends GetxController {
   // Login form
   final phoneController = TextEditingController();
   final otpController = TextEditingController();
-
+  // Login form using emial
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
   // State
   final isLoading = false.obs;
   final isOtpSent = false.obs;
@@ -36,6 +38,9 @@ class AuthController extends GetxController {
   void onClose() {
     phoneController.dispose();
     otpController.dispose();
+
+    emailController.dispose();
+    passwordController.dispose();
     super.onClose();
   }
 
@@ -58,146 +63,199 @@ class AuthController extends GetxController {
       Get.offAllNamed('/home');
     } else if (isLoggedIn) {
       // Token exists but need to verify committee membership
-      await _verifyCommitteeMembership();
+      // await _verifyCommitteeMembership();
     } else {
       Get.offAllNamed('/login');
     }
   }
 
-  Future<void> _verifyCommitteeMembership() async {
-    try {
-      final response = await ApiClient.get('${ApiConfig.committee}/my-role');
-      if (response['success'] == true && response['data'] != null) {
-        final data = response['data'];
-        final memberDesignation = data['designation'] ?? '';
-        final isPrimary = data['is_primary'] == true || data['is_primary'] == 1;
-        final isActive = data['is_active'] == true || data['is_active'] == 1;
-
-        if (isActive && (isPrimary || memberDesignation.isNotEmpty)) {
-          designation.value = memberDesignation;
-          isCommitteeMember.value = true;
-          _storage.write('committee_designation', memberDesignation);
-          _storage.write('is_committee_member', true);
-          Get.offAllNamed('/home');
-          return;
-        }
-      }
-      // Not a committee member
-      AppHelpers.showError('Access denied. You are not a committee member.');
-      logout();
-    } catch (e) {
-      AppHelpers.showError('Could not verify your role. Please try again.');
-      Get.offAllNamed('/login');
-    }
-  }
+  // Future<void> _verifyCommitteeMembership() async {
+  //   try {
+  //     final response = await ApiClient.get('${ApiConfig.committee}/my-role');
+  //     if (response['success'] == true && response['data'] != null) {
+  //       final data = response['data'];
+  //       final memberDesignation = data['designation'] ?? '';
+  //       final isPrimary = data['is_primary'] == true || data['is_primary'] == 1;
+  //       final isActive = data['is_active'] == true || data['is_active'] == 1;
+  //
+  //       if (isActive && (isPrimary || memberDesignation.isNotEmpty)) {
+  //         designation.value = memberDesignation;
+  //         isCommitteeMember.value = true;
+  //         _storage.write('committee_designation', memberDesignation);
+  //         _storage.write('is_committee_member', true);
+  //         Get.offAllNamed('/home');
+  //         return;
+  //       }
+  //     }
+  //     // Not a committee member
+  //     AppHelpers.showError('Access denied. You are not a committee member.');
+  //     logout();
+  //   } catch (e) {
+  //     AppHelpers.showError('Could not verify your role. Please try again.');
+  //     Get.offAllNamed('/login');
+  //   }
+  // }
 
   // Send OTP
-  Future<void> sendOtp() async {
-    final phone = phoneController.text.trim();
-    if (phone.isEmpty || phone.length < 10) {
-      AppHelpers.showError('Please enter a valid phone number');
+  // Future<void> sendOtp() async {
+  //   final phone = phoneController.text.trim();
+  //   if (phone.isEmpty || phone.length < 10) {
+  //     AppHelpers.showError('Please enter a valid phone number');
+  //     return;
+  //   }
+  //
+  //   isLoading.value = true;
+  //   try {
+  //     final response = await ApiClient.post(
+  //       '${ApiConfig.auth}/send-otp',
+  //       body: {'phone': phone},
+  //     );
+  //
+  //     if (response['success'] == true) {
+  //       isOtpSent.value = true;
+  //       _startResendTimer();
+  //       AppHelpers.showSuccess(response['message'] ?? 'OTP sent successfully');
+  //       Get.toNamed('/otp');
+  //     } else {
+  //       AppHelpers.showError(response['message'] ?? 'Failed to send OTP');
+  //     }
+  //   } finally {
+  //     isLoading.value = false;
+  //   }
+  // }
+  //
+  // // Verify OTP and check committee membership
+  // Future<void> verifyOtp() async {
+  //   final phone = phoneController.text.trim();
+  //   final otp = otpController.text.trim();
+  //
+  //   if (otp.isEmpty || otp.length < 4) {
+  //     AppHelpers.showError('Please enter a valid OTP');
+  //     return;
+  //   }
+  //
+  //   isLoading.value = true;
+  //   try {
+  //     final response = await ApiClient.post(
+  //       '${ApiConfig.auth}/verify-otp',
+  //       body: {'phone': phone, 'otp': otp},
+  //     );
+  //
+  //     if (response['success'] == true && response['data'] != null) {
+  //       final data = response['data'];
+  //
+  //       // Save auth token
+  //       ApiClient.saveToken(data['token']);
+  //
+  //       // Save user data
+  //       if (data['user'] != null) {
+  //         ApiClient.saveUserData(Map<String, dynamic>.from(data['user']));
+  //         userName.value = data['user']['name'] ?? '';
+  //         userPhone.value = data['user']['phone'] ?? '';
+  //         userAvatar.value = data['user']['avatar'] ?? '';
+  //       }
+  //
+  //       // Save society data
+  //       if (data['society'] != null) {
+  //         ApiClient.saveSocietyData(Map<String, dynamic>.from(data['society']));
+  //         societyName.value = data['society']['society_name'] ?? '';
+  //       }
+  //
+  //       // Check committee membership
+  //       await _verifyCommitteeMembership();
+  //     } else {
+  //       AppHelpers.showError(response['message'] ?? 'Invalid OTP');
+  //     }
+  //   } finally {
+  //     isLoading.value = false;
+  //   }
+  // }
+  //
+  // // Resend OTP
+  // Future<void> resendOtp() async {
+  //   if (otpResendSeconds.value > 0) return;
+  //
+  //   isLoading.value = true;
+  //   try {
+  //     final response = await ApiClient.post(
+  //       '${ApiConfig.auth}/send-otp',
+  //       body: {'phone': phoneController.text.trim()},
+  //     );
+  //
+  //     if (response['success'] == true) {
+  //       _startResendTimer();
+  //       AppHelpers.showSuccess('OTP resent successfully');
+  //     } else {
+  //       AppHelpers.showError(response['message'] ?? 'Failed to resend OTP');
+  //     }
+  //   } finally {
+  //     isLoading.value = false;
+  //   }
+  // }
+
+
+
+  // void _startResendTimer() {
+  //   otpResendSeconds.value = 30;
+  //   Future.doWhile(() async {
+  //     await Future.delayed(const Duration(seconds: 1));
+  //     if (otpResendSeconds.value > 0) {
+  //       otpResendSeconds.value--;
+  //       return true;
+  //     }
+  //     return false;
+  //   });
+  // }
+
+
+  Future<void> login() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+
+    if (email.isEmpty) {
+      AppHelpers.showError("Please enter email");
+      return;
+    }
+
+    if (password.isEmpty) {
+      AppHelpers.showError("Please enter password");
       return;
     }
 
     isLoading.value = true;
+
     try {
       final response = await ApiClient.post(
-        '${ApiConfig.auth}/send-otp',
-        body: {'phone': phone},
-      );
-
-      if (response['success'] == true) {
-        isOtpSent.value = true;
-        _startResendTimer();
-        AppHelpers.showSuccess(response['message'] ?? 'OTP sent successfully');
-        Get.toNamed('/otp');
-      } else {
-        AppHelpers.showError(response['message'] ?? 'Failed to send OTP');
-      }
-    } finally {
-      isLoading.value = false;
-    }
-  }
-
-  // Verify OTP and check committee membership
-  Future<void> verifyOtp() async {
-    final phone = phoneController.text.trim();
-    final otp = otpController.text.trim();
-
-    if (otp.isEmpty || otp.length < 4) {
-      AppHelpers.showError('Please enter a valid OTP');
-      return;
-    }
-
-    isLoading.value = true;
-    try {
-      final response = await ApiClient.post(
-        '${ApiConfig.auth}/verify-otp',
-        body: {'phone': phone, 'otp': otp},
+        '${ApiConfig.auth}/login',
+        body: {
+          'email': email,
+          'password': password,
+        },
       );
 
       if (response['success'] == true && response['data'] != null) {
         final data = response['data'];
 
-        // Save auth token
-        ApiClient.saveToken(data['token']);
+        ApiClient.saveToken(data['api_token']);
 
-        // Save user data
-        if (data['user'] != null) {
-          ApiClient.saveUserData(Map<String, dynamic>.from(data['user']));
-          userName.value = data['user']['name'] ?? '';
-          userPhone.value = data['user']['phone'] ?? '';
-          userAvatar.value = data['user']['avatar'] ?? '';
-        }
+        userName.value = data['name'] ?? '';
+        userPhone.value = data['email'] ?? '';
+        societyName.value = data['society_name'] ?? '';
 
-        // Save society data
-        if (data['society'] != null) {
-          ApiClient.saveSocietyData(Map<String, dynamic>.from(data['society']));
-          societyName.value = data['society']['society_name'] ?? '';
-        }
+        _storage.write(AppConstants.keyUserName, userName.value);
+        _storage.write(AppConstants.keyUserPhone, userPhone.value);
+        _storage.write(AppConstants.keySocietyName, societyName.value);
 
-        // Check committee membership
-        await _verifyCommitteeMembership();
+        Get.offAllNamed('/home');
+        // await _verifyCommitteeMembership(); // or Get.offAllNamed('/home');
       } else {
-        AppHelpers.showError(response['message'] ?? 'Invalid OTP');
+        AppHelpers.showError(
+          response['message'] ?? "Invalid email or password",
+        );
       }
     } finally {
       isLoading.value = false;
     }
-  }
-
-  // Resend OTP
-  Future<void> resendOtp() async {
-    if (otpResendSeconds.value > 0) return;
-
-    isLoading.value = true;
-    try {
-      final response = await ApiClient.post(
-        '${ApiConfig.auth}/send-otp',
-        body: {'phone': phoneController.text.trim()},
-      );
-
-      if (response['success'] == true) {
-        _startResendTimer();
-        AppHelpers.showSuccess('OTP resent successfully');
-      } else {
-        AppHelpers.showError(response['message'] ?? 'Failed to resend OTP');
-      }
-    } finally {
-      isLoading.value = false;
-    }
-  }
-
-  void _startResendTimer() {
-    otpResendSeconds.value = 30;
-    Future.doWhile(() async {
-      await Future.delayed(const Duration(seconds: 1));
-      if (otpResendSeconds.value > 0) {
-        otpResendSeconds.value--;
-        return true;
-      }
-      return false;
-    });
   }
 
   // Update profile

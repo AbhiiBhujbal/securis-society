@@ -20,7 +20,7 @@ class ApiConfig {
   // static const String baseUrl = 'http://localhost/smartlockfull/backend/api/v1'; // iOS simulator
 
   // Endpoints
-  static const String auth = 'auth';
+  static const String auth = 'admin';
   static const String society = 'society';
   static const String resident = 'resident';
   static const String maintenance = 'maintenance';

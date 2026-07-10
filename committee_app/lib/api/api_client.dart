@@ -12,12 +12,18 @@ class ApiClient {
 
   static String? get token => _storage.read(AppConstants.keyAuthToken);
 
-  static Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'X-API-Key': ApiConfig.apiKey,
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
+  static Map<String, String> get _headers {
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'X-API-Key': ApiConfig.apiKey,
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
+    debugPrint("HEADERS => $headers");
+
+    return headers;
+  }
 
   // GET request
   static Future<Map<String, dynamic>> get(String endpoint,
@@ -185,7 +191,11 @@ class ApiClient {
 
   // Auth helpers
   static void saveToken(String authToken) {
+
     _storage.write(AppConstants.keyAuthToken, authToken);
+
+    debugPrint("Saved Token : $authToken");
+    debugPrint("Stored Token : ${_storage.read(AppConstants.keyAuthToken)}");
   }
 
   static void saveUserData(Map<String, dynamic> user) {
