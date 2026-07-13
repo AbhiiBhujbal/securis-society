@@ -25,13 +25,19 @@ class _RevenueReportScreenState extends State<RevenueReportScreen> {
   }
 
   Future<void> _loadReport() async {
+
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/reports/revenue',
+      final response = await ApiClient.get('committee/billing/overview',
           params: {'period': _period});
       setState(() {
-        _summary = response['data']?['summary'] ?? {};
-        _chartData = response['data']?['chart_data'] ?? [];
+        final data = response['data'] ?? {};
+
+        _summary = _period == 'monthly'
+            ? (data['monthly'] ?? {})
+            : (data['yearly'] ?? {});
+
+        _chartData = [];
       });
     } catch (e) {
       AppHelpers.showError('Failed to load report');
@@ -84,21 +90,33 @@ class _RevenueReportScreenState extends State<RevenueReportScreen> {
                     // Summary
                     Row(
                       children: [
-                        _buildSummary('Total Billed',
-                            _summary['total_billed'] ?? 0, AppColors.info),
-                        const SizedBox(width: 10),
-                        _buildSummary('Collected',
-                            _summary['collected'] ?? 0, AppColors.success),
+                        _buildSummary(
+                          'This Month Transactions',
+                          _summary['this_month_transactions'] ?? 0,
+                          AppColors.info,
+                        ),
+
+                        _buildSummary(
+                          'Collected',
+                          _summary['total_collected'] ?? 0,
+                          AppColors.success,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        _buildSummary('Pending',
-                            _summary['pending'] ?? 0, AppColors.warning),
-                        const SizedBox(width: 10),
-                        _buildSummary('Overdue',
-                            _summary['overdue'] ?? 0, AppColors.error),
+                        _buildSummary(
+                          'Pending',
+                          _summary['total_pending'] ?? 0,
+                          AppColors.warning,
+                        ),
+
+                        _buildSummary(
+                          'Overdue',
+                          _summary['overdue'] ?? 0,
+                          AppColors.error,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 24),

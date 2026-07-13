@@ -29,7 +29,7 @@ class _DashboardReportScreenState extends State<DashboardReportScreen> {
     try {
       final results = await Future.wait([
         ApiClient.get('committee/reports/kpis'),
-        ApiClient.get('committee/reports/revenue-trend'),
+        ApiClient.get('committee/billing/revenue-trend'),
         ApiClient.get('committee/reports/complaint-trend'),
       ]);
       setState(() {

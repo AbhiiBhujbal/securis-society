@@ -169,6 +169,16 @@ class AuthController extends GetxController {
       if (list != null && list is List) {
         societies.value =
             list.map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e)).toList();
+
+        // Check if any society is approved
+        final approvedSociety = societies.firstWhereOrNull(
+              (society) =>
+          (society['status'] ?? '').toString().toLowerCase() == 'approved',
+        );
+
+        if (approvedSociety != null) {
+          selectSociety(approvedSociety);
+        }
       }
     } else {
       AppHelpers.showError(response['message'] ?? 'Failed to load societies');

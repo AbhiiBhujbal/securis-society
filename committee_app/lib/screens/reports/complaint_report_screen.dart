@@ -27,7 +27,7 @@ class _ComplaintReportScreenState extends State<ComplaintReportScreen> {
   Future<void> _loadReport() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/reports/complaints');
+      final response = await ApiClient.get('complaints/analytics');
       setState(() {
         _summary = response['data']?['summary'] ?? {};
         _byCategory = response['data']?['by_category'] ?? [];

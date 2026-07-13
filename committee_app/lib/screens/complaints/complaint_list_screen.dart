@@ -267,7 +267,10 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
     }
 
     return GestureDetector(
-      onTap: () => Get.toNamed('/complaint-detail', arguments: complaint),
+      onTap: () => Get.toNamed(
+        '/complaints/detail',
+        arguments: complaint,
+      ),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -331,9 +334,11 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                 Icon(Icons.category, size: 14, color: AppColors.textHint),
                 const SizedBox(width: 4),
                 Text(
-                  complaint['category'] ?? '',
+                  complaint['category']?['name'] ?? '',
                   style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary),
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const Spacer(),
                 Text(

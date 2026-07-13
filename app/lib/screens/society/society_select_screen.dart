@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../controllers/auth_controller.dart';
@@ -17,18 +19,27 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
   final controller = Get.find<AuthController>();
   final inviteCodeCtrl = TextEditingController();
   bool _showJoinForm = false;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
-    // Delay to avoid setState during build
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.fetchSocieties();
     });
+
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 5),
+          (timer) {
+        controller.fetchSocieties();
+      },
+    );
   }
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     inviteCodeCtrl.dispose();
     super.dispose();
   }
@@ -51,12 +62,12 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
       ),
       body: SafeArea(
         child: Obx(() {
-          return Column(
+          return ListView(
+            padding: EdgeInsets.zero,
             children: [
               // Join society toggle
               _buildJoinSection(),
 
-              // Divider
               if (controller.societies.isNotEmpty) ...[
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -80,8 +91,8 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
                 ),
               ],
 
-              // Societies list
-              Expanded(
+              SizedBox(
+                height: MediaQuery.of(context).size.height * 0.55,
                 child: _buildSocietiesList(),
               ),
             ],
