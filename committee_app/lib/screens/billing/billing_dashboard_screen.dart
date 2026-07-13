@@ -29,6 +29,10 @@ class _BillingDashboardScreenState extends State<BillingDashboardScreen> {
         ApiClient.get('committee/billing/overview'),
         ApiClient.get('committee/billing/recent-payments', params: {'limit': '10'}),
       ]);
+
+      //Method: GET
+      // URL: https://securisglobal.com/community/api/v1/maintenance/bills/19
+
       setState(() {
         _overview = results[0]['data'] ?? {};
         _recentPayments = results[1]['data'] ?? [];

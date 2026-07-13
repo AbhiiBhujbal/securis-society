@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+// ✅ ADDED: Import the home screen
+import '../home/committee_home.dart';   // adjust path if needed
 
 class ScheduleMeetingScreen extends StatefulWidget {
   const ScheduleMeetingScreen({super.key});
@@ -83,7 +85,19 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
 
       if (response['success'] == true) {
         AppHelpers.showSuccess('Meeting scheduled successfully');
-        Get.back(result: true);
+
+        // ✅ Green success snackbar (using AppColors.success)
+        Get.snackbar(
+          'Success',
+          'Meeting scheduled successfully!',
+          snackPosition: SnackPosition.BOTTOM,
+          backgroundColor: AppColors.success,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 2),
+        );
+
+        // ✅ MODIFIED: Navigate to home screen (dashboard) instead of popping
+        Get.offAll(() => CommitteeHome());   // 👈 replaces Get.back(result: true)
       } else {
         AppHelpers.showError(response['message'] ?? 'Failed to schedule meeting');
       }

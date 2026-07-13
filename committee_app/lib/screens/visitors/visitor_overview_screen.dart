@@ -67,19 +67,28 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
   }
 
   Map<String, dynamic> _computeStats(Map<String, dynamic> data) {
-    // Use _toInt() everywhere – no num/int errors
     final total = _toInt(data['total_visitors']);
-
-    final statusBreakdown = data['status_breakdown'] ?? {};
     int pending = 0;
-    if (statusBreakdown.containsKey('expected')) {
-      pending = _toInt(statusBreakdown['expected']);
-    } else if (statusBreakdown.containsKey('pending')) {
-      pending = _toInt(statusBreakdown['pending']);
+
+    final statusBreakdown = data['status_breakdown'];
+    if (statusBreakdown is List) {
+      // If it's a list, look for entries with status 'expected' or 'pending'
+      for (var item in statusBreakdown) {
+        final status = item['status'] as String?;
+        if (status == 'expected' || status == 'pending') {
+          pending += _toInt(item['count']);
+        }
+      }
+    } else if (statusBreakdown is Map) {
+      // Original map handling
+      if (statusBreakdown.containsKey('expected')) {
+        pending = _toInt(statusBreakdown['expected']);
+      } else if (statusBreakdown.containsKey('pending')) {
+        pending = _toInt(statusBreakdown['pending']);
+      }
     }
 
     final dailyTrend = data['daily_trend'] as List? ?? [];
-
     final todayStr = DateTime.now().toIso8601String().split('T').first;
     int today = 0;
     for (var entry in dailyTrend) {
@@ -102,6 +111,43 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
       'pending': pending,
     };
   }
+
+  // Map<String, dynamic> _computeStats(Map<String, dynamic> data) {
+  //   // Use _toInt() everywhere – no num/int errors
+  //   final total = _toInt(data['total_visitors']);
+  //
+  //   final statusBreakdown = data['status_breakdown'] ?? {};
+  //   int pending = 0;
+  //   if (statusBreakdown.containsKey('expected')) {
+  //     pending = _toInt(statusBreakdown['expected']);
+  //   } else if (statusBreakdown.containsKey('pending')) {
+  //     pending = _toInt(statusBreakdown['pending']);
+  //   }
+  //
+  //   final dailyTrend = data['daily_trend'] as List? ?? [];
+  //
+  //   final todayStr = DateTime.now().toIso8601String().split('T').first;
+  //   int today = 0;
+  //   for (var entry in dailyTrend) {
+  //     if (entry['date'] == todayStr) {
+  //       today = _toInt(entry['count']);
+  //       break;
+  //     }
+  //   }
+  //
+  //   int thisWeek = 0;
+  //   final last7Days = dailyTrend.reversed.take(7).toList();
+  //   for (var entry in last7Days) {
+  //     thisWeek += _toInt(entry['count']);
+  //   }
+  //
+  //   return {
+  //     'today': today,
+  //     'this_week': thisWeek,
+  //     'total': total,
+  //     'pending': pending,
+  //   };
+  // }
 
   @override
   Widget build(BuildContext context) {
