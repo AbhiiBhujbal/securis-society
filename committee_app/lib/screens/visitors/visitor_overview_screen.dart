@@ -111,7 +111,6 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
       'pending': pending,
     };
   }
-
   // Map<String, dynamic> _computeStats(Map<String, dynamic> data) {
   //   // Use _toInt() everywhere – no num/int errors
   //   final total = _toInt(data['total_visitors']);
