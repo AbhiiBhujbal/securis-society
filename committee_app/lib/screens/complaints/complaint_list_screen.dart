@@ -4,6 +4,7 @@ import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 import '../../screens/complaints/complaint_categories_screen.dart';
+import '../../screens/complaints/complaint_detail_screen.dart';
 
 class ComplaintListScreen extends StatefulWidget {
   const ComplaintListScreen({super.key});
@@ -47,6 +48,7 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
       setState(() => _isLoading = false);
     }
   }
+
   //Complaints
   // 7.1 Get Complaint List
   // Method: GET
@@ -60,7 +62,6 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
   //   "data": {},
   //   "timestamp": "2026-07-09T10:30:00+05:30"
   // }
-
 
 
   void _applyFilters() {
@@ -96,7 +97,8 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.category),
-            onPressed: () => Get.to(() => const ComplaintCategoriesScreen()), // ✅ FIX
+            onPressed: () => Get.to(() => const ComplaintCategoriesScreen()),
+            // ✅ FIX
             tooltip: 'Categories',
           ),
         ],
@@ -131,24 +133,39 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                   child: Row(
                     children: [
                       _buildChip('All', _statusFilter == 'all', () {
-                        setState(() { _statusFilter = 'all'; _applyFilters(); });
+                        setState(() {
+                          _statusFilter = 'all';
+                          _applyFilters();
+                        });
                       }),
                       const SizedBox(width: 8),
                       _buildChip('Open', _statusFilter == 'open', () {
-                        setState(() { _statusFilter = 'open'; _applyFilters(); });
+                        setState(() {
+                          _statusFilter = 'open';
+                          _applyFilters();
+                        });
                       }),
                       const SizedBox(width: 8),
                       _buildChip('In Progress', _statusFilter == 'in_progress',
                               () {
-                            setState(() { _statusFilter = 'in_progress'; _applyFilters(); });
+                            setState(() {
+                              _statusFilter = 'in_progress';
+                              _applyFilters();
+                            });
                           }),
                       const SizedBox(width: 8),
                       _buildChip('Resolved', _statusFilter == 'resolved', () {
-                        setState(() { _statusFilter = 'resolved'; _applyFilters(); });
+                        setState(() {
+                          _statusFilter = 'resolved';
+                          _applyFilters();
+                        });
                       }),
                       const SizedBox(width: 8),
                       _buildChip('Closed', _statusFilter == 'closed', () {
-                        setState(() { _statusFilter = 'closed'; _applyFilters(); });
+                        setState(() {
+                          _statusFilter = 'closed';
+                          _applyFilters();
+                        });
                       }),
                     ],
                   ),
@@ -232,10 +249,11 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
         ? AppColors.textSecondary
         : AppHelpers.getPriorityColor(value);
     return GestureDetector(
-      onTap: () => setState(() {
-        _priorityFilter = value;
-        _applyFilters();
-      }),
+      onTap: () =>
+          setState(() {
+            _priorityFilter = value;
+            _applyFilters();
+          }),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
@@ -266,11 +284,27 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
       displayStatus = _capitalize(displayStatus);
     }
 
+    // ✅ Safely get category name
+    String categoryName = '';
+    final category = complaint['category'];
+    if (category is Map) {
+      categoryName = category['name'] ?? '';
+    } else if (category is String) {
+      categoryName = category;
+    }
+
+    // ✅ Safely get assigned_to (could be map or null)
+    String assignedTo = '';
+    final assigned = complaint['assigned_to'];
+    if (assigned is Map) {
+      assignedTo = assigned['name'] ?? '';
+    } else if (assigned is String) {
+      assignedTo = assigned;
+    }
+
     return GestureDetector(
-      onTap: () => Get.toNamed(
-        '/complaints/detail',
-        arguments: complaint,
-      ),
+      // onTap: () => Get.toNamed('/complaint-detail', arguments: complaint),
+      onTap: () => Get.to(() => const ComplaintDetailScreen(), arguments: complaint),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -303,8 +337,8 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                   ),
                 ),
                 Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppHelpers.getStatusBgColor(status),
                     borderRadius: BorderRadius.circular(6),
@@ -334,11 +368,9 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                 Icon(Icons.category, size: 14, color: AppColors.textHint),
                 const SizedBox(width: 4),
                 Text(
-                  complaint['category']?['name'] ?? '',
+                  categoryName, // ✅ now safe
                   style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
+                      fontSize: 12, color: AppColors.textSecondary),
                 ),
                 const Spacer(),
                 Text(
@@ -348,15 +380,15 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
                 ),
               ],
             ),
-            if (complaint['assigned_to'] != null) ...[
+            if (assignedTo.isNotEmpty) ...[
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Icon(Icons.person_outline,
-                      size: 14, color: AppColors.textHint),
+                  const Icon(Icons.person_outline, size: 14,
+                      color: AppColors.textHint),
                   const SizedBox(width: 4),
                   Text(
-                    'Assigned: ${complaint['assigned_to']}',
+                    'Assigned: $assignedTo', // ✅ now safe
                     style: const TextStyle(
                         fontSize: 12, color: AppColors.textSecondary),
                   ),
@@ -369,3 +401,110 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
     );
   }
 }
+//   Widget _buildComplaintTile(Map<String, dynamic> complaint) {
+//     final status = complaint['status'] ?? 'open';
+//     final priority = complaint['priority'] ?? 'medium';
+//
+//     String displayStatus = status.replaceAll('_', ' ');
+//     if (displayStatus.isNotEmpty) {
+//       displayStatus = _capitalize(displayStatus);
+//     }
+//
+//     return GestureDetector(
+//       onTap: () => Get.toNamed('/complaint-detail', arguments: complaint),
+//       child: Container(
+//         margin: const EdgeInsets.only(bottom: 10),
+//         padding: const EdgeInsets.all(14),
+//         decoration: BoxDecoration(
+//           color: AppColors.surface,
+//           borderRadius: BorderRadius.circular(12),
+//           boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
+//           border: Border(
+//             left: BorderSide(
+//               color: AppHelpers.getPriorityColor(priority),
+//               width: 3,
+//             ),
+//           ),
+//         ),
+//         child: Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             Row(
+//               children: [
+//                 Expanded(
+//                   child: Text(
+//                     complaint['title'] ?? 'Untitled',
+//                     style: const TextStyle(
+//                       fontSize: 15,
+//                       fontWeight: FontWeight.w600,
+//                       color: AppColors.textPrimary,
+//                     ),
+//                     maxLines: 1,
+//                     overflow: TextOverflow.ellipsis,
+//                   ),
+//                 ),
+//                 Container(
+//                   padding:
+//                   const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+//                   decoration: BoxDecoration(
+//                     color: AppHelpers.getStatusBgColor(status),
+//                     borderRadius: BorderRadius.circular(6),
+//                   ),
+//                   child: Text(
+//                     displayStatus,
+//                     style: TextStyle(
+//                       fontSize: 11,
+//                       fontWeight: FontWeight.w600,
+//                       color: AppHelpers.getStatusColor(status),
+//                     ),
+//                   ),
+//                 ),
+//               ],
+//             ),
+//             const SizedBox(height: 8),
+//             Row(
+//               children: [
+//                 Icon(Icons.apartment, size: 14, color: AppColors.textHint),
+//                 const SizedBox(width: 4),
+//                 Text(
+//                   'Flat ${complaint['flat_number'] ?? ''}',
+//                   style: const TextStyle(
+//                       fontSize: 12, color: AppColors.textSecondary),
+//                 ),
+//                 const SizedBox(width: 16),
+//                 Icon(Icons.category, size: 14, color: AppColors.textHint),
+//                 const SizedBox(width: 4),
+//                 Text(
+//                   complaint['category'] ?? '',
+//                   style: const TextStyle(
+//                       fontSize: 12, color: AppColors.textSecondary),
+//                 ),
+//                 const Spacer(),
+//                 Text(
+//                   AppHelpers.timeAgo(complaint['created_at']),
+//                   style: const TextStyle(
+//                       fontSize: 11, color: AppColors.textHint),
+//                 ),
+//               ],
+//             ),
+//             if (complaint['assigned_to'] != null) ...[
+//               const SizedBox(height: 6),
+//               Row(
+//                 children: [
+//                   const Icon(Icons.person_outline,
+//                       size: 14, color: AppColors.textHint),
+//                   const SizedBox(width: 4),
+//                   Text(
+//                     'Assigned: ${complaint['assigned_to']}',
+//                     style: const TextStyle(
+//                         fontSize: 12, color: AppColors.textSecondary),
+//                   ),
+//                 ],
+//               ),
+//             ],
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }

@@ -4,6 +4,7 @@ import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
+
 class ComplaintDetailScreen extends StatefulWidget {
   const ComplaintDetailScreen({super.key});
 
@@ -17,9 +18,32 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   Map<String, dynamic> _complaint = {};
   List<dynamic> _comments = [];
   final _commentController = TextEditingController();
+  final _resolutionNoteController = TextEditingController();
   String? _selectedStatus;
   String? _assignedTo;
-  List<dynamic> _staffMembers = [];
+  List<dynamic> _staff = [];
+
+  //  Helper: capitalize first letter
+  String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1);
+  }
+
+  // new line Safely extract category name (handles Map or String)
+  String _getCategoryName() {
+    final cat = _complaint['category'];
+    if (cat is Map) return cat['name'] ?? '';
+    if (cat is String) return cat;
+    return '';
+  }
+
+  // Safely extract assigned_to name (handles Map or String)
+  String _getAssignedToName() {
+    final assigned = _complaint['assigned_to'];
+    if (assigned is Map) return assigned['name'] ?? '';
+    if (assigned is String) return assigned;
+    return '';
+  }
 
   @override
   void initState() {
@@ -32,6 +56,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   @override
   void dispose() {
     _commentController.dispose();
+    _resolutionNoteController.dispose();
     super.dispose();
   }
 
@@ -40,30 +65,56 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     try {
       final id = _complaint['id'] ?? _complaint['complaint_id'];
       final results = await Future.wait([
-        ApiClient.get('committee/complaints/$id'),
-        ApiClient.get('committee/complaints/$id/comments'),
-        ApiClient.get('committee/staff-members'),
+
+        ApiClient.get('community/$id'),
+        ApiClient.get('community/complaints/$id/comments'),
+        ApiClient.get('staff'),
+
+        // ApiClient.get('complaints/$id'),
+        // // ApiClient.get('complaints/$id/comments'),
+        // ApiClient.get('committee/complaints/$id/comments'),
+        // ApiClient.get('staff'),
+
+
+        // ApiClient.get('committee/complaints/$id'),
+        // ApiClient.get('committee/complaints/$id/comments'),
+        // ApiClient.get('committee/staff-members'),
       ]);
       setState(() {
         _complaint = results[0]['data'] ?? _complaint;
         _comments = results[1]['data'] ?? [];
-        _staffMembers = results[2]['data'] ?? [];
+        _staff = results[2]['data'] ?? [];
         _selectedStatus = _complaint['status'];
         _assignedTo = _complaint['assigned_to_id']?.toString();
       });
-    } catch (_) {}
+    } catch (_) {
+      // Optionally show error
+    }
     setState(() => _isLoading = false);
   }
-
   Future<void> _updateStatus() async {
     if (_selectedStatus == null) return;
     setState(() => _isUpdating = true);
     try {
       final id = _complaint['id'] ?? _complaint['complaint_id'];
-      final response = await ApiClient.post('committee/complaints/$id/update', body: {
-        'status': _selectedStatus,
-        'assigned_to_id': _assignedTo,
-      });
+
+      // Safely get category_id from the complaint data
+      String? categoryId;
+      final cat = _complaint['category'];
+      if (cat is Map) {
+        categoryId = cat['id']?.toString();
+      } else {
+        categoryId = _complaint['category_id']?.toString();
+      }
+
+      // final response = await ApiClient.post('complaints/$id/update', body: {
+      final response = await ApiClient.put(
+        'complaints/$id/resolve',
+        body: {
+          "resolution_note": _resolutionNoteController.text.trim(),
+        },
+      );
+
       if (response['success'] == true) {
         AppHelpers.showSuccess('Complaint updated');
         _loadDetails();
@@ -81,8 +132,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     if (_commentController.text.trim().isEmpty) return;
     try {
       final id = _complaint['id'] ?? _complaint['complaint_id'];
-      final response =
-          await ApiClient.post('committee/complaints/$id/comments', body: {
+      final response = await ApiClient.post('complaints/$id/comments', body: {
         'comment': _commentController.text.trim(),
       });
       if (response['success'] == true) {
@@ -110,269 +160,280 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
-              children: [
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _loadDetails,
-                    child: SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(16),
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _loadDetails,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Title card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+                        border: Border(
+                          left: BorderSide(
+                              color: AppHelpers.getPriorityColor(priority),
+                              width: 4),
+                        ),
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Title card
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
-                              border: Border(
-                                left: BorderSide(
-                                    color: AppHelpers.getPriorityColor(priority),
-                                    width: 4),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppHelpers.getPriorityColor(priority)
-                                            .withOpacity(0.12),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        priority.capitalizeFirst ?? priority,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppHelpers.getPriorityColor(priority),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppHelpers.getStatusBgColor(status),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        status.replaceAll('_', ' ').capitalizeFirst ?? status,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppHelpers.getStatusColor(status),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppHelpers.getPriorityColor(priority)
+                                      .withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  _complaint['title'] ?? 'Untitled',
-                                  style: const TextStyle(
-                                    fontSize: 19,
+                                child: Text(
+                                  _capitalize(priority), //
+                                  style: TextStyle(
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
+                                    color: AppHelpers.getPriorityColor(priority),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  _complaint['description'] ?? '',
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    color: AppColors.textSecondary,
-                                    height: 1.5,
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppHelpers.getStatusBgColor(status),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  _capitalize(status.replaceAll('_', ' ')), //
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppHelpers.getStatusColor(status),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 16,
-                                  runSpacing: 8,
-                                  children: [
-                                    _buildInfoChip(Icons.apartment,
-                                        'Flat ${_complaint['flat_number'] ?? ''}'),
-                                    _buildInfoChip(Icons.category,
-                                        _complaint['category'] ?? ''),
-                                    _buildInfoChip(Icons.access_time,
-                                        AppHelpers.timeAgo(_complaint['created_at'])),
-                                    if (_complaint['assigned_to'] != null)
-                                      _buildInfoChip(Icons.person_outline,
-                                          _complaint['assigned_to']),
-                                  ],
-                                ),
-                              ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _complaint['title'] ?? 'Untitled',
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          // Actions card
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 6)],
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Update Status',
-                                    style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textPrimary)),
-                                const SizedBox(height: 12),
-                                DropdownButtonFormField<String>(
-                                  value: _selectedStatus,
-                                  decoration: InputDecoration(
-                                    labelText: 'Status',
-                                    filled: true,
-                                    fillColor: AppColors.background,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide.none,
-                                    ),
-                                  ),
-                                  items: ['open', 'in_progress', 'resolved', 'closed']
-                                      .map((s) => DropdownMenuItem(
-                                            value: s,
-                                            child: Text(s
-                                                .replaceAll('_', ' ')
-                                                .capitalizeFirst!),
-                                          ))
-                                      .toList(),
-                                  onChanged: (v) =>
-                                      setState(() => _selectedStatus = v),
-                                ),
-                                const SizedBox(height: 12),
-                                DropdownButtonFormField<String>(
-                                  value: _assignedTo,
-                                  decoration: InputDecoration(
-                                    labelText: 'Assign To',
-                                    filled: true,
-                                    fillColor: AppColors.background,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide.none,
-                                    ),
-                                  ),
-                                  items: _staffMembers
-                                      .map((s) => DropdownMenuItem<String>(
-                                            value: s['id'].toString(),
-                                            child: Text(s['name'] ?? ''),
-                                          ))
-                                      .toList(),
-                                  onChanged: (v) =>
-                                      setState(() => _assignedTo = v),
-                                ),
-                                const SizedBox(height: 14),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed:
-                                        _isUpdating ? null : _updateStatus,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.accent,
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12)),
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 14),
-                                      elevation: 0,
-                                    ),
-                                    child: _isUpdating
-                                        ? const SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: Colors.white))
-                                        : const Text('Update',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.w700)),
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 8),
+                          Text(
+                            _complaint['description'] ?? '',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                              height: 1.5,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          // Comments
-                          const Text('Comments',
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 8,
+                            children: [
+                              _buildInfoChip(Icons.apartment,
+                                  'Flat ${_complaint['flat_number'] ?? ''}'),
+                              _buildInfoChip(Icons.category, _getCategoryName()), //
+                              _buildInfoChip(Icons.access_time,
+                                  AppHelpers.timeAgo(_complaint['created_at'])),
+                              if (_complaint['assigned_to'] != null)
+                                _buildInfoChip(Icons.person_outline, _getAssignedToName()),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Actions card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 6)],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Update Status',
                               style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.textPrimary)),
-                          const SizedBox(height: 8),
-                          if (_comments.isEmpty)
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Center(
-                                  child: Text('No comments yet',
-                                      style: TextStyle(
-                                          color: AppColors.textHint))),
-                            )
-                          else
-                            ..._comments.map((c) => _buildCommentTile(c)),
-                          const SizedBox(height: 80),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                // Comment input
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  color: AppColors.surface,
-                  child: SafeArea(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _commentController,
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            value: _selectedStatus,
                             decoration: InputDecoration(
-                              hintText: 'Add a comment...',
-                              hintStyle:
-                                  const TextStyle(color: AppColors.textHint),
+                              labelText: 'Status',
                               filled: true,
                               fillColor: AppColors.background,
                               border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(24),
+                                borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide.none,
                               ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 10),
+                            ),
+                            items: ['open', 'in_progress', 'resolved', 'closed']
+                                .map((s) => DropdownMenuItem(
+                              value: s,
+                              child: Text(_capitalize(s.replaceAll('_', ' '))), //
+                            ))
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _selectedStatus = v),
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            value: _assignedTo,
+                            decoration: InputDecoration(
+                              labelText: 'Assign To',
+                              filled: true,
+                              fillColor: AppColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            items: _staff
+                                .map((s) => DropdownMenuItem<String>(
+                              value: s['id'].toString(),
+                              child: Text(s['name'] ?? ''),
+                            ))
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _assignedTo = v),
+                          ),
+                          const SizedBox(height: 12),
+
+                          TextField(
+                            controller: _resolutionNoteController,
+                            maxLines: 3,
+                            decoration: InputDecoration(
+                              labelText: 'Resolution Note',
+                              hintText: 'Enter resolution note',
+                              filled: true,
+                              fillColor: AppColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        CircleAvatar(
-                          backgroundColor: AppColors.accent,
-                          child: IconButton(
-                            icon: const Icon(Icons.send,
-                                color: Colors.white, size: 18),
-                            onPressed: _addComment,
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed:
+                              _isUpdating ? null : _updateStatus,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.accent,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                    BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 14),
+                                elevation: 0,
+                              ),
+                              child: _isUpdating
+                                  ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white))
+                                  : const Text('Update',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700)),
+                            ),
                           ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Comments
+                    const Text('Comments',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary)),
+                    const SizedBox(height: 8),
+                    if (_comments.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                      ],
+                        child: const Center(
+                            child: Text('No comments yet',
+                                style: TextStyle(
+                                    color: AppColors.textHint))),
+                      )
+                    else
+                      ..._comments.map((c) => _buildCommentTile(c)),
+                    const SizedBox(height: 80),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Comment input
+          Container(
+            padding: const EdgeInsets.all(12),
+            color: AppColors.surface,
+            child: SafeArea(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _commentController,
+                      decoration: InputDecoration(
+                        hintText: 'Add a comment...',
+                        hintStyle:
+                        const TextStyle(color: AppColors.textHint),
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  CircleAvatar(
+                    backgroundColor: AppColors.accent,
+                    child: IconButton(
+                      icon: const Icon(Icons.send,
+                          color: Colors.white, size: 18),
+                      onPressed: _addComment,
+                    ),
+                  ),
+                ],
+              ),
             ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -384,7 +445,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         const SizedBox(width: 4),
         Text(text,
             style:
-                const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
       ],
     );
   }
@@ -425,7 +486,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
               Text(
                 AppHelpers.timeAgo(comment['created_at']),
                 style:
-                    const TextStyle(fontSize: 11, color: AppColors.textHint),
+                const TextStyle(fontSize: 11, color: AppColors.textHint),
               ),
             ],
           ),
