@@ -92,11 +92,16 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
+
           IconButton(
             icon: const Icon(Icons.pending_actions),
-            onPressed: () => Get.toNamed('/residents/pending'),
+            onPressed: () {
+              debugPrint('debug');
+              Get.toNamed('/residents/pending');
+            },
             tooltip: 'Pending Approvals',
           ),
+
         ],
       ),
       body: Column(
@@ -261,8 +266,20 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
     );
   }
 
+  // Widget _buildResidentTile(Map<String, dynamic> resident) {
+  //   final status = resident['status'] ?? 'pending';
+
   Widget _buildResidentTile(Map<String, dynamic> resident) {
     final status = resident['status'] ?? 'pending';
+    final profileImage = resident['avatar'];
+
+    print(resident);
+
+    // return GestureDetector(
+
+    // print(resident); ////
+
+
     return GestureDetector(
       onTap: () => Get.toNamed('/residents/detail', arguments: resident),
       child: Container(
@@ -275,17 +292,40 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
         ),
         child: Row(
           children: [
+
+        // final profileImage = resident['profile_image']; //
             CircleAvatar(
               radius: 22,
               backgroundColor: AppColors.primary.withOpacity(0.1),
-              child: Text(
+              backgroundImage: (profileImage != null &&
+                  profileImage.toString().isNotEmpty)
+                  ? NetworkImage(profileImage.toString())
+                  : null,
+              child: (profileImage == null || profileImage.toString().isEmpty)
+                  ? Text(
                 (resident['name'] ?? 'R')[0].toUpperCase(),
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontWeight: FontWeight.w700,
                 ),
-              ),
+              )
+                  : null,
             ),
+
+        // final profileImage = resident['profile_image'];/////
+        //
+        //     CircleAvatar(
+        //       radius: 22,
+        //       backgroundColor: AppColors.primary.withOpacity(0.1),
+        //     backgroundImage: profileImage != null &&//////
+        //       child: Text(
+        //         (resident['name'] ?? 'R')[0].toUpperCase(),
+        //         style: const TextStyle(
+        //           color: AppColors.primary,
+        //           fontWeight: FontWeight.w700,
+        //         ),
+        //       ),
+        //     ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

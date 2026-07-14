@@ -44,19 +44,37 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     _notesController.dispose();
     super.dispose();
   }
-
   Future<void> _loadFlats() async {
     try {
-      final response = await ApiClient.get('committee/flats');
+      final response = await ApiClient.get('guard/flats');
+    // /community/api/v1/society/1/towers/1/flats
+
+      print("Flats API Response: $response");
+
       setState(() {
         _flats = response['data'] ?? [];
         _isLoadingFlats = false;
       });
-      if (_selectedFlatId != null) _loadPendingBills(_selectedFlatId!);
+
+      print("Flats Count: ${_flats.length}");
     } catch (e) {
+      print("Load Flats Error: $e");
       setState(() => _isLoadingFlats = false);
     }
   }
+
+  // Future<void> _loadFlats() async {
+  //   try {
+  //     final response = await ApiClient.get('committee/flats');
+  //     setState(() {
+  //       _flats = response['data'] ?? [];
+  //       _isLoadingFlats = false;
+  //     });
+  //     if (_selectedFlatId != null) _loadPendingBills(_selectedFlatId!);
+  //   } catch (e) {
+  //     setState(() => _isLoadingFlats = false);
+  //   }
+  // }
 
   Future<void> _loadPendingBills(String flatId) async {
     try {

@@ -20,6 +20,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _storage = GetStorage();
   String get _name => _storage.read(AppConstants.keyUserName) ?? 'Committee Member';
   String get _phone => _storage.read(AppConstants.keyUserPhone) ?? '';
+  // final phone = _profile['phone'] ?? _phone;
+  // final email = _profile['email'] ?? '';
   String get _society => _storage.read(AppConstants.keySocietyName) ?? '';
 
   @override
@@ -31,7 +33,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadProfile() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/profile');
+      final response = await ApiClient.get(('auth/profile'));//auth/profile
       setState(() => _profile = response['data'] ?? {});
     } catch (_) {}
     setState(() => _isLoading = false);
@@ -63,7 +65,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // final designation = _profile['designation'] ?? 'Member';
+    // final email = _profile['email'] ?? '';
+    // final joinDate = _profile['joined_at'] ?? '';
     final designation = _profile['designation'] ?? 'Member';
+    final phone = _profile['phone'] ?? _phone;
     final email = _profile['email'] ?? '';
     final joinDate = _profile['joined_at'] ?? '';
 
@@ -185,7 +191,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.textPrimary)),
                               const SizedBox(height: 14),
-                              _buildInfoRow(Icons.phone, 'Phone', _phone),
+                              // _buildInfoRow(Icons.phone, 'Phone', _phone),
+                              _buildInfoRow(
+                                Icons.phone,
+                                'Phone',
+                                phone.toString().isNotEmpty ? phone.toString() : 'Not set',
+                              ),
                               _buildInfoRow(Icons.email, 'Email',
                                   email.isNotEmpty ? email : 'Not set'),
                               _buildInfoRow(Icons.badge, 'Designation',
