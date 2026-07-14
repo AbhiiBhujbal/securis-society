@@ -366,73 +366,76 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    // Comments
-                    const Text('Comments',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary)),
-                    const SizedBox(height: 8),
-                    if (_comments.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Center(
-                            child: Text('No comments yet',
-                                style: TextStyle(
-                                    color: AppColors.textHint))),
-                      )
-                    else
-                      ..._comments.map((c) => _buildCommentTile(c)),
-                    const SizedBox(height: 80),
+                    // const SizedBox(height: 16),////////
+                    // // Comments
+                    // const Text('Comments',
+                    //     style: TextStyle(
+                    //         fontSize: 16,
+                    //         fontWeight: FontWeight.w700,
+                    //         color: AppColors.textPrimary)),
+                    // const SizedBox(height: 8),
+                    // if (_comments.isEmpty)
+                    //   Container(
+                    //     padding: const EdgeInsets.all(16),
+                    //     decoration: BoxDecoration(
+                    //       color: AppColors.surface,
+                    //       borderRadius: BorderRadius.circular(12),
+                    //     ),
+                    //     child: const Center(
+                    //         child: Text('No comments yet',
+                    //             style: TextStyle(
+                    //                 color: AppColors.textHint))),
+                    //   )
+                    // else
+                    //   ..._comments.map((c) => _buildCommentTile(c)),
+                    // const SizedBox(height: 80),
                   ],
                 ),
               ),
             ),
           ),
           // Comment input
-          Container(
-            padding: const EdgeInsets.all(12),
-            color: AppColors.surface,
-            child: SafeArea(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _commentController,
-                      decoration: InputDecoration(
-                        hintText: 'Add a comment...',
-                        hintStyle:
-                        const TextStyle(color: AppColors.textHint),
-                        filled: true,
-                        fillColor: AppColors.background,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  CircleAvatar(
-                    backgroundColor: AppColors.accent,
-                    child: IconButton(
-                      icon: const Icon(Icons.send,
-                          color: Colors.white, size: 18),
-                      onPressed: _addComment,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+  //         Container(
+  //           padding: const EdgeInsets.all(12),
+  //           color: AppColors.surface,
+  //           child: SafeArea(
+  //             child: Row(
+  //               children: [
+  //                 Expanded(
+  //                   child: TextField(
+  //                     controller: _commentController,
+  //                     decoration: InputDecoration(
+  //                       hintText: 'Add a comment...',
+  //                       hintStyle:
+  //                       const TextStyle(color: AppColors.textHint),
+  //                       filled: true,
+  //                       fillColor: AppColors.background,
+  //                       border: OutlineInputBorder(
+  //                         borderRadius: BorderRadius.circular(24),
+  //                         borderSide: BorderSide.none,
+  //                       ),
+  //                       contentPadding: const EdgeInsets.symmetric(
+  //                           horizontal: 16, vertical: 10),
+  //                     ),
+  //                   ),
+  //                 ),
+  //                 const SizedBox(width: 8),
+  //                 CircleAvatar(
+  //                   backgroundColor: AppColors.accent,
+  //                   child: IconButton(
+  //                     icon: const Icon(Icons.send,
+  //                         color: Colors.white, size: 18),
+  //                     onPressed: _addComment,
+  //                   ),
+  //                 ),
+  //               ],
+  //             ),
+  //           ),
+  //         ),
+
+
         ],
+
       ),
     );
   }
