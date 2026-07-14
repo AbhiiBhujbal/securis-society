@@ -331,9 +331,11 @@ class _LoginScreenState extends State<LoginScreen>
                                 width: double.infinity,
                                 height: 54,
                                 child: ElevatedButton(
-                                  onPressed: authController.isLoading.value
-                                      ? null
-                                      : () => authController.login(),
+                                  onPressed: () {
+                                    debugPrint("LOGIN BUTTON PRESSED");
+                                    authController.login();
+                                  },
+
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppColors.accent,
                                     foregroundColor: Colors.white,

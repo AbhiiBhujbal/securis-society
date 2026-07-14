@@ -34,7 +34,7 @@ class _BillingDashboardScreenState extends State<BillingDashboardScreen> {
       // URL: https://securisglobal.com/community/api/v1/maintenance/bills/19
 
       setState(() {
-        _overview = results[0]['data'] ?? {};
+        _overview = results[0]['data']['monthly'] ?? {};
         _recentPayments = results[1]['data'] ?? [];
       });
     } catch (e) {
@@ -101,9 +101,10 @@ class _BillingDashboardScreenState extends State<BillingDashboardScreen> {
                         const SizedBox(width: 12),
                         _buildAmountCard(
                           'This Month',
-                          _overview['this_month'] ?? 0,
+                          _overview['paid_transactions'] ?? 0,
                           Icons.calendar_today,
                           AppColors.info,
+                          isCurrency: false,
                         ),
                       ],
                     ),
@@ -204,7 +205,12 @@ class _BillingDashboardScreenState extends State<BillingDashboardScreen> {
   }
 
   Widget _buildAmountCard(
-      String title, dynamic amount, IconData icon, Color color) {
+      String title,
+      dynamic amount,
+      IconData icon,
+      Color color, {
+        bool isCurrency = true,
+      }) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -226,7 +232,9 @@ class _BillingDashboardScreenState extends State<BillingDashboardScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              AppHelpers.formatCurrency(amount),
+              isCurrency
+                  ? AppHelpers.formatCurrency(amount)
+                  : amount.toString(),
               style: const TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
@@ -333,14 +341,17 @@ class _BillingDashboardScreenState extends State<BillingDashboardScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${payment['payment_mode'] ?? ''} - ${AppHelpers.formatDate(payment['paid_at'])}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  payment['status'] ?? '',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
           Text(
-            AppHelpers.formatCurrency(payment['amount']),
+            AppHelpers.formatCurrency(payment['total_amount']),
             style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,

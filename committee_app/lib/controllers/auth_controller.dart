@@ -209,6 +209,8 @@ class AuthController extends GetxController {
 
 
   Future<void> login() async {
+    debugPrint("========== LOGIN CALLED ==========");
+    debugPrint(StackTrace.current.toString());
     final email = emailController.text.trim();
     final password = passwordController.text.trim();
 

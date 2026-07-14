@@ -33,7 +33,7 @@ class _BillListScreenState extends State<BillListScreen> {
   Future<void> _loadBills() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/billing/bills');
+      final response = await ApiClient.get('maintenance/bills');
       setState(() {
         _bills = response['data'] ?? [];
         _applyFilters();
@@ -213,11 +213,11 @@ class _BillListScreenState extends State<BillListScreen> {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    '${bill['resident_name'] ?? ''} - ${bill['bill_month'] ?? ''}',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
-                  ),
+                  // Text(
+                  //   '${bill['resident_name'] ?? ''} - ${bill['bill_month'] ?? ''}',
+                  //   style: const TextStyle(
+                  //       fontSize: 12, color: AppColors.textSecondary),
+                  // ),
                   if (status == 'overdue')
                     Text(
                       'Due: ${AppHelpers.formatDate(bill['due_date'])}',
@@ -231,7 +231,7 @@ class _BillListScreenState extends State<BillListScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  AppHelpers.formatCurrency(bill['amount']),
+                  AppHelpers.formatCurrency(bill['total_amount']),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

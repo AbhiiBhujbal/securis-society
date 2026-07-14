@@ -67,7 +67,7 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
       final totalBills = bills.length;
       double totalAmount = 0;
       for (var b in bills) {
-        totalAmount += (b['amount'] ?? 0).toDouble();
+        totalAmount += (b['total_amount'] ?? 0).toDouble();
       }
       // Optional: count paid/pending if status exists
       int paidCount = 0;
@@ -334,7 +334,7 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
                               style: const TextStyle(fontSize: 13),
                             ),
                             Text(
-                              AppHelpers.formatCurrency(b['amount']),
+                              AppHelpers.formatCurrency(b['total_amount']),
                               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                             ),
                           ],

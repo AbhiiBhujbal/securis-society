@@ -67,7 +67,9 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
 
       final token = ApiClient.token;
       // 🔥 DEBUG: check token
-      print('Token: $token');
+      print("========== TOKEN ==========");
+      print(token);
+      print("===========================");
       if (token == null || token.isEmpty) {
         AppHelpers.showError('Please login again');
         Get.offAllNamed('/login');

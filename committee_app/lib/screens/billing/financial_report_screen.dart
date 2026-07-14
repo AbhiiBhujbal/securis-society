@@ -27,7 +27,7 @@ class _FinancialReportScreenState extends State<FinancialReportScreen> {
   Future<void> _loadReport() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/billing/financial-report',
+      final response = await ApiClient.get('accounting/summary',
           params: {'period': _period});
       setState(() {
         _report = response['data'] ?? {};
@@ -88,7 +88,7 @@ class _FinancialReportScreenState extends State<FinancialReportScreen> {
                             _report['total_income'] ?? 0, AppColors.success),
                         const SizedBox(width: 12),
                         _buildSummaryCard('Total Expense',
-                            _report['total_expense'] ?? 0, AppColors.error),
+                            _report['total_expenses']  ?? 0, AppColors.error),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -108,11 +108,11 @@ class _FinancialReportScreenState extends State<FinancialReportScreen> {
                                   color: AppColors.textSecondary)),
                           const SizedBox(height: 4),
                           Text(
-                            AppHelpers.formatCurrency(_report['net_balance'] ?? 0),
+                            AppHelpers.formatCurrency(_report['balance']  ?? 0),
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
-                              color: (_report['net_balance'] ?? 0) >= 0
+                              color: (_report['balance'] ?? 0) >= 0
                                   ? AppColors.success
                                   : AppColors.error,
                             ),
