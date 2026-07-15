@@ -116,6 +116,9 @@ class AppHelpers {
       case 'denied':
       case 'overdue':
       case 'blocked':
+      case 'cancelled':
+      case 'canceled':
+      case 'cancel':
         return AppColors.error;
       case 'in_progress':
       case 'checked_in':

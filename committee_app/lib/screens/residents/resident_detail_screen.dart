@@ -39,20 +39,63 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
 
     try {
       final id = _resident['id'] ?? _resident['resident_id'];
+      final residentResponse =
+      await ApiClient.get('committee/residents/$id');
 
-      final results = await Future.wait([
-        ApiClient.get('committee/residents/$id'),
-        ApiClient.get('committee/residents/$id/family'),
-        ApiClient.get('committee/residents/$id/vehicles'),
-        ApiClient.get(
-          'committee/residents/$id/bills',
-          params: {'limit': '5'},
-        ),
-        ApiClient.get(
-          'committee/residents/$id/complaints',
-          params: {'limit': '5'},
-        ),
-      ]);
+      print("Resident Response:");
+      print(residentResponse);
+
+      final familyResponse =
+      await ApiClient.get('committee/residents/$id/family');
+
+      print("Family Response:");
+      print(familyResponse);
+
+      final vehicleResponse =
+      await ApiClient.get('committee/residents/$id/vehicles');
+
+      print("Vehicle Response:");
+      print(vehicleResponse);
+
+      final billResponse =
+      await ApiClient.get(
+        'committee/residents/$id/bills',
+        params: {'limit': '5'},
+      );
+
+      print("Bill Response:");
+      print(billResponse);
+
+      final complaintResponse =
+      await ApiClient.get(
+        'committee/residents/$id/complaints',
+        params: {'limit': '5'},
+      );
+
+      print("Complaint Response:");
+      print(complaintResponse);
+
+      final results = [
+        residentResponse,
+        familyResponse,
+        vehicleResponse,
+        billResponse,
+        complaintResponse,
+      ];
+
+      // final results = await Future.wait([
+      //   ApiClient.get('committee/residents/$id'),
+      //   ApiClient.get('committee/residents/$id/family'),
+      //   ApiClient.get('committee/residents/$id/vehicles'),
+      //   ApiClient.get(
+      //     'committee/residents/$id/bills',
+      //     params: {'limit': '5'},
+      //   ),
+      //   ApiClient.get(
+      //     'committee/residents/$id/complaints',
+      //     params: {'limit': '5'},
+      //   ),
+      // ]);
 
       /////v1/packages/expect
 
@@ -89,15 +132,19 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
 
         _familyMembers =
         results[1]['data'] is List ? results[1]['data'] : [];
+        print("Family Count: ${results[1]['data']?.length}");
 
         _vehicles =
         results[2]['data'] is List ? results[2]['data'] : [];
+        print("Vehicle Count: ${results[2]['data']?.length}");
 
         _bills =
         results[3]['data'] is List ? results[3]['data'] : [];
+        print("Bills Count: ${results[3]['data']?.length}");
 
         _complaints =
         results[4]['data'] is List ? results[4]['data'] : [];
+        print("Complaints Count: ${results[4]['data']?.length}");
       });
     } catch (e) {
       print("Resident Detail Error: $e");

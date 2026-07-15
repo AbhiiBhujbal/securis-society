@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:securis_committee/screens/vendors/vendor_detail_screen.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+
 
 class VendorListScreen extends StatefulWidget {
   const VendorListScreen({super.key});
@@ -118,10 +120,20 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   'service_type': serviceCtrl.text.trim(),
                   'company': companyCtrl.text.trim(),
                 };
+                // final response = vendor != null
+                //     ? await ApiClient.post(
+                //         'committee/vendors/${vendor['id']}', body: body)
+
                 final response = vendor != null
-                    ? await ApiClient.post(
-                        'committee/vendors/${vendor['id']}', body: body)
-                    : await ApiClient.post('committee/vendors', body: body);
+                    ? await ApiClient.put(
+                  'committee/vendors/${vendor['id']}',
+                  body: body,
+                )
+                    : await ApiClient.post(
+                  'committee/vendors',
+                  body: body,
+                );
+                    // : await ApiClient.post('committee/vendors', body: body);
                 if (response['success'] == true) {
                   AppHelpers.showSuccess('Vendor saved');
                   _loadVendors();
@@ -210,7 +222,13 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
   Widget _buildVendorTile(Map<String, dynamic> vendor) {
     return GestureDetector(
-      onTap: () => Get.toNamed('/vendor-detail', arguments: vendor),
+      onTap: () {
+        Get.to(
+              () => const VendorDetailScreen(),
+          arguments: vendor,
+        );
+      },
+      // onTap: () => Get.toNamed('/vendor-detail', arguments: vendor),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),

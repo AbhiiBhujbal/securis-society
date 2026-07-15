@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:securis_committee/screens/meetings/meeting_list_screen.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
-// ✅ ADDED: Import the home screen
-import '../home/committee_home.dart';   // adjust path if needed
+
 
 class ScheduleMeetingScreen extends StatefulWidget {
   const ScheduleMeetingScreen({super.key});
@@ -97,7 +97,7 @@ class _ScheduleMeetingScreenState extends State<ScheduleMeetingScreen> {
         );
 
         // ✅ MODIFIED: Navigate to home screen (dashboard) instead of popping
-        Get.offAll(() => CommitteeHome());   // 👈 replaces Get.back(result: true)
+        Get.offAll(() => MeetingListScreen());   // 👈 replaces Get.back(result: true)
       } else {
         AppHelpers.showError(response['message'] ?? 'Failed to schedule meeting');
       }

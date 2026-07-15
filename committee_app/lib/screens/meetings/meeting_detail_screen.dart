@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+import 'package:file_picker/file_picker.dart';
 
 class MeetingDetailScreen extends StatefulWidget {
   const MeetingDetailScreen({super.key});
@@ -40,8 +41,25 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
     setState(() => _isLoading = false);
   }
 
+  // Future<void> _uploadMinutes() async {
+  //   AppHelpers.showInfo('File picker for minutes upload');
+  // }
+
   Future<void> _uploadMinutes() async {
-    AppHelpers.showInfo('File picker for minutes upload');
+    FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'doc', 'docx'],
+    );
+
+    if (result == null) {
+      return; // User cancelled
+    }
+
+    final file = result.files.single;
+
+    print(file.path);
+
+    AppHelpers.showSuccess("Selected file: ${file.name}");
   }
 
   Future<void> _cancelMeeting() async {
@@ -65,10 +83,15 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
     if (confirm != true) return;
     try {
       final id = _meeting['id'] ?? _meeting['meeting_id'];
-      final response = await ApiClient.post('committee/meetings/$id/cancel', body: {});
+      final response = await ApiClient.delete(
+        'committee/meetings/$id',
+      );
+      /////DELETE /api/v1/committee/meetings/{meeting_id}
       if (response['success'] == true) {
         AppHelpers.showSuccess('Meeting cancelled');
-        _loadDetails();
+        // _loadDetails();
+
+        Get.offNamed('/meetings');
       }
     } catch (e) {
       AppHelpers.showError('Failed to cancel meeting');
@@ -77,7 +100,10 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final type = _meeting['type'] ?? 'committee';
+    // final type = _meeting['type'] ?? 'committee';
+    final type = _meeting['meeting_type'] ??
+        _meeting['type'] ??
+        'committee';
     final status = _meeting['status'] ?? 'upcoming';
 
     return Scaffold(
@@ -150,7 +176,10 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  status.capitalizeFirst ?? status,
+                                  // status.capitalizeFirst ?? status,
+                                  status.isNotEmpty
+                                      ? status[0].toUpperCase() + status.substring(1)
+                                      : status,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -170,12 +199,35 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          _buildDetailRow(Icons.calendar_today, 'Date & Time',
-                              AppHelpers.formatDateTime(_meeting['date'])),
-                          _buildDetailRow(Icons.location_on, 'Venue',
-                              _meeting['venue'] ?? 'TBD'),
-                          _buildDetailRow(Icons.people, 'Expected Attendees',
-                              '${_meeting['expected_attendees'] ?? 'All members'}'),
+
+                _buildDetailRow(
+                  Icons.calendar_today,
+                  'Date & Time',
+                  AppHelpers.formatDateTime(
+                    _meeting['meeting_date'] ?? _meeting['date'] ?? '',
+                  ),
+                ),
+
+                _buildDetailRow(
+                  Icons.location_on,
+                  'Venue',
+                  _meeting['venue'] ?? 'TBD',
+                ),
+
+                _buildDetailRow(
+                  Icons.people,
+                  'Expected Attendees',
+                  '${_meeting['expected_attendees'] ?? 'All members'}',
+                ),
+                        //   _buildDetailRow(Icons.calendar_today, 'Date & Time',
+                        //       // AppHelpers.formatDateTime(_meeting['date'])),
+                        //       AppHelpers.formatDateTime(
+                        //           _meeting['meeting_date'] ?? _meeting['date']
+                        //       )
+                        //   _buildDetailRow(Icons.location_on, 'Venue',
+                        //       _meeting['venue'] ?? 'TBD'),
+                        //   _buildDetailRow(Icons.people, 'Expected Attendees',
+                        //       '${_meeting['expected_attendees'] ?? 'All members'}'),
                         ],
                       ),
                     ),

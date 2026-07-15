@@ -4,6 +4,7 @@ import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
+
 class MeetingListScreen extends StatefulWidget {
   const MeetingListScreen({super.key});
 
@@ -37,6 +38,12 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
       if (!mounted) return;
       setState(() {
         _meetings = response['data'] ?? [];
+
+
+        for (var meeting in _meetings) {
+          print("Meeting: ${meeting['title']} | Status: ${meeting['status']}");
+        }
+
         _applyFilters();
       });
     } catch (e) {
@@ -48,12 +55,52 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     }
   }
 
+  // void _applyFilters() {
+  //   _filtered = _meetings.where((m) {
+  //     final type = (m['meeting_type'] ?? m['type'] ?? '').toString();
+  //     final status = (m['status'] ?? '').toString();
+  //     if (_typeFilter != 'all' && type != _typeFilter) return false;
+  //     if (_statusFilter != 'all' && status != _statusFilter) return false;
+  //     return true;
+  //   }).toList();
+  // }
+
   void _applyFilters() {
     _filtered = _meetings.where((m) {
       final type = (m['meeting_type'] ?? m['type'] ?? '').toString();
-      final status = (m['status'] ?? '').toString();
-      if (_typeFilter != 'all' && type != _typeFilter) return false;
-      if (_statusFilter != 'all' && status != _statusFilter) return false;
+      String status = (m['status'] ?? '').toString().toLowerCase().trim();
+
+      if (_typeFilter != 'all' && type != _typeFilter) {
+        return false;
+      }
+
+      if (_statusFilter != 'all') {
+        // Scheduled button should show Upcoming meetings
+        if (_statusFilter == 'scheduled') {
+          return status == 'scheduled' || status == 'upcoming';
+        }
+
+        // In Progress button
+        if (_statusFilter == 'in_progress') {
+          return status == 'in_progress' ||
+              status == 'in progress' ||
+              status == 'ongoing';
+        }
+
+        // Completed button
+        if (_statusFilter == 'completed') {
+          return status == 'completed';
+        }
+
+        // Cancelled button
+        if (_statusFilter == 'cancelled') {
+          return status == 'cancelled' ||
+              status == 'canceled';
+        }
+
+        return false;
+      }
+
       return true;
     }).toList();
   }
@@ -218,7 +265,13 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     String displayStatus = _capitalize(status.replaceAll('_', ' '));
 
     return GestureDetector(
-      onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
+      // onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
+      onTap: () {
+        Get.toNamed(
+          '/meetings/detail',
+          arguments: meeting,
+        );
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
