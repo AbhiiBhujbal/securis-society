@@ -24,7 +24,7 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _loadVisitors();
+    _loadAllVisitors();
   }
 
   @override
@@ -33,22 +33,99 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
     super.dispose();
   }
 
-  Future<void> _loadVisitors() async {
+  Future<void> _loadAllVisitors() async {
     setState(() => _isLoading = true);
+
     try {
-      final response = await ApiClient.get('guard/visitors', params: {'date': 'today'});
-      if (response['success'] == true) {
-        final list = response['data'] as List? ?? [];
+      // Load all three lists in parallel
+      final results = await Future.wait([
+        ApiClient.get('guard/expected-visitors?date=today'),
+        ApiClient.get('guard/checked-in-visitors?date=today'),
+        ApiClient.get('guard/checked-out-visitors?date=today'),
+      ]);
+
+      final expectedResponse = results[0];
+      final checkedInResponse = results[1];
+      final checkedOutResponse = results[2];
+
+      print('=== Expected Response ===');
+      print(expectedResponse);
+      print('=== Checked In Response ===');
+      print(checkedInResponse);
+      print('=== Checked Out Response ===');
+      print(checkedOutResponse);
+
+      // Process Expected Visitors
+      if (expectedResponse['success'] == true) {
+        dynamic data = expectedResponse['data'];
+        List<dynamic> expectedList = [];
+
+        if (data is List) {
+          expectedList = data;
+        } else if (data is Map && data.containsKey('expected_visitors')) {
+          expectedList = data['expected_visitors'];
+        } else if (data is Map && data.containsKey('visitors')) {
+          expectedList = data['visitors'];
+        } else {
+          expectedList = [];
+        }
+
         setState(() {
-          _expected = list.where((v) => v['status'] == 'expected' || v['status'] == 'approved').toList();
-          _checkedIn = list.where((v) => v['status'] == 'checked_in').toList();
-          _checkedOut = list.where((v) => v['status'] == 'checked_out').toList();
+          _expected = expectedList;
         });
       }
+
+      // Process Checked In Visitors
+      if (checkedInResponse['success'] == true) {
+        dynamic data = checkedInResponse['data'];
+        List<dynamic> checkedInList = [];
+
+        if (data is List) {
+          checkedInList = data;
+        } else if (data is Map && data.containsKey('checked_in_visitors')) {
+          checkedInList = data['checked_in_visitors'];
+        } else if (data is Map && data.containsKey('visitors')) {
+          checkedInList = data['visitors'];
+        } else {
+          checkedInList = [];
+        }
+
+        setState(() {
+          _checkedIn = checkedInList;
+        });
+      }
+
+      // Process Checked Out Visitors
+      if (checkedOutResponse['success'] == true) {
+        dynamic data = checkedOutResponse['data'];
+        List<dynamic> checkedOutList = [];
+
+        if (data is List) {
+          checkedOutList = data;
+        } else if (data is Map && data.containsKey('checked_out_visitors')) {
+          checkedOutList = data['checked_out_visitors'];
+        } else if (data is Map && data.containsKey('visitors')) {
+          checkedOutList = data['visitors'];
+        } else {
+          checkedOutList = [];
+        }
+
+        setState(() {
+          _checkedOut = checkedOutList;
+        });
+      }
+
+      print('Expected count: ${_expected.length}');
+      print('Checked In count: ${_checkedIn.length}');
+      print('Checked Out count: ${_checkedOut.length}');
+
     } catch (e) {
+      print('Exception: $e');
       AppHelpers.showError('Failed to load visitors');
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -56,7 +133,7 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
     if (_searchQuery.isEmpty) return list;
     return list.where((v) {
       final name = (v['visitor_name'] ?? v['name'] ?? '').toString().toLowerCase();
-      final flat = (v['flat_number'] ?? '').toString().toLowerCase();
+      final flat = (v['flat_number'] ?? v['flat'] ?? '').toString().toLowerCase();
       final q = _searchQuery.toLowerCase();
       return name.contains(q) || flat.contains(q);
     }).toList();
@@ -64,12 +141,10 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
 
   Future<void> _approveVisitor(Map<String, dynamic> visitor) async {
     try {
-      final response = await ApiClient.post('guard/approve-visitor', body: {
-        'visitor_id': visitor['id'],
-      });
+      final response = await ApiClient.put('visitors/${visitor['id']}/approve');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Visitor approved');
-        _loadVisitors();
+        _loadAllVisitors();
       } else {
         AppHelpers.showError(response['message'] ?? 'Failed');
       }
@@ -80,12 +155,10 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
 
   Future<void> _rejectVisitor(Map<String, dynamic> visitor) async {
     try {
-      final response = await ApiClient.post('guard/reject-visitor', body: {
-        'visitor_id': visitor['id'],
-      });
+      final response = await ApiClient.put('visitors/${visitor['id']}/reject');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Visitor rejected');
-        _loadVisitors();
+        _loadAllVisitors();
       } else {
         AppHelpers.showError(response['message'] ?? 'Failed');
       }
@@ -141,13 +214,13 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
                 : TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildList(_filterList(_expected), showActions: true),
-                      _buildList(_filterList(_checkedIn)),
-                      _buildList(_filterList(_checkedOut)),
-                    ],
-                  ),
+              controller: _tabController,
+              children: [
+                _buildList(_filterList(_expected), showActions: true),
+                _buildList(_filterList(_checkedIn), showActions: false),
+                _buildList(_filterList(_checkedOut), showActions: false),
+              ],
+            ),
           ),
         ],
       ),
@@ -172,7 +245,7 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
     }
 
     return RefreshIndicator(
-      onRefresh: _loadVisitors,
+      onRefresh: _loadAllVisitors,
       color: AppColors.accent,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
@@ -186,14 +259,14 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
   }
 
   Widget _buildVisitorCard(Map<String, dynamic> visitor, {bool showActions = false}) {
-    final name = visitor['visitor_name'] ?? visitor['name'] ?? 'Unknown';
+    final name = visitor['name'] ?? visitor['visitor_name'] ?? 'Unknown';
     final purpose = visitor['purpose'] ?? '';
-    final flat = visitor['flat_number'] ?? '';
-    final time = visitor['expected_time'] ?? visitor['check_in_time'] ?? '';
+    final flat = visitor['flat_number'] ?? visitor['flat'] ?? '';
+    final time = visitor['valid_from'] ?? visitor['checked_in_at'] ?? visitor['checked_out_at'] ?? '';
     final status = visitor['status'] ?? 'expected';
 
     return GestureDetector(
-      onTap: () => Get.toNamed('/visitor-detail', arguments: visitor),
+      onTap: () => Get.toNamed('/visitors/detail', arguments: visitor),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -226,7 +299,7 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
                       Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 3),
                       Text(
-                        '$purpose  |  Flat $flat',
+                        purpose.isNotEmpty ? '$purpose  |  Flat $flat' : 'Flat $flat',
                         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                       ),
                     ],

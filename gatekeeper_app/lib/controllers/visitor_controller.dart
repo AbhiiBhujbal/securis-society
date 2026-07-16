@@ -139,28 +139,66 @@ class VisitorController extends GetxController {
   }
 
   // ─── Check In Visitor ───────────────────────────────────
+  /// Attempts to check in a visitor.
+  /// Returns true if successful, false otherwise.
+  /// Additionally, it checks the visitor's current status locally
+  /// to avoid unnecessary API calls and give early feedback.
   Future<bool> checkInVisitor(int visitorId) async {
+    // Find the visitor in the expected list
+    final visitor = expectedVisitors.firstWhereOrNull((v) => v['id'] == visitorId);
+
+    // If the visitor exists, check if they are already in a check-in-able state
+    if (visitor != null) {
+      final status = visitor['status']?.toString().toLowerCase() ?? '';
+      if (status == 'checked_in') {
+        AppHelpers.showInfo('Visitor is already checked in.');
+        return false;
+      }
+      if (status == 'checked_out') {
+        AppHelpers.showInfo('Visitor has already checked out. Please create a new visit.');
+        return false;
+      }
+      if (status == 'denied' || status == 'rejected') {
+        AppHelpers.showInfo('This visitor was denied entry and cannot be checked in.');
+        return false;
+      }
+      if (status != 'approved' && status != 'expected') {
+        // The visitor is pending or something else – we can still try, but let the user know
+        AppHelpers.showInfo('Visitor status is "$status". Trying to check in...');
+      }
+    }
+
     isSubmitting.value = true;
 
+    // Use the proper endpoint (with visitor ID in the path)
     final response = await ApiClient.post('guard/visitors/$visitorId/check-in');
 
     isSubmitting.value = false;
 
     if (response['success'] == true) {
-      AppHelpers.showSuccess('Visitor checked in');
+      AppHelpers.showSuccess('Visitor checked in successfully');
       // Update the local list
       final idx = expectedVisitors.indexWhere((v) => v['id'] == visitorId);
       if (idx >= 0) {
         expectedVisitors[idx] = {
           ...expectedVisitors[idx],
           'status': 'checked_in',
-          'check_in_time': DateTime.now().toIso8601String(),
+          'check_in_at': DateTime.now().toIso8601String(),
         };
         expectedVisitors.refresh();
       }
       return true;
     } else {
-      AppHelpers.showError(response['message'] ?? 'Check-in failed');
+      // Show the exact server message
+      final msg = response['message'] ?? 'Check-in failed.';
+      AppHelpers.showError(msg);
+
+      // If the error is the specific status issue, we can prompt the user to approve first
+      if (msg.contains('approved') || msg.contains('expected')) {
+        // Optionally, we could offer to send an approval request to the resident
+        // or refresh the list to see if status changed.
+        AppHelpers.showInfo('Please ensure the visitor is approved or expected before checking in.');
+      }
       return false;
     }
   }

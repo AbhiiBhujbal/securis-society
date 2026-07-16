@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "519103625412",
+    "project_id": "securis-gatekeeper-app",
+    "storage_bucket": "securis-gatekeeper-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:519103625412:android:e7426b7b28b8ab79c2b191",
+        "android_client_info": {
+          "package_name": "com.xrda3.securis_gatekeeper"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoTyVNZvAIkUk0On2JxjTbN2HK_swePrU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

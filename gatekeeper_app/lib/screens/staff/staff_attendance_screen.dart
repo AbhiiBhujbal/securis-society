@@ -29,6 +29,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
     setState(() => _isLoading = true);
     try {
       final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      // FIXED: Changed endpoint
       final response = await ApiClient.get('guard/staff-attendance', params: {'date': dateStr});
       if (response['success'] == true) {
         final list = response['data'] ?? [];
@@ -145,29 +146,29 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
                 : _attendance.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.fact_check_outlined, size: 56, color: AppColors.textHint),
-                            const SizedBox(height: 12),
-                            Text('No attendance data', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadAttendance,
-                        color: AppColors.accent,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: _attendance.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.divider),
-                          itemBuilder: (context, i) {
-                            final a = Map<String, dynamic>.from(_attendance[i]);
-                            return _buildRow(a);
-                          },
-                        ),
-                      ),
+                ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.fact_check_outlined, size: 56, color: AppColors.textHint),
+                  const SizedBox(height: 12),
+                  Text('No attendance data', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadAttendance,
+              color: AppColors.accent,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: _attendance.length,
+                separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.divider),
+                itemBuilder: (context, i) {
+                  final a = Map<String, dynamic>.from(_attendance[i]);
+                  return _buildRow(a);
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -194,10 +195,10 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   }
 
   Widget _buildRow(Map<String, dynamic> a) {
-    final name = a['name'] ?? 'Unknown';
+    final name = a['staff_name'] ?? a['name'] ?? 'Unknown';
     final type = a['staff_type'] ?? '';
-    final checkIn = a['check_in_time'] ?? '-';
-    final checkOut = a['check_out_time'] ?? '-';
+    final checkIn = a['check_in_time'] ?? a['check_in'] ?? '-';
+    final checkOut = a['check_out_time'] ?? a['check_out'] ?? '-';
     final status = a['status'] ?? 'absent';
 
     return Padding(

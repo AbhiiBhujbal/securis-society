@@ -21,7 +21,6 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
   void initState() {
     super.initState();
     _loadActivities();
-    // Auto-refresh every 30 seconds
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _loadActivities());
   }
 
@@ -57,6 +56,10 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
         return Icons.login;
       case 'visitor_out':
         return Icons.logout;
+      case 'visitor_approved':
+        return Icons.check_circle;
+      case 'visitor_expected':
+        return Icons.pending;
       case 'staff_in':
         return Icons.badge;
       case 'staff_out':
@@ -69,8 +72,8 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
         return Icons.directions_car_outlined;
       case 'alert':
         return Icons.warning_amber;
-      case 'shift':
-        return Icons.schedule;
+      case 'emergency':
+        return Icons.sos;
       default:
         return Icons.circle;
     }
@@ -82,6 +85,10 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
         return AppColors.success;
       case 'visitor_out':
         return AppColors.info;
+      case 'visitor_approved':
+        return AppColors.accent;
+      case 'visitor_expected':
+        return AppColors.warning;
       case 'staff_in':
       case 'staff_out':
         return AppColors.secondary;
@@ -92,8 +99,8 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
         return AppColors.primary;
       case 'alert':
         return AppColors.error;
-      case 'shift':
-        return AppColors.accent;
+      case 'emergency':
+        return Colors.red;
       default:
         return AppColors.textSecondary;
     }
@@ -158,29 +165,29 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
                 : _activities.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.timeline, size: 56, color: AppColors.textHint),
-                            const SizedBox(height: 12),
-                            Text('No activities yet', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadActivities,
-                        color: AppColors.accent,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          itemCount: _activities.length,
-                          itemBuilder: (context, i) {
-                            final activity = Map<String, dynamic>.from(_activities[i]);
-                            final isLast = i == _activities.length - 1;
-                            return _buildTimelineItem(activity, isLast);
-                          },
-                        ),
-                      ),
+                ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.timeline, size: 56, color: AppColors.textHint),
+                  const SizedBox(height: 12),
+                  Text('No activities yet', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadActivities,
+              color: AppColors.accent,
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                itemCount: _activities.length,
+                itemBuilder: (context, i) {
+                  final activity = Map<String, dynamic>.from(_activities[i]);
+                  final isLast = i == _activities.length - 1;
+                  return _buildTimelineItem(activity, isLast);
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -220,7 +227,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     final type = activity['type'] ?? 'other';
     final description = activity['description'] ?? '';
     final person = activity['person_name'] ?? '';
-    final time = activity['created_at'] ?? activity['time'] ?? '';
+    final time = activity['created_at'] ?? '';
     final details = activity['details'] ?? '';
     final icon = _typeIcon(type);
     final color = _typeColor(type);
@@ -274,6 +281,8 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
                         child: Text(
                           description.isNotEmpty ? description : person,
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       Text(

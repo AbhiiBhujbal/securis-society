@@ -58,132 +58,132 @@ class _VisitorAnalyticsScreenState extends State<VisitorAnalyticsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
           : RefreshIndicator(
-              onRefresh: _loadAnalytics,
-              color: AppColors.accent,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
+        onRefresh: _loadAnalytics,
+        color: AppColors.accent,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            // Date range selector
+            Row(
+              children: [
+                _rangeChip('7 Days', '7'),
+                const SizedBox(width: 8),
+                _rangeChip('14 Days', '14'),
+                const SizedBox(width: 8),
+                _rangeChip('30 Days', '30'),
+                const SizedBox(width: 8),
+                _rangeChip('90 Days', '90'),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Stats row
+            Row(
+              children: [
+                _statCard('Avg/Day', '${_analytics['avg_per_day'] ?? 0}', AppColors.accent),
+                const SizedBox(width: 8),
+                _statCard('Busiest Day', _analytics['busiest_day'] ?? '-', AppColors.warning),
+                const SizedBox(width: 8),
+                _statCard('Peak Hour', _analytics['busiest_hour'] ?? '-', AppColors.info),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // Daily visitors chart
+            const Text(
+              'Visitors Per Day',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              height: 200,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+              ),
+              child: _dailyData.isEmpty
+                  ? const Center(child: Text('No data available', style: TextStyle(color: AppColors.textHint)))
+                  : _buildLineChart(),
+            ),
+            const SizedBox(height: 24),
+
+            // By type
+            const Text(
+              'Visitors by Type',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+              ),
+              child: _typeBreakdown.isEmpty
+                  ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text('No data available', style: TextStyle(color: AppColors.textHint)),
+                ),
+              )
+                  : Column(
+                children: List.generate(_typeBreakdown.length, (i) {
+                  final item = Map<String, dynamic>.from(_typeBreakdown[i]);
+                  return _buildTypeBar(item);
+                }),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Total summary
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.accent.withOpacity(0.2)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  // Date range selector
-                  Row(
+                  Column(
                     children: [
-                      _rangeChip('7 Days', '7'),
-                      const SizedBox(width: 8),
-                      _rangeChip('14 Days', '14'),
-                      const SizedBox(width: 8),
-                      _rangeChip('30 Days', '30'),
-                      const SizedBox(width: 8),
-                      _rangeChip('90 Days', '90'),
+                      Text(
+                        '${_analytics['total_visitors'] ?? 0}',
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.accent),
+                      ),
+                      const Text('Total Visitors', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                     ],
                   ),
-                  const SizedBox(height: 20),
-
-                  // Stats row
-                  Row(
+                  Container(width: 1, height: 40, color: AppColors.divider),
+                  Column(
                     children: [
-                      _statCard('Avg/Day', '${_analytics['avg_per_day'] ?? 0}', AppColors.accent),
-                      const SizedBox(width: 8),
-                      _statCard('Busiest Day', _analytics['busiest_day'] ?? '-', AppColors.warning),
-                      const SizedBox(width: 8),
-                      _statCard('Peak Hour', _analytics['busiest_hour'] ?? '-', AppColors.info),
+                      Text(
+                        '${_analytics['total_checked_in'] ?? 0}',
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.success),
+                      ),
+                      const Text('Checked In', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                     ],
                   ),
-                  const SizedBox(height: 24),
-
-                  // Daily visitors chart
-                  const Text(
-                    'Visitors Per Day',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    height: 200,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
-                    ),
-                    child: _dailyData.isEmpty
-                        ? const Center(child: Text('No data available', style: TextStyle(color: AppColors.textHint)))
-                        : _buildLineChart(),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // By type
-                  const Text(
-                    'Visitors by Type',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
-                    ),
-                    child: _typeBreakdown.isEmpty
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(20),
-                              child: Text('No data available', style: TextStyle(color: AppColors.textHint)),
-                            ),
-                          )
-                        : Column(
-                            children: List.generate(_typeBreakdown.length, (i) {
-                              final item = Map<String, dynamic>.from(_typeBreakdown[i]);
-                              return _buildTypeBar(item);
-                            }),
-                          ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Total summary
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.accent.withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        Column(
-                          children: [
-                            Text(
-                              '${_analytics['total_visitors'] ?? 0}',
-                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.accent),
-                            ),
-                            const Text('Total Visitors', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                        Container(width: 1, height: 40, color: AppColors.divider),
-                        Column(
-                          children: [
-                            Text(
-                              '${_analytics['total_checked_in'] ?? 0}',
-                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.success),
-                            ),
-                            const Text('Checked In', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                        Container(width: 1, height: 40, color: AppColors.divider),
-                        Column(
-                          children: [
-                            Text(
-                              '${_analytics['total_rejected'] ?? 0}',
-                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.error),
-                            ),
-                            const Text('Rejected', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      ],
-                    ),
+                  Container(width: 1, height: 40, color: AppColors.divider),
+                  Column(
+                    children: [
+                      Text(
+                        '${_analytics['total_rejected'] ?? 0}',
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.error),
+                      ),
+                      const Text('Rejected', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    ],
                   ),
                 ],
               ),
             ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -27,13 +27,13 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
   Future<void> _loadStaff() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('guard/staff-list', params: {'date': 'today'});
+      final response = await ApiClient.get('guard/staff-entries');
       if (response['success'] == true) {
         final list = response['data'] ?? [];
         setState(() {
           _staffList = list;
-          _totalIn = list.where((s) => s['checked_in'] == true).length;
-          _totalOut = list.length - _totalIn;
+          _totalIn = list.where((s) => s['check_out'] == null).length;
+          _totalOut = list.where((s) => s['check_out'] != null).length;
         });
       }
     } catch (e) {
@@ -47,28 +47,137 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
     if (_searchQuery.isEmpty) return _staffList;
     final q = _searchQuery.toLowerCase();
     return _staffList.where((s) {
-      final name = (s['name'] ?? '').toString().toLowerCase();
+      final name = (s['staff_name'] ?? '').toString().toLowerCase();
       final type = (s['staff_type'] ?? '').toString().toLowerCase();
       return name.contains(q) || type.contains(q);
     }).toList();
   }
 
   Future<void> _toggleCheckIn(Map<String, dynamic> staff) async {
-    final isCheckedIn = staff['checked_in'] == true;
-    final action = isCheckedIn ? 'check-out' : 'check-in';
+    final isCheckedIn = staff['check_out'] == null;
+
+    if (isCheckedIn) {
+      // Check out
+      try {
+        final response = await ApiClient.post('guard/staff-checkout/${staff['id']}');
+        if (response['success'] == true) {
+          AppHelpers.showSuccess('Staff checked out successfully');
+          _loadStaff();
+        } else {
+          AppHelpers.showError(response['message'] ?? 'Checkout failed');
+        }
+      } catch (e) {
+        AppHelpers.showError('Failed to check out');
+      }
+    } else {
+      // Check in – add new entry
+      _showAddStaffDialog();
+    }
+  }
+
+  Future<void> _showAddStaffDialog() async {
+    final nameController = TextEditingController();
+    final phoneController = TextEditingController();
+    String selectedType = 'maid';
+    String? selectedFlat;
+
+    // Load flats
+    List<Map<String, dynamic>> flats = [];
     try {
-      final response = await ApiClient.post('guard/staff-$action', body: {
-        'staff_id': staff['id'],
-      });
-      if (response['success'] == true) {
-        AppHelpers.showSuccess('Staff ${action.replaceAll('-', ' ')} successful');
-        _loadStaff();
-      } else {
-        AppHelpers.showError(response['message'] ?? 'Action failed');
+      final flatResponse = await ApiClient.get('guard/flats');
+      if (flatResponse['success'] == true) {
+        flats = List<Map<String, dynamic>>.from(flatResponse['data'] ?? []);
       }
     } catch (e) {
-      AppHelpers.showError('Action failed');
+      print('Error loading flats: $e');
     }
+
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Add Staff Entry'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Staff Name *'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneController,
+                  decoration: const InputDecoration(labelText: 'Phone Number'),
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedType,
+                  decoration: const InputDecoration(labelText: 'Staff Type'),
+                  items: const [
+                    DropdownMenuItem(value: 'maid', child: Text('Maid')),
+                    DropdownMenuItem(value: 'driver', child: Text('Driver')),
+                    DropdownMenuItem(value: 'cook', child: Text('Cook')),
+                    DropdownMenuItem(value: 'gardener', child: Text('Gardener')),
+                    DropdownMenuItem(value: 'vendor', child: Text('Vendor')),
+                    DropdownMenuItem(value: 'other', child: Text('Other')),
+                  ],
+                  onChanged: (v) => selectedType = v!,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedFlat,
+                  decoration: const InputDecoration(labelText: 'Select Flat'),
+                  items: flats.map((flat) {
+                    return DropdownMenuItem(
+                      value: flat['id'].toString(),
+                      child: Text(flat['flat_number'].toString()),
+                    );
+                  }).toList(),
+                  onChanged: (v) => selectedFlat = v!,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (nameController.text.trim().isEmpty) {
+                  AppHelpers.showError('Staff name is required');
+                  return;
+                }
+                Navigator.pop(context);
+
+                try {
+                  final response = await ApiClient.post('guard/staff-entry', body: {
+                    'staff_name': nameController.text.trim(),
+                    'staff_type': selectedType,
+                    'phone': phoneController.text.trim(),
+                    'flat_id': selectedFlat ?? '1',
+                  });
+
+                  if (response['success'] == true) {
+                    // ✅ Success Snackbar
+                    AppHelpers.showSuccess('Staff entry added successfully');
+                    _loadStaff();
+                  } else {
+                    AppHelpers.showError(response['message'] ?? 'Failed to add staff');
+                  }
+                } catch (e) {
+                  AppHelpers.showError('Failed to add staff');
+                }
+              },
+              child: const Text('Add'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -80,10 +189,16 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            onPressed: _showAddStaffDialog,
+          ),
+        ],
       ),
       body: Column(
         children: [
-          // Summary
+          // Summary cards
           Container(
             padding: const EdgeInsets.all(16),
             color: AppColors.surface,
@@ -97,7 +212,6 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
               ],
             ),
           ),
-
           // Search
           Container(
             color: AppColors.surface,
@@ -119,34 +233,33 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
               ),
             ),
           ),
-
           // List
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
                 : _filtered.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.badge_outlined, size: 56, color: AppColors.textHint),
-                            const SizedBox(height: 12),
-                            Text('No staff found', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadStaff,
-                        color: AppColors.accent,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (context, i) {
-                            final staff = Map<String, dynamic>.from(_filtered[i]);
-                            return _buildStaffCard(staff);
-                          },
-                        ),
-                      ),
+                ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.badge_outlined, size: 56, color: AppColors.textHint),
+                  const SizedBox(height: 12),
+                  Text('No staff found', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadStaff,
+              color: AppColors.accent,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (context, i) {
+                  final staff = Map<String, dynamic>.from(_filtered[i]);
+                  return _buildStaffCard(staff);
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -176,11 +289,13 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
   }
 
   Widget _buildStaffCard(Map<String, dynamic> staff) {
-    final name = staff['name'] ?? 'Unknown';
+    final name = staff['staff_name'] ?? 'Unknown';
     final type = staff['staff_type'] ?? '';
-    final flats = staff['assigned_flats'] ?? '';
-    final isCheckedIn = staff['checked_in'] == true;
-    final checkInTime = staff['check_in_time'] ?? '';
+    final flat = staff['flat_number'] ?? '';
+    final phone = staff['phone'] ?? '';
+    final checkIn = staff['check_in'] ?? '';
+    final checkOut = staff['check_out'];
+    final isCheckedIn = checkOut == null;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -196,10 +311,10 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
             radius: 22,
             backgroundColor: isCheckedIn
                 ? AppColors.success.withOpacity(0.1)
-                : AppColors.textHint.withOpacity(0.1),
+                : AppColors.warning.withOpacity(0.1),
             child: Icon(
               Icons.badge,
-              color: isCheckedIn ? AppColors.success : AppColors.textHint,
+              color: isCheckedIn ? AppColors.success : AppColors.warning,
               size: 22,
             ),
           ),
@@ -210,7 +325,9 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
               children: [
                 Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 3),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -223,18 +340,26 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
                         style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.secondary),
                       ),
                     ),
-                    if (flats.toString().isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Text('Flat $flats', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                    ],
+                    if (flat.isNotEmpty)
+                      Text('Flat $flat', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    if (phone.isNotEmpty)
+                      Text(phone, style: const TextStyle(fontSize: 11, color: AppColors.textHint)),
                   ],
                 ),
-                if (isCheckedIn && checkInTime.isNotEmpty)
+                if (isCheckedIn && checkIn.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'In at ${AppHelpers.formatTime(checkInTime)}',
+                      'In at ${AppHelpers.formatTime(checkIn)}',
                       style: const TextStyle(fontSize: 11, color: AppColors.success),
+                    ),
+                  ),
+                if (!isCheckedIn && checkOut.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Out at ${AppHelpers.formatTime(checkOut)}',
+                      style: const TextStyle(fontSize: 11, color: AppColors.warning),
                     ),
                   ),
               ],

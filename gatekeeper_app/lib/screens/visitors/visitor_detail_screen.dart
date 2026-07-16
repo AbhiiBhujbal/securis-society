@@ -27,8 +27,8 @@ class _VisitorDetailScreenState extends State<VisitorDetailScreen> {
   String get _flat => _visitor['flat_number'] ?? '';
   String get _tower => _visitor['tower_name'] ?? '';
   String get _status => _visitor['status'] ?? '';
-  String get _checkIn => _visitor['check_in_time'] ?? '';
-  String get _checkOut => _visitor['check_out_time'] ?? '';
+  String get _checkIn => _visitor['check_in_at'] ?? ''; //..time
+  String get _checkOut => _visitor['check_out_at'] ?? ''; //..time
   String get _pin => _visitor['pin'] ?? '';
   String get _vehicle => _visitor['vehicle_number'] ?? '';
   String get _photo => _visitor['photo_url'] ?? '';

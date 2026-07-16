@@ -26,15 +26,28 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
   Future<void> _loadVehicles() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('guard/vehicle-log', params: {'date': 'today'});
+      // 🔥 FIXED: Changed 'today' to actual date
+      final response = await ApiClient.get('guard/vehicle-log', params: {
+        'date': _getCurrentDate(),
+      });
+      print('=== VEHICLE LOG RESPONSE ===');
+      print(response);
+
       if (response['success'] == true) {
         setState(() => _vehicles = response['data'] ?? []);
+        print('Vehicles loaded: ${_vehicles.length}');
       }
     } catch (e) {
+      print('Error: $e');
       AppHelpers.showError('Failed to load vehicle log');
     } finally {
       setState(() => _isLoading = false);
     }
+  }
+
+  String _getCurrentDate() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
   List<dynamic> get _filtered {
@@ -169,9 +182,7 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
 
   Future<void> _markExit(Map<String, dynamic> vehicle) async {
     try {
-      final response = await ApiClient.post('guard/vehicle-exit', body: {
-        'vehicle_id': vehicle['id'],
-      });
+      final response = await ApiClient.post('guard/vehicle-checkout/${vehicle['id']}');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Vehicle exit recorded');
         _loadVehicles();
@@ -226,28 +237,28 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
                 : _filtered.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.directions_car_outlined, size: 56, color: AppColors.textHint),
-                            const SizedBox(height: 12),
-                            Text('No vehicle entries', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadVehicles,
-                        color: AppColors.accent,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (context, i) {
-                            final v = Map<String, dynamic>.from(_filtered[i]);
-                            return _buildVehicleCard(v);
-                          },
-                        ),
-                      ),
+                ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.directions_car_outlined, size: 56, color: AppColors.textHint),
+                  const SizedBox(height: 12),
+                  Text('No vehicle entries', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadVehicles,
+              color: AppColors.accent,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _filtered.length,
+                itemBuilder: (context, i) {
+                  final v = Map<String, dynamic>.from(_filtered[i]);
+                  return _buildVehicleCard(v);
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -260,7 +271,7 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
     final type = v['vehicle_type'] ?? 'car';
     final entry = v['entry_time'] ?? '';
     final exit = v['exit_time'] ?? '';
-    final isInside = exit.isEmpty;
+    final isInside = exit == null || exit.isEmpty;
 
     IconData typeIcon;
     switch (type) {
@@ -320,7 +331,7 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
                     Icon(Icons.login, size: 12, color: AppColors.success),
                     const SizedBox(width: 4),
                     Text(entry.isNotEmpty ? AppHelpers.formatTime(entry) : '-', style: const TextStyle(fontSize: 11, color: AppColors.textHint)),
-                    if (exit.isNotEmpty) ...[
+                    if (exit != null && exit.isNotEmpty) ...[
                       const SizedBox(width: 10),
                       Icon(Icons.logout, size: 12, color: AppColors.info),
                       const SizedBox(width: 4),
