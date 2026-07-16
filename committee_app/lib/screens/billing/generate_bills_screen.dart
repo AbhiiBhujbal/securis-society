@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+import '../../screens/home/committee_home.dart';//
 
 class GenerateBillsScreen extends StatefulWidget {
   const GenerateBillsScreen({super.key});
@@ -112,8 +113,10 @@ class _GenerateBillsScreenState extends State<GenerateBillsScreen> {
       );
       if (response['success'] == true) {
         final count = response['data']?['bills_generated'] ?? 0;
+
         AppHelpers.showSuccess('$count bills generated successfully');
-        Get.back();
+
+        Get.offAll(() => const CommitteeHome());
       } else {
         AppHelpers.showError(response['message'] ?? 'Failed to generate bills');
       }

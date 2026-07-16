@@ -41,20 +41,18 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
       final id = _resident['id'] ?? _resident['resident_id'];
 
       final results = await Future.wait([
-        ApiClient.get('committee/resident-profile/$id'),
-        ApiClient.get('committee/resident-profile/$id/family'),
-        ApiClient.get('committee/resident-profile/$id/vehicles'),
+        ApiClient.get('committee/residents/$id'),
+        ApiClient.get('committee/residents/$id/family'),
+        ApiClient.get('committee/residents/$id/vehicles'),
         ApiClient.get(
-          'committee/resident-profile/$id/bills',
+          'committee/residents/$id/bills',
           params: {'limit': '5'},
         ),
         ApiClient.get(
-          'committee/resident-profile/$id/complaints',
+          'committee/residents/$id/complaints',
           params: {'limit': '5'},
         ),
       ]);
-
-      /////v1/packages/expect
 
       // -----------------------------
       // Resident Details
@@ -121,7 +119,7 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
             onSelected: (val) => _handleAction(val),
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'approve', child: Text('Approve')),
-              const PopupMenuItem(value: 'reject', child: Text('Reject')),
+              const PopupMenuItem(value: 'block', child: Text('Block')),
               const PopupMenuItem(value: 'remove', child: Text('Remove')),
             ],
           ),
@@ -320,7 +318,7 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
                   subtitle: Text(AppHelpers.formatDate(b['due_date']),
                       style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   trailing: Text(
-                    AppHelpers.formatCurrency(b['total_amount']),
+                    AppHelpers.formatCurrency(b['amount']),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -439,68 +437,20 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
       ),
     );
   }
+
   Future<void> _handleAction(String action) async {
     final id = _resident['id'] ?? _resident['resident_id'];
-
     try {
-      dynamic response;
-
-      switch (action) {
-        case 'approve':
-          response = await ApiClient.put(
-            'resident/status/$id',
-            body: {
-              "status": "approved",
-            },
-          );
-          break;
-
-        case 'reject':
-          response = await ApiClient.put(
-            'resident/status/$id',
-            body: {
-              "status": "rejected",
-            },
-          );
-          break;
-
-        case 'remove':
-          response = await ApiClient.put(
-            'resident/status/$id',
-            body: {
-              "status": "removed",
-            },
-          );
-          break;
-
-        default:
-          return;
-      }
-
+      final response =
+      await ApiClient.put('committee/residents/$id/$action', body: {});
       if (response['success'] == true) {
-        AppHelpers.showSuccess(response['message'] ?? 'Success');
+        AppHelpers.showSuccess('Resident ${action}ed successfully');
         _loadDetails();
       } else {
         AppHelpers.showError(response['message'] ?? 'Action failed');
       }
     } catch (e) {
-      AppHelpers.showError(e.toString());
+      AppHelpers.showError('Failed to perform action');
     }
   }
-
-  // Future<void> _handleAction(String action) async {
-  //   final id = _resident['id'] ?? _resident['resident_id'];
-  //   try {
-  //     final response =
-  //     await ApiClient.put('committee/residents/$id/$action', body: {});
-  //     if (response['success'] == true) {
-  //       AppHelpers.showSuccess('Resident ${action}ed successfully');
-  //       _loadDetails();
-  //     } else {
-  //       AppHelpers.showError(response['message'] ?? 'Action failed');
-  //     }
-  //   } catch (e) {
-  //     AppHelpers.showError('Failed to perform action');
-  //   }
-  // }
 }

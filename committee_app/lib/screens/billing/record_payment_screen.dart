@@ -28,15 +28,13 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   @override
   void initState() {
     super.initState();
-
+    _loadFlats();
     final args = Get.arguments as Map<String, dynamic>?;
     if (args != null) {
       _selectedFlatId = args['flat_id']?.toString();
-      _selectedBillId = args['bill_id']?.toString();
+      _selectedBillId = args['id']?.toString();
       _amountController.text = (args['amount'] ?? '').toString();
     }
-
-    _loadFlats();
   }
 
   @override
@@ -49,7 +47,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
 
   Future<void> _loadFlats() async {
     try {
-      final response = await ApiClient.get('committee/occupied-flats');
+      final response = await ApiClient.get('committee/flats');
       setState(() {
         _flats = response['data'] ?? [];
         _isLoadingFlats = false;
@@ -63,32 +61,26 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   Future<void> _loadPendingBills(String flatId) async {
     try {
       final response = await ApiClient.get(
-        'committee/pending-bills/$flatId',
-      );
-
-      final bills = response['data'] ?? [];
+          'committee/billing/pending-bills',
+          params: {'flat_id': flatId});
       setState(() {
-        _pendingBills = bills;
+        _pendingBills = response['data'] ?? [];
       });
-
-    } catch (e) {
-      print(e);
-    }
+    } catch (_) {}
   }
 
   Future<void> _recordPayment() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.post(
-        'maintenance/pay/$_selectedBillId',
-        body: {
-          'amount': double.tryParse(_amountController.text) ?? 0,
-          'payment_mode': _paymentMode,
-          'transaction_id': _receiptController.text.trim(),
-          'notes': _notesController.text.trim(),
-        },
-      );
+      final response = await ApiClient.post('committee/billing/record-payment', body: {
+        'flat_id': _selectedFlatId,
+        'bill_id': _selectedBillId,
+        'amount': double.tryParse(_amountController.text) ?? 0,
+        'payment_mode': _paymentMode,
+        'receipt_number': _receiptController.text.trim(),
+        'notes': _notesController.text.trim(),
+      });
       if (response['success'] == true) {
         AppHelpers.showSuccess('Payment recorded successfully');
         Get.back();
@@ -139,9 +131,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                           const SizedBox(height: 16),
                           // Flat selection
                           DropdownButtonFormField<String>(
-                            value: _flats.any((f) => f['flat_id'].toString() == _selectedFlatId)
-                                ? _selectedFlatId
-                                : null,
+                            value: _selectedFlatId,
                             decoration: InputDecoration(
                               labelText: 'Select Flat',
                               filled: true,
@@ -153,7 +143,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                             ),
                             items: _flats
                                 .map((f) => DropdownMenuItem<String>(
-                                      value: f['flat_id'].toString(),
+                                      value: f['id'].toString(),
                                       child: Text(
                                           '${f['tower_name']} - ${f['flat_number']}'),
                                     ))
@@ -170,13 +160,9 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                           ),
                           const SizedBox(height: 14),
                           // Bill selection
-
                           if (_pendingBills.isNotEmpty)
-
                             DropdownButtonFormField<String>(
-                              value: _pendingBills.any((b) => b['bill_id'].toString() == _selectedBillId)
-                                  ? _selectedBillId
-                                  : null,
+                              value: _selectedBillId,
                               decoration: InputDecoration(
                                 labelText: 'Select Bill',
                                 filled: true,
@@ -188,23 +174,18 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                               ),
                               items: _pendingBills
                                   .map((b) => DropdownMenuItem<String>(
-                                        value: b['bill_id'].toString(),
+                                        value: b['id'].toString(),
                                         child: Text(
-                                            '${b['month']} Month  - ${AppHelpers.formatCurrency(b['total_amount'])}'),
+                                            '${b['bill_month']} - ${AppHelpers.formatCurrency(b['amount'])}'),
                                       ))
                                   .toList(),
                               onChanged: (val) {
-                                setState(() {
-                                  _selectedBillId = val;
-                                });
-
+                                setState(() => _selectedBillId = val);
                                 final bill = _pendingBills.firstWhereOrNull(
-                                      (b) => b['bill_id'].toString() == val,
-                                );
-
+                                    (b) => b['id'].toString() == val);
                                 if (bill != null) {
                                   _amountController.text =
-                                      (bill['total_amount'] ?? '').toString();
+                                      (bill['amount'] ?? '').toString();
                                 }
                               },
                             ),
