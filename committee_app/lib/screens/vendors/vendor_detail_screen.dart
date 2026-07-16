@@ -30,9 +30,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     try {
       final id = _vendor['id'];
       final results = await Future.wait([
-        ApiClient.get('committee/vendors/$id'),
-        ApiClient.get('committee/vendors/$id/reviews'),
-        ApiClient.get('committee/vendors/$id/services'),
+        ApiClient.get('vendors/$id'),
+        ApiClient.get('vendors/$id/reviews'),
+        ApiClient.get('vendors/$id/services'),
       ]);
       setState(() {
         _vendor = results[0]['data'] ?? _vendor;

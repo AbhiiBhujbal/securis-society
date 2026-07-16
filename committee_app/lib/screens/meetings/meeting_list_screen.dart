@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+import 'meeting_detail_screen.dart';
 
 class MeetingListScreen extends StatefulWidget {
   const MeetingListScreen({super.key});
@@ -70,7 +71,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          await Get.toNamed('/meetings/schedule'); // ✅ FIXED ROUTE
+          await Get.toNamed('committee/upcoming-meetings'); // ✅ FIXED ROUTE
           if (mounted) _loadMeetings();
         },
         backgroundColor: AppColors.accent,
@@ -218,7 +219,12 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     String displayStatus = _capitalize(status.replaceAll('_', ' '));
 
     return GestureDetector(
-      onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
+      // onTap: () {
+      //   Get.to(
+      //         () => const MeetingDetailScreen(),
+      //     arguments: meeting,
+      //   );
+      // },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),

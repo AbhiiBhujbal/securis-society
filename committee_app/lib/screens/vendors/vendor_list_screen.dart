@@ -32,7 +32,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
   Future<void> _loadVendors() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/vendors');
+      final response = await ApiClient.get('vendors');
       setState(() {
         _vendors = response['data'] ?? [];
         _filtered = _vendors;
@@ -119,9 +119,9 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   'company': companyCtrl.text.trim(),
                 };
                 final response = vendor != null
-                    ? await ApiClient.post(
-                        'committee/vendors/${vendor['id']}', body: body)
-                    : await ApiClient.post('committee/vendors', body: body);
+                    ? await ApiClient.put(
+                        'vendors/${vendor['id']}', body: body)
+                    : await ApiClient.put('vendors', body: body);
                 if (response['success'] == true) {
                   AppHelpers.showSuccess('Vendor saved');
                   _loadVendors();

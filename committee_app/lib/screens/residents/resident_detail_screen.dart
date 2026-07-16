@@ -41,15 +41,15 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
       final id = _resident['id'] ?? _resident['resident_id'];
 
       final results = await Future.wait([
-        ApiClient.get('committee/residents/$id'),
-        ApiClient.get('committee/residents/$id/family'),
-        ApiClient.get('committee/residents/$id/vehicles'),
+        ApiClient.get('committee/resident-profile/$id'),
+        ApiClient.get('committee/resident-profile/$id/family'),
+        ApiClient.get('committee/resident-profile/$id/vehicles'),
         ApiClient.get(
-          'committee/residents/$id/bills',
+          'committee/resident-profile/$id/bills',
           params: {'limit': '5'},
         ),
         ApiClient.get(
-          'committee/residents/$id/complaints',
+          'committee/resident-profile/$id/complaints',
           params: {'limit': '5'},
         ),
       ]);
@@ -320,7 +320,7 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
                   subtitle: Text(AppHelpers.formatDate(b['due_date']),
                       style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   trailing: Text(
-                    AppHelpers.formatCurrency(b['amount']),
+                    AppHelpers.formatCurrency(b['total_amount']),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,

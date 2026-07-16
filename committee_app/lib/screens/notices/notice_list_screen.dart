@@ -31,7 +31,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/notices');
+      final response = await ApiClient.get('notices');
       if (!mounted) return;
       setState(() => _notices = response['data'] ?? []);
     } catch (e) {
@@ -63,7 +63,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
     );
     if (confirm != true) return;
     try {
-      final response = await ApiClient.delete('committee/notices/$id');
+      final response = await ApiClient.delete('notices/$id');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Notice deleted');
         await _loadNotices();
@@ -100,7 +100,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          await Get.toNamed('/notices/create'); // ✅ FIXED ROUTE
+          await Get.toNamed('/notices/create');
           if (mounted) _loadNotices();
         },
         backgroundColor: AppColors.accent,
@@ -136,7 +136,6 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
     final type = notice['type'] ?? 'general';
     final typeColor = _getTypeColor(type);
 
-    // ✅ FIX: manually capitalize type using helper
     final displayType = _capitalize(type);
 
     return Container(

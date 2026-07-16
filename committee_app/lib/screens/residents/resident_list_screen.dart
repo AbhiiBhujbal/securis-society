@@ -155,9 +155,9 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
                         });
                       }),
                       const SizedBox(width: 8),
-                      _buildFilterChip('Blocked', _statusFilter == 'blocked', () {
+                      _buildFilterChip('Rejected', _statusFilter == 'rejected', () {
                         setState(() {
-                          _statusFilter = 'blocked';
+                          _statusFilter = 'rejected';
                           _applyFilters();
                         });
                       }),

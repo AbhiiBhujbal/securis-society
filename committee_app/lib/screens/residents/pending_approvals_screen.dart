@@ -25,7 +25,7 @@ class _PendingApprovalsScreenState extends State<PendingApprovalsScreen> {
   Future<void> _loadPending() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/residents',
+      final response = await ApiClient.get('committee/pending-approvals',
           params: {'status': 'pending'});
       setState(() {
         _pendingResidents = response['data'] ?? [];
@@ -39,15 +39,24 @@ class _PendingApprovalsScreenState extends State<PendingApprovalsScreen> {
 
   Future<void> _handleApproval(String id, String action) async {
     setState(() => _processingIds.add(id));
+
     try {
-      final response =
-          await ApiClient.post('committee/residents/$id/$action', body: {});
+      final response = await ApiClient.put(
+        'resident/status/$id',
+        body: {
+          "status": action == "approve" ? "approved" : "rejected",
+        },
+      );
+
       if (response['success'] == true) {
         AppHelpers.showSuccess(
-            'Resident ${action == 'approve' ? 'approved' : 'rejected'}');
+          'Resident ${action == 'approve' ? 'approved' : 'rejected'}',
+        );
+
         setState(() {
           _pendingResidents.removeWhere(
-              (r) => (r['id'] ?? r['resident_id']).toString() == id);
+                (r) => (r['id'] ?? r['resident_id']).toString() == id,
+          );
         });
       } else {
         AppHelpers.showError(response['message'] ?? 'Action failed');

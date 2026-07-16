@@ -94,35 +94,54 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   }
   Future<void> _updateStatus() async {
     if (_selectedStatus == null) return;
+
     setState(() => _isUpdating = true);
+
     try {
       final id = _complaint['id'] ?? _complaint['complaint_id'];
 
-      // Safely get category_id from the complaint data
-      String? categoryId;
-      final cat = _complaint['category'];
-      if (cat is Map) {
-        categoryId = cat['id']?.toString();
-      } else {
-        categoryId = _complaint['category_id']?.toString();
+      String endpoint = '';
+
+      switch (_selectedStatus) {
+        case 'open':
+          endpoint = 'complaints/$id/reopen';
+          break;
+
+        case 'in_progress':
+          endpoint = 'complaints/$id/assign';
+          break;
+
+        case 'resolved':
+          endpoint = 'complaints/$id/resolve';
+          break;
+
+        case 'closed':
+          endpoint = 'complaints/$id/close';
+          break;
       }
 
-      // final response = await ApiClient.post('complaints/$id/update', body: {
+      print("Selected Status : $_selectedStatus");
+      print("Endpoint : $endpoint");
+
       final response = await ApiClient.put(
-        'complaints/$id/resolve',
+        endpoint,
         body: {
           "resolution_note": _resolutionNoteController.text.trim(),
         },
       );
 
+      print(response);
+
       if (response['success'] == true) {
-        AppHelpers.showSuccess('Complaint updated');
-        _loadDetails();
+        AppHelpers.showSuccess("Complaint updated");
+        await _loadDetails();
+        Navigator.pop(context, true);
       } else {
         AppHelpers.showError(response['message'] ?? 'Update failed');
       }
     } catch (e) {
-      AppHelpers.showError('Failed to update');
+      print(e);
+      AppHelpers.showError("Failed to update");
     } finally {
       setState(() => _isUpdating = false);
     }

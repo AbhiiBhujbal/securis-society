@@ -25,7 +25,7 @@ class _ComplaintCategoriesScreenState extends State<ComplaintCategoriesScreen> {
   Future<void> _loadCategories() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('committee/complaint-categories');
+      final response = await ApiClient.get('complaints/categories');
       setState(() => _categories = response['data'] ?? []);
     } catch (e) {
       AppHelpers.showError('Failed to load categories');
@@ -121,14 +121,14 @@ class _ComplaintCategoriesScreenState extends State<ComplaintCategoriesScreen> {
     try {
       final body = {
         'name': name,
-        'sla_hours': slaHours,
+        "default_sla_hours": slaHours,
         'description': description,
       };
       final response = id != null
           ? await ApiClient.post(
-              'committee/complaint-categories/$id', body: body)
+              'complaints/categories/$id', body: body)
           : await ApiClient.post(
-              'committee/complaint-categories', body: body);
+              'complaints/categories', body: body);
       if (response['success'] == true) {
         AppHelpers.showSuccess('Category saved');
         _loadCategories();
@@ -162,7 +162,7 @@ class _ComplaintCategoriesScreenState extends State<ComplaintCategoriesScreen> {
 
     try {
       final response =
-          await ApiClient.delete('committee/complaint-categories/$id');
+          await ApiClient.delete('complaints/categories/$id');
       if (response['success'] == true) {
         AppHelpers.showSuccess('Category deleted');
         _loadCategories();
@@ -255,7 +255,7 @@ class _ComplaintCategoriesScreenState extends State<ComplaintCategoriesScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'SLA: ${category['sla_hours'] ?? 0} hours',
+                  'SLA: ${category['default_sla_hours'] ?? 0} hours',
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.textSecondary),
                 ),

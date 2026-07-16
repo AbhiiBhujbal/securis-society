@@ -143,7 +143,7 @@ class _LoginScreenState extends State<LoginScreen>
                             children: [
                               const SizedBox(height: 12),
                               const Text(
-                                'Phone Number',
+                                'Email',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,

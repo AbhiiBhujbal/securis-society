@@ -304,7 +304,16 @@ class _ComplaintListScreenState extends State<ComplaintListScreen> {
 
     return GestureDetector(
       // onTap: () => Get.toNamed('/complaint-detail', arguments: complaint),
-      onTap: () => Get.to(() => const ComplaintDetailScreen(), arguments: complaint),
+      onTap: () async {
+        final result = await Get.to(
+              () => const ComplaintDetailScreen(),
+          arguments: complaint,
+        );
+
+        if (result == true) {
+          await _loadComplaints();
+        }
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
