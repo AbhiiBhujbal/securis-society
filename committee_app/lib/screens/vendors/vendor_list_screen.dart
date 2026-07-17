@@ -210,7 +210,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
   Widget _buildVendorTile(Map<String, dynamic> vendor) {
     return GestureDetector(
-      onTap: () => Get.toNamed('/vendor-detail', arguments: vendor),
+      onTap: () => Get.toNamed('/vendors/detail', arguments: vendor),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
