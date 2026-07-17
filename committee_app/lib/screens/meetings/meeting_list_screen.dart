@@ -218,7 +218,16 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     String displayStatus = _capitalize(status.replaceAll('_', ' '));
 
     return GestureDetector(
-      onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
+      // onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
+      onTap: () {
+        print("Meeting clicked");
+        print(meeting);
+
+        Get.toNamed(
+          '/meetings/detail',
+          arguments: meeting,
+        );
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),

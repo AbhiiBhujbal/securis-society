@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:securis_committee/screens/guard/guard_screen.dart';
 
 // ---------- CONTROLLERS ----------
 import 'controllers/auth_controller.dart';
@@ -227,6 +228,11 @@ class SecurisCommitteeApp extends StatelessWidget {
 
         // ---------- EXTRA ----------
         GetPage(name: '/complaint-categories', page: () => const ComplaintCategoriesScreen()),
+
+        // ---------- Guard----------
+        GetPage(
+          name: '/guard', page: () => const GuardScreen(),
+        ),
       ],
     );
   }

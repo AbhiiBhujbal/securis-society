@@ -81,8 +81,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         'notes': _notesController.text.trim(),
       });
       if (response['success'] == true) {
-        Get.snackbar('Success', 'Expense added');
-        Get.back();
+        Get.snackbar('Success', 'Expense added successfully');
+
+        Get.offNamed('/expenses'); // Navigate to Expense List
       } else {
         Get.snackbar('Error', response['message'] ?? 'Failed to add');
       }
