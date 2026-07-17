@@ -21,6 +21,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   bool _isLoadingVendors = true;
   List<dynamic> _vendors = [];
   DateTime _selectedDate = DateTime.now();
+  
 
   final List<String> _categories = [
     'maintenance', 'utilities', 'salary', 'repairs', 'security', 'other'
@@ -40,7 +41,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     super.dispose();
   }
 
-  // ✅ Vendors – agar fail ho toh bas ignore karein (optional hai)
+  //
   Future<void> _loadVendors() async {
     try {
       final response = await ApiClient.get('accounting/vendors');
@@ -63,7 +64,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (picked != null) setState(() => _selectedDate = picked);
   }
 
-  // ✅ FIX: backend ko date format aur field name sahi bhejein
+  //
   Future<void> _saveExpense() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
@@ -76,7 +77,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         'amount': double.tryParse(_amountController.text) ?? 0,
         'category': _category,
         'vendor_id': _vendorId,
-        // 🔥 CHANGE: field name 'date' → 'expense_date'
+
         'expense_date': dateStr,
         'notes': _notesController.text.trim(),
       });

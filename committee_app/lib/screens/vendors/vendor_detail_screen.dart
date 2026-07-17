@@ -32,7 +32,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       final results = await Future.wait([
         ApiClient.get('vendors/$id'),
         ApiClient.get('vendors/$id/reviews'),
-        ApiClient.get('vendors/$id/services'),
+        ApiClient.get('marketplace/services/$id'),
       ]);
       setState(() {
         _vendor = results[0]['data'] ?? _vendor;

@@ -28,13 +28,12 @@ class _DashboardReportScreenState extends State<DashboardReportScreen> {
     setState(() => _isLoading = true);
     try {
       final results = await Future.wait([
-        ApiClient.get('committee/reports/kpis'),
-        ApiClient.get('committee/billing/revenue-trend'),
+        ApiClient.get('accounting/reports-dashboard'),
         ApiClient.get('committee/reports/complaint-trend'),
       ]);
       setState(() {
         _kpis = results[0]['data'] ?? {};
-        _revenueData = results[1]['data'] ?? [];
+        _revenueData = _kpis['revenue_trend'] ?? [];
         _complaintData = results[2]['data'] ?? [];
       });
     } catch (e) {
@@ -70,18 +69,27 @@ class _DashboardReportScreenState extends State<DashboardReportScreen> {
                         _buildKpiCard('Collection Rate',
                             '${_kpis['collection_rate'] ?? 0}%', AppColors.success),
                         const SizedBox(width: 10),
-                        _buildKpiCard('Complaint Resolution',
-                            '${_kpis['resolution_rate'] ?? 0}%', AppColors.info),
+                        _buildKpiCard(
+                          'Complaint Resolution',
+                          '${_kpis['complaint_resolution'] ?? 0}%',
+                          AppColors.info,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        _buildKpiCard('Avg Resolution Time',
-                            '${_kpis['avg_resolution_hours'] ?? 0}h', AppColors.warning),
+                        _buildKpiCard(
+                          'Avg Resolution Time',
+                          '${_kpis['average_resolution_time'] ?? '-'}',
+                          AppColors.warning,
+                        ),
                         const SizedBox(width: 10),
-                        _buildKpiCard('Active Members',
-                            '${_kpis['active_residents'] ?? 0}', AppColors.secondary),
+                        _buildKpiCard(
+                          'Active Members',
+                          '${_kpis['active_members'] ?? 0}',
+                          AppColors.secondary,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 24),

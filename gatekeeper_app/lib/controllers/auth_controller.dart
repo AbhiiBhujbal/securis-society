@@ -46,74 +46,58 @@ class AuthController extends GetxController {
     Get.offAllNamed('/home');
   }
 
-  // ─── Send OTP ───────────────────────────────────────────
-  Future<void> sendOtp(String phoneNumber) async {
-    if (phoneNumber.length != 10) {
-      AppHelpers.showError('Please enter a valid 10-digit phone number');
+
+  Future<void> login(String email, String password) async {
+    if (email.trim().isEmpty) {
+      AppHelpers.showError('Please enter email');
       return;
     }
 
-    isLoading.value = true;
-    phone.value = phoneNumber;
-
-    final response = await ApiClient.post('auth/send-otp', body: {
-      'phone': '+91$phoneNumber',
-    });
-
-    isLoading.value = false;
-
-    if (response['success'] == true) {
-      AppHelpers.showSuccess(response['message'] ?? 'OTP sent successfully');
-      Get.toNamed('/otp');
-    } else {
-      AppHelpers.showError(response['message'] ?? 'Failed to send OTP');
-    }
-  }
-
-  // ─── Verify OTP ─────────────────────────────────────────
-  Future<void> verifyOtp(String otp) async {
-    if (otp.length != 6) {
-      AppHelpers.showError('Please enter the 6-digit OTP');
+    if (password.trim().isEmpty) {
+      AppHelpers.showError('Please enter password');
       return;
     }
 
     isLoading.value = true;
 
-    final response = await ApiClient.post('auth/verify-otp', body: {
-      'phone': '+91${phone.value}',
-      'firebase_uid': 'dev_${phone.value}',
-      'fcm_token': _storage.read('fcm_token') ?? '',
-    });
+    final response = await ApiClient.post(
+      'guard/login',
+      body: {
+        'email': email.trim(),
+        'password': password,
+        'fcm_token': _storage.read('fcm_token') ?? '',
+      },
+    );
 
     isLoading.value = false;
 
     if (response['success'] == true) {
       final data = response['data'] ?? {};
 
-      // Save auth token
+      // Save token
       if (data['token'] != null) {
         ApiClient.saveToken(data['token']);
       }
 
-      // Save user data
-      if (data['user'] != null) {
-        ApiClient.saveUserData(data['user']);
-        userName.value = data['user']['name'] ?? '';
-        userAvatar.value = data['user']['avatar'] ?? '';
+      // Save user
+      if (data['guard'] != null) {
+        ApiClient.saveUserData(data['guard']);
+
+        userName.value = data['guard']['name'] ?? '';
+        userEmail.value = data['guard']['email'] ?? '';
+        userAvatar.value = data['guard']['photo'] ?? '';
       }
 
-      // Sync feature toggles
-      _syncFeatureToggles();
-
-      // Save society data if present
+      // Save society if available
       if (data['society'] != null) {
         ApiClient.saveSocietyData(data['society']);
       }
 
-      // Guard check: verify user is a security guard
-      final bool isGuard = data['society']?['is_guard'] == true ||
-          data['user']?['is_guard'] == true ||
-          ApiClient.isGuard;
+      // Sync feature toggles
+      // await _syncFeatureToggles();
+
+      // Check guard permission
+      final bool isGuard = data['guard'] != null;
 
       if (!isGuard) {
         AppHelpers.showError('This app is for security guards only');
@@ -124,7 +108,7 @@ class AuthController extends GetxController {
 
       Get.offAllNamed('/home');
     } else {
-      AppHelpers.showError(response['message'] ?? 'Verification failed');
+      AppHelpers.showError(response['message'] ?? 'Login failed');
     }
   }
 
@@ -145,10 +129,11 @@ class AuthController extends GetxController {
     isLoading.value = false;
 
     if (response['success'] == true) {
-      if (response['data'] != null && response['data']['user'] != null) {
-        ApiClient.saveUserData(response['data']['user']);
-        userName.value = response['data']['user']['name'] ?? '';
-        userAvatar.value = response['data']['user']['avatar'] ?? '';
+      if (response['data'] != null && response['data']['guard'] != null) {
+        ApiClient.saveUserData(response['data']['guard']);
+
+        userName.value = response['data']['guard']['name'] ?? '';
+        userAvatar.value = response['data']['guard']['photo'] ?? '';
       }
       AppHelpers.showSuccess('Profile updated');
     } else {

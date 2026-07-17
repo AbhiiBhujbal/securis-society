@@ -54,7 +54,7 @@ class _LogPackageScreenState extends State<LogPackageScreen> {
   Future<void> _loadRecentPackages() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.get('guard/packages', params: {'date': 'today'});
+      final response = await ApiClient.get('packages', params: {'date': 'today'});
       if (response['success'] == true) {
         setState(() => _recentPackages = response['data'] ?? []);
       }
