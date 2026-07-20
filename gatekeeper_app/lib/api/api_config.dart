@@ -8,22 +8,22 @@ class ApiConfig {
   // static const String baseUrl = 'https://securis.iwatechnology.in/api/v1';
 
   // Local development (WAMP)
-<<<<<<< Updated upstream
-  // static const String baseUrl =
-      // 'https://xrda3-society-backend.onrender.com/api/v1';
-  // static const String baseUrl = 'http://172.22.255.128/society_backend/api/v1';
-  static const String baseUrl = 'https://securisglobal.com/community/api/v1';
-  // static const String baseUrl = 'https://xrda3-society-backend.onrender.com/api/v1';
-  // static const String baseUrl = 'https://xrda3-society-backend.onrender.com/api/v1';
-
-  // API Key for server authentication88855555555
-=======
+// <<<<<<< Updated upstream
+//   // static const String baseUrl =
+//       // 'https://xrda3-society-backend.onrender.com/api/v1';
+//   // static const String baseUrl = 'http://172.22.255.128/society_backend/api/v1';
+//   static const String baseUrl = 'https://securisglobal.com/community/api/v1';
+//   // static const String baseUrl = 'https://xrda3-society-backend.onrender.com/api/v1';
+//   // static const String baseUrl = 'https://xrda3-society-backend.onrender.com/api/v1';
+//
+//   // API Key for server authentication88855555555
+// =======
   static const String baseUrl = 'https://securisglobal.com/community/api/v1';
   //'https://securisglobal.com/community/api/v1';
 
   // API Key for server authentication
   // static const String apiKey = '105d370dbc82acf35db6f0374a8b2b9c';
->>>>>>> Stashed changes
+
   static const String apiKey = '105d370dbc82acf35db6f0374a8b2b9c';
 
   // Local development URLs (uncomment as needed):
