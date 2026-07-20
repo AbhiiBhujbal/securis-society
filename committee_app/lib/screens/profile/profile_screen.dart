@@ -32,6 +32,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isLoading = true);
     try {
       final response = await ApiClient.get('committee/profile');
+      print("Profile API Response: $response");
+
       setState(() => _profile = response['data'] ?? {});
     } catch (_) {}
     setState(() => _isLoading = false);
@@ -63,9 +65,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final designation = _profile['designation'] ?? 'Member';
-    final email = _profile['email'] ?? '';
-    final joinDate = _profile['joined_at'] ?? '';
+    final profile = _profile['profile'] ?? {};
+    final activity = _profile['activity_summary'] ?? {};
+
+    final designation = profile['designation'] ?? 'Member';
+    final email = profile['email'] ?? '';
+    final joinDate = profile['joined_at'] ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -144,7 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    _society,
+                    profile['society']?['name'] ?? _society,
                     style: TextStyle(
                       fontSize: 14,
                       color: Colors.white.withOpacity(0.7),
@@ -185,9 +190,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.textPrimary)),
                               const SizedBox(height: 14),
-                              _buildInfoRow(Icons.phone, 'Phone', _phone),
-                              _buildInfoRow(Icons.email, 'Email',
-                                  email.isNotEmpty ? email : 'Not set'),
+                              _buildInfoRow(
+                                Icons.email,
+                                'Email',
+                                email.isNotEmpty ? email : 'Not set',
+                              ),
                               _buildInfoRow(Icons.badge, 'Designation',
                                   designation),
                               _buildInfoRow(Icons.calendar_today, 'Member Since',
@@ -195,7 +202,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ? AppHelpers.formatDate(joinDate)
                                       : 'N/A'),
                               _buildInfoRow(
-                                  Icons.apartment, 'Society', _society),
+                                Icons.apartment,
+                                'Society',
+                                profile['society']?['name'] ?? _society,
+                              ),
                             ],
                           ),
                         ),
@@ -225,19 +235,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 children: [
                                   _buildActivityStat(
                                     'Complaints\nResolved',
-                                    '${_profile['complaints_resolved'] ?? 0}',
+                                    '${activity['complaints_resolved'] ?? 0}',
                                     AppColors.success,
                                   ),
-                                  const SizedBox(width: 12),
+
                                   _buildActivityStat(
                                     'Notices\nPublished',
-                                    '${_profile['notices_published'] ?? 0}',
+                                    '${activity['notices_published'] ?? 0}',
                                     AppColors.info,
                                   ),
-                                  const SizedBox(width: 12),
+
                                   _buildActivityStat(
                                     'Meetings\nAttended',
-                                    '${_profile['meetings_attended'] ?? 0}',
+                                    '${activity['meetings_attended'] ?? 0}',
                                     AppColors.secondary,
                                   ),
                                 ],

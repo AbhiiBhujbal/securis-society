@@ -25,15 +25,23 @@ class _ParkingManagementScreenState extends State<ParkingManagementScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
+
     try {
-      final results = await Future.wait([
-        ApiClient.get('committee/parking/slots'),
-        ApiClient.get('committee/parking/stats'),
-      ]);
-      setState(() {
-        _slots = results[0]['data'] ?? [];
-        _stats = results[1]['data'] ?? {};
-      });
+      final response = await ApiClient.get('parking/overview');
+
+      if (response['success'] == true) {
+        setState(() {
+          _slots = List<Map<String, dynamic>>.from(response['data']);
+
+          _stats = {
+            'total': _slots.length,
+            'assigned':
+            _slots.where((e) => e['status'] == 'assigned').length,
+            'available':
+            _slots.where((e) => e['status'] == 'available').length,
+          };
+        });
+      }
     } catch (e) {
       AppHelpers.showError('Failed to load parking data');
     } finally {
@@ -147,7 +155,7 @@ class _ParkingManagementScreenState extends State<ParkingManagementScreen> {
   }
 
   Widget _buildSlotCard(Map<String, dynamic> slot) {
-    final isOccupied = slot['is_assigned'] == true;
+    final isOccupied = slot['status'] == 'assigned';
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -181,7 +189,7 @@ class _ParkingManagementScreenState extends State<ParkingManagementScreen> {
           const SizedBox(height: 2),
           Text(
             isOccupied
-                ? slot['flat_number'] ?? 'Assigned'
+                ? (slot['flat']?['flat_number'] ?? 'Assigned')
                 : 'Available',
             style: TextStyle(
               fontSize: 10,

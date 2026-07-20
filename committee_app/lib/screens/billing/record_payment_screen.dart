@@ -28,13 +28,15 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   @override
   void initState() {
     super.initState();
-    _loadFlats();
+
     final args = Get.arguments as Map<String, dynamic>?;
     if (args != null) {
       _selectedFlatId = args['flat_id']?.toString();
-      _selectedBillId = args['id']?.toString();
+      _selectedBillId = args['bill_id']?.toString();
       _amountController.text = (args['amount'] ?? '').toString();
     }
+
+    _loadFlats();
   }
 
   @override
@@ -47,7 +49,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
 
   Future<void> _loadFlats() async {
     try {
-      final response = await ApiClient.get('committee/flats');
+      final response = await ApiClient.get('committee/occupied-flats');
       setState(() {
         _flats = response['data'] ?? [];
         _isLoadingFlats = false;
@@ -61,29 +63,35 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   Future<void> _loadPendingBills(String flatId) async {
     try {
       final response = await ApiClient.get(
-          'committee/billing/pending-bills',
-          params: {'flat_id': flatId});
+        'committee/pending-bills/$flatId',
+      );
+
+      final bills = response['data'] ?? [];
       setState(() {
-        _pendingBills = response['data'] ?? [];
+        _pendingBills = bills;
       });
-    } catch (_) {}
+
+    } catch (e) {
+      print(e);
+    }
   }
 
   Future<void> _recordPayment() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient.post('committee/billing/record-payment', body: {
-        'flat_id': _selectedFlatId,
-        'bill_id': _selectedBillId,
-        'amount': double.tryParse(_amountController.text) ?? 0,
-        'payment_mode': _paymentMode,
-        'receipt_number': _receiptController.text.trim(),
-        'notes': _notesController.text.trim(),
-      });
+      final response = await ApiClient.post(
+        'maintenance/pay/$_selectedBillId',
+        body: {
+          'amount': double.tryParse(_amountController.text) ?? 0,
+          'payment_mode': _paymentMode,
+          'transaction_id': _receiptController.text.trim(),
+          'notes': _notesController.text.trim(),
+        },
+      );
       if (response['success'] == true) {
         AppHelpers.showSuccess('Payment recorded successfully');
-        Get.back();
+        Navigator.pop(context);
       } else {
         AppHelpers.showError(response['message'] ?? 'Failed to record payment');
       }
@@ -107,192 +115,203 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
       body: _isLoadingFlats
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Form(
-                key: _formKey,
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
+                    const Text('Payment Details',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary)),
+                    const SizedBox(height: 16),
+                    // Flat selection
+                    DropdownButtonFormField<String>(
+                      value: _flats.any((f) => f['flat_id'].toString() == _selectedFlatId)
+                          ? _selectedFlatId
+                          : null,
+                      decoration: InputDecoration(
+                        labelText: 'Select Flat',
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Payment Details',
-                              style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary)),
-                          const SizedBox(height: 16),
-                          // Flat selection
-                          DropdownButtonFormField<String>(
-                            value: _selectedFlatId,
-                            decoration: InputDecoration(
-                              labelText: 'Select Flat',
-                              filled: true,
-                              fillColor: AppColors.background,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                            items: _flats
-                                .map((f) => DropdownMenuItem<String>(
-                                      value: f['id'].toString(),
-                                      child: Text(
-                                          '${f['tower_name']} - ${f['flat_number']}'),
-                                    ))
-                                .toList(),
-                            onChanged: (val) {
-                              setState(() {
-                                _selectedFlatId = val;
-                                _selectedBillId = null;
-                              });
-                              if (val != null) _loadPendingBills(val);
-                            },
-                            validator: (v) =>
-                                v == null ? 'Please select a flat' : null,
+                      items: _flats
+                          .map((f) => DropdownMenuItem<String>(
+                        value: f['flat_id'].toString(),
+                        child: Text(
+                            '${f['tower_name']} - ${f['flat_number']}'),
+                      ))
+                          .toList(),
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedFlatId = val;
+                          _selectedBillId = null;
+                        });
+                        if (val != null) _loadPendingBills(val);
+                      },
+                      validator: (v) =>
+                      v == null ? 'Please select a flat' : null,
+                    ),
+                    const SizedBox(height: 14),
+                    // Bill selection
+
+                    if (_pendingBills.isNotEmpty)
+
+                      DropdownButtonFormField<String>(
+                        value: _pendingBills.any((b) => b['bill_id'].toString() == _selectedBillId)
+                            ? _selectedBillId
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: 'Select Bill',
+                          filled: true,
+                          fillColor: AppColors.background,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
                           ),
-                          const SizedBox(height: 14),
-                          // Bill selection
-                          if (_pendingBills.isNotEmpty)
-                            DropdownButtonFormField<String>(
-                              value: _selectedBillId,
-                              decoration: InputDecoration(
-                                labelText: 'Select Bill',
-                                filled: true,
-                                fillColor: AppColors.background,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide.none,
-                                ),
-                              ),
-                              items: _pendingBills
-                                  .map((b) => DropdownMenuItem<String>(
-                                        value: b['id'].toString(),
-                                        child: Text(
-                                            '${b['bill_month']} - ${AppHelpers.formatCurrency(b['amount'])}'),
-                                      ))
-                                  .toList(),
-                              onChanged: (val) {
-                                setState(() => _selectedBillId = val);
-                                final bill = _pendingBills.firstWhereOrNull(
-                                    (b) => b['id'].toString() == val);
-                                if (bill != null) {
-                                  _amountController.text =
-                                      (bill['amount'] ?? '').toString();
-                                }
-                              },
-                            ),
-                          const SizedBox(height: 14),
-                          // Amount
-                          TextFormField(
-                            controller: _amountController,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Amount',
-                              prefixText: '\u20B9 ',
-                              filled: true,
-                              fillColor: AppColors.background,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                            validator: (v) {
-                              if (v == null || v.isEmpty) return 'Enter amount';
-                              if (double.tryParse(v) == null) return 'Invalid amount';
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                          // Payment mode
-                          DropdownButtonFormField<String>(
-                            value: _paymentMode,
-                            decoration: InputDecoration(
-                              labelText: 'Payment Mode',
-                              filled: true,
-                              fillColor: AppColors.background,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                            items: AppConstants.paymentModes
-                                .map((m) => DropdownMenuItem(
-                                      value: m,
-                                      child: Text(m.capitalizeFirst ?? m),
-                                    ))
-                                .toList(),
-                            onChanged: (val) =>
-                                setState(() => _paymentMode = val ?? 'upi'),
-                          ),
-                          const SizedBox(height: 14),
-                          // Receipt number
-                          TextFormField(
-                            controller: _receiptController,
-                            decoration: InputDecoration(
-                              labelText: 'Receipt / Transaction Number',
-                              filled: true,
-                              fillColor: AppColors.background,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          // Notes
-                          TextFormField(
-                            controller: _notesController,
-                            maxLines: 3,
-                            decoration: InputDecoration(
-                              labelText: 'Notes (optional)',
-                              filled: true,
-                              fillColor: AppColors.background,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: ElevatedButton.icon(
-                              onPressed: _isLoading ? null : _recordPayment,
-                              icon: _isLoading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white))
-                                  : const Icon(Icons.check_circle),
-                              label: Text(_isLoading
-                                  ? 'Recording...'
-                                  : 'Record Payment'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.accent,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                                elevation: 0,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
+                        items: _pendingBills
+                            .map((b) => DropdownMenuItem<String>(
+                          value: b['bill_id'].toString(),
+                          child: Text(
+                              '${b['month']} Month  - ${AppHelpers.formatCurrency(b['total_amount'])}'),
+                        ))
+                            .toList(),
+                        onChanged: (val) {
+                          setState(() {
+                            _selectedBillId = val;
+                          });
+
+                          final bill = _pendingBills.firstWhereOrNull(
+                                (b) => b['bill_id'].toString() == val,
+                          );
+
+                          if (bill != null) {
+                            _amountController.text =
+                                (bill['total_amount'] ?? '').toString();
+                          }
+                        },
+                      ),
+                    const SizedBox(height: 14),
+                    // Amount
+                    TextFormField(
+                      controller: _amountController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Amount',
+                        prefixText: '\u20B9 ',
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Enter amount';
+                        if (double.tryParse(v) == null) return 'Invalid amount';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    // Payment mode
+                    DropdownButtonFormField<String>(
+                      value: _paymentMode,
+                      decoration: InputDecoration(
+                        labelText: 'Payment Mode',
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      items: AppConstants.paymentModes
+                          .map((m) => DropdownMenuItem(
+                        value: m,
+                        child: Text(m.capitalizeFirst ?? m),
+                      ))
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _paymentMode = val ?? 'upi'),
+                    ),
+                    const SizedBox(height: 14),
+                    // Receipt number
+                    TextFormField(
+                      controller: _receiptController,
+                      decoration: InputDecoration(
+                        labelText: 'Receipt / Transaction Number',
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Notes
+                    TextFormField(
+                      controller: _notesController,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: 'Notes (optional)',
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        onPressed: _isLoading ? null : _recordPayment,
+                        icon: _isLoading
+                            ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.check_circle),
+                        label: Text(_isLoading
+                            ? 'Recording...'
+                            : 'Record Payment'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.accent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          elevation: 0,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
