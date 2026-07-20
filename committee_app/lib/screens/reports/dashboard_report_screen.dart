@@ -23,25 +23,55 @@ class _DashboardReportScreenState extends State<DashboardReportScreen> {
     super.initState();
     _loadReport();
   }
-
   Future<void> _loadReport() async {
     setState(() => _isLoading = true);
     try {
       final results = await Future.wait([
-        ApiClient.get('accounting/reports-dashboard'),
-        ApiClient.get('committee/reports/complaint-trend'),
+        ApiClient.get('accounting/reports-dashboard'),   // index 0
+        ApiClient.get('complaints/analytics'),           // index 1  ✅
       ]);
+
       setState(() {
         _kpis = results[0]['data'] ?? {};
         _revenueData = _kpis['revenue_trend'] ?? [];
-        _complaintData = results[2]['data'] ?? [];
+
+        // ✅ Use analytics data for complaint trend
+        final analytics = results[1]['data'] ?? {};
+        final monthlyTrend = analytics['monthly_trend'] ?? [];
+
+        // Convert to chart format {label, count}
+        _complaintData = monthlyTrend.map((item) {
+          return {
+            'label': item['month'] ?? '',
+            'count': (item['opened'] ?? 0).toDouble(),   // or 'resolved'
+          };
+        }).toList();
       });
     } catch (e) {
-      AppHelpers.showError('Failed to load reports');
+      AppHelpers.showError('Failed to load reports: ${e.toString()}');
     } finally {
       setState(() => _isLoading = false);
     }
   }
+
+  // Future<void> _loadReport() async {
+  //   setState(() => _isLoading = true);
+  //   try {
+  //     final results = await Future.wait([
+  //       ApiClient.get('accounting/reports-dashboard'),
+  //       ApiClient.get('committee/recent-complaints'),
+  //     ]);
+  //     setState(() {
+  //       _kpis = results[0]['data'] ?? {};
+  //       _revenueData = _kpis['revenue_trend'] ?? [];
+  //       _complaintData = results[2]['data'] ?? [];
+  //     });
+  //   } catch (e) {
+  //     AppHelpers.showError('Failed to load reports');
+  //   } finally {
+  //     setState(() => _isLoading = false);
+  //   }
+  // }
 
   @override
   Widget build(BuildContext context) {

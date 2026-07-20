@@ -21,7 +21,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   bool _isLoadingVendors = true;
   List<dynamic> _vendors = [];
   DateTime _selectedDate = DateTime.now();
-  
+
 
   final List<String> _categories = [
     'maintenance', 'utilities', 'salary', 'repairs', 'security', 'other'
