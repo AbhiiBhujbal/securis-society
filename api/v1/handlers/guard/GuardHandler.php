@@ -43,22 +43,26 @@ class GuardHandler {
     public function __construct($conn, $input) {
         $this->conn = $conn;
         $this->input = $input;
-        $this->societyId = 1; // डिफ़ॉल्ट
+        $this->societyId = 1; // 
     }
 
     public function handle($method, $action, $id) {
         try {
-            // 1. प्रमाणीकरण (खुद करें)
-            $this->authenticate();
+            
+          // Login API should NOT require authentication
+if (!($method === 'POST' && $action === 'login')) {
 
-            // 2. society_id resolve करें (अगर न मिले तो 1)
-            $this->resolveSocietyId();
+    $this->authenticate();
 
-            // 3. रूटिंग
+    $this->resolveSocietyId();
+
+}
+
+            // 3
             switch ($method) {
                 case 'GET':
                     if ($action === 'staff-entry') {
-                        $this->addStaffEntry(); // GET पर भी add क्यों? – इसे POST में रखना चाहिए, लेकिन कोड में है – हम इसे वैसे ही रखते हैं
+                        $this->addStaffEntry(); // GET 
                     } elseif ($action === 'expected-visitors') {
                         $this->getExpectedVisitors();
                     } elseif ($action === 'checked-in-visitors') {
@@ -85,13 +89,28 @@ class GuardHandler {
                         $this->getStaffAttendance();
                     } elseif ($action === 'vehicle-log') {
                         $this->getVehicleLog();
-                    } else {
+                    } 
+                    
+                    elseif ($action === 'current-shift') {
+    $this->getCurrentShift();
+}
+elseif ($action === 'upcoming-shifts') {
+    $this->getUpcomingShifts();
+}
+elseif ($action === 'shift-summary') {
+    $this->getShiftSummary();
+}else {
                         ApiResponse::notFound('Guard endpoint not found');
                     }
                     break;
 
                 case 'POST':
-                    if ($action === 'checkin' || $action === 'check-in') {
+                    if ($action === 'login') {
+
+    $this->guardLogin();
+
+}
+                    elseif ($action === 'checkin' || $action === 'check-in') {
                         $this->checkInVisitor($id);
                     } elseif ($action === 'checkout' || $action === 'check-out') {
                         $this->checkOutVisitor($id);
@@ -107,7 +126,17 @@ class GuardHandler {
                         $this->vehicleCheckout($id);
                     } elseif ($action === 'log-package') {
                         $this->logPackage();
-                    } else {
+                    } 
+                    elseif ($action === 'clock-in') {
+    $this->clockIn();
+}
+elseif ($action === 'clock-out') {
+    $this->clockOut();
+}
+elseif ($action === 'submit-handover') {
+    $this->submitHandover();
+}
+else {
                         ApiResponse::error('Method not allowed', 405);
                     }
                     break;
@@ -149,11 +178,45 @@ class GuardHandler {
         ApiResponse::error('Unauthorized', 401);
     }
 
+
+
     private function authenticateWithToken($token) {
+
+    $stmt = $this->conn->prepare("
+    SELECT
+        id,
+        society_id
+    FROM tbl_guard
+    WHERE auth_token = ?
+      AND status = 'active'
+      AND (
+            token_expires_at IS NULL
+            OR token_expires_at > NOW()
+      )
+    LIMIT 1
+");
+
+    $stmt->bind_param("s", $token);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+
+if ($row = $result->fetch_assoc()) {
+
+    $this->userId = (int)$row['id'];
+
+    $this->societyId = (int)$row['society_id'];
+
+    $stmt->close();
+
+    return;
+}
+
+    $stmt->close();
         // JWT decode (if library available)
         if (class_exists('\Firebase\JWT\JWT')) {
             try {
-                $key = 'your-secret-key'; // अपनी secret key डालें
+                $key = 'your-secret-key'; 
                 $decoded = \Firebase\JWT\JWT::decode($token, new \Firebase\JWT\Key($key, 'HS256'));
                 if (isset($decoded->user_id)) {
                     $this->userId = (int)$decoded->user_id;
@@ -216,7 +279,7 @@ class GuardHandler {
             $stmt->close();
         }
 
-        // 2) tbl_user में society_id (यदि है)
+        // 2) tbl_user 
         $colCheck = $this->conn->query("SHOW COLUMNS FROM tbl_user LIKE 'society_id'");
         if ($colCheck->num_rows > 0) {
             $stmt = $this->conn->prepare("SELECT society_id FROM tbl_user WHERE id = ? LIMIT 1");
@@ -231,17 +294,17 @@ class GuardHandler {
             $stmt->close();
         }
 
-        // 3) request से
+        // 3) request 
         if (!empty($this->input['society_id'])) {
             $this->societyId = (int)$this->input['society_id'];
             return;
         }
 
-        // डिफ़ॉल्ट 1 – पहले से सेट है
+        // 
     }
 
     // ============================================================
-    // VISITOR FUNCTIONS (सभी में $this->societyId का उपयोग)
+    // VISITOR FUNCTIONS 
     // ============================================================
     public function getExpectedVisitors() {
         $date = $this->input['date'] ?? 'today';
@@ -496,8 +559,25 @@ class GuardHandler {
         $staffStmt->execute();
         $staffPresentCount = $staffStmt->get_result()->fetch_assoc()['count'];
 
-        $packagesCount = 0;
-        $incidentsCount = 0;
+       // Packages received today
+$packageStmt = $this->conn->prepare("
+    SELECT COUNT(*) AS count
+    FROM tbl_package
+    WHERE society_id = ?
+      AND DATE(received_at) = ?
+      AND status IN ('received','notified')
+");
+
+$packageStmt->bind_param("is", $this->societyId, $date);
+$packageStmt->execute();
+
+$packagesCount = (int)$packageStmt
+    ->get_result()
+    ->fetch_assoc()['count'];
+
+$packageStmt->close();
+
+$incidentsCount = 0;
 
         ApiResponse::success([
             'total_visitors' => (int)$totalVisitors,
@@ -693,7 +773,9 @@ class GuardHandler {
             $preRegistered, $qrCode, $pinCode, $validFrom, $validUntil, $status, $this->userId
         );
 
-        if (!$stmt->execute()) ApiResponse::error('Failed to register walk-in visitor', 500);
+      if (!$stmt->execute()) {
+    die($stmt->error);
+}
 
         $visitorId = $stmt->insert_id;
         ApiResponse::created([
@@ -825,18 +907,40 @@ class GuardHandler {
 
     public function getStaffAttendance() {
         $date = $this->input['date'] ?? date('Y-m-d');
+        $staffId = isset($_GET['staff_id'])
+    ? (int)$_GET['staff_id']
+    : 0;
 
-        $stmt = $this->conn->prepare(
-            "SELECT sa.*, ds.name as staff_name, ds.staff_type, f.flat_number,
-                    TIME_FORMAT(sa.check_in_time, '%h:%i %p') as check_in_time,
-                    TIME_FORMAT(sa.check_out_time, '%h:%i %p') as check_out_time
-             FROM tbl_staff_attendance sa
-             LEFT JOIN tbl_domestic_staff ds ON ds.id = sa.staff_id AND ds.society_id = ?
-             LEFT JOIN tbl_flat f ON f.id = sa.flat_id
-             WHERE sa.attendance_date = ?
-             ORDER BY ds.name ASC"
-        );
-        $stmt->bind_param('is', $this->societyId, $date);
+        $sql = "
+SELECT
+    sa.*,
+    ds.name AS staff_name,
+    ds.staff_type,
+    f.flat_number,
+    TIME_FORMAT(sa.check_in_time, '%h:%i %p') AS check_in_time,
+    TIME_FORMAT(sa.check_out_time, '%h:%i %p') AS check_out_time
+FROM tbl_staff_attendance sa
+LEFT JOIN tbl_domestic_staff ds
+    ON ds.id = sa.staff_id
+    AND ds.society_id = ?
+LEFT JOIN tbl_flat f
+    ON f.id = sa.flat_id
+WHERE sa.attendance_date = ?
+";
+
+if ($staffId > 0) {
+    $sql .= " AND sa.staff_id = ?";
+}
+
+$sql .= " ORDER BY ds.name ASC";
+
+$stmt = $this->conn->prepare($sql);
+
+if ($staffId > 0) {
+    $stmt->bind_param("isi", $this->societyId, $date, $staffId);
+} else {
+    $stmt->bind_param("is", $this->societyId, $date);
+}
         $stmt->execute();
         $result = $stmt->get_result();
 
@@ -906,7 +1010,8 @@ class GuardHandler {
     }
 
     public function getVehicleLog() {
-        $date = $this->input['date'] ?? date('Y-m-d');
+       $date = $_GET['date'] ?? date('Y-m-d');
+$staffId = isset($_GET['staff_id']) ? (int)$_GET['staff_id'] : 0;
 
         $stmt = $this->conn->prepare(
             "SELECT v.*, f.flat_number
@@ -1003,9 +1108,12 @@ class GuardHandler {
             if (function_exists('sendNotification')) {
                 // Get flat residents (user_ids) – assuming tbl_flat_users or similar
                 // For simplicity, we'll just log.
-                $notifyStmt = $this->conn->prepare(
-                    "SELECT user_id FROM tbl_flat_users WHERE flat_id = ? AND status = 'active'"
-                );
+               $notifyStmt = $this->conn->prepare(
+    "SELECT user_id
+     FROM tbl_resident
+     WHERE flat_id = ?
+       AND status = 'approved'"
+);
                 if ($notifyStmt) {
                     $notifyStmt->bind_param('i', $flatId);
                     $notifyStmt->execute();
@@ -1031,7 +1139,7 @@ class GuardHandler {
                 'status' => 'received'
             ], 'Package logged successfully');
 
-        } catch (Exception $e) {
+                } catch (Exception $e) {
             http_response_code(500);
             echo json_encode([
                 'success' => false,
@@ -1042,4 +1150,322 @@ class GuardHandler {
             exit;
         }
     }
+
+    public function getCurrentShift()
+    {
+    $stmt = $this->conn->prepare("
+        SELECT
+            id,
+            society_id,
+            guard_id,
+            shift_type,
+            start_time,
+            end_time,
+            date,
+            handover_notes,
+            status
+        FROM tbl_guard_shift
+        WHERE society_id = ?
+          AND guard_id = ?
+          AND date = CURDATE()
+        LIMIT 1
+    ");
+
+    $stmt->bind_param("ii", $this->societyId, $this->userId);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+
+    if ($result->num_rows == 0) {
+        ApiResponse::success([
+            'current_shift' => null
+        ], 'No shift assigned for today');
+        return;
+    }
+
+    $shift = $result->fetch_assoc();
+
+    $shift['id'] = (int)$shift['id'];
+    $shift['society_id'] = (int)$shift['society_id'];
+    $shift['guard_id'] = (int)$shift['guard_id'];
+
+    ApiResponse::success([
+        'current_shift' => $shift
+    ], 'Current shift retrieved successfully');
+}
+public function getUpcomingShifts()
+{
+    $stmt = $this->conn->prepare("
+        SELECT
+            id,
+            shift_type,
+            start_time,
+            end_time,
+            date,
+            status
+        FROM tbl_guard_shift
+        WHERE society_id = ?
+          AND guard_id = ?
+          AND date >= CURDATE()
+        ORDER BY date ASC, start_time ASC
+    ");
+
+    $stmt->bind_param("ii", $this->societyId, $this->userId);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+
+    $shifts = [];
+
+    while ($row = $result->fetch_assoc()) {
+
+        $row['id'] = (int)$row['id'];
+
+        $shifts[] = $row;
+    }
+
+    ApiResponse::success([
+        'upcoming_shifts' => $shifts,
+        'count' => count($shifts)
+    ], 'Upcoming shifts retrieved successfully');
+}
+public function getShiftSummary()
+{
+    $summary = [];
+
+    $statuses = ['scheduled', 'active', 'completed', 'absent'];
+
+    foreach ($statuses as $status) {
+
+        $stmt = $this->conn->prepare("
+            SELECT COUNT(*) AS total
+            FROM tbl_guard_shift
+            WHERE society_id = ?
+              AND guard_id = ?
+              AND status = ?
+        ");
+
+        $stmt->bind_param("iis", $this->societyId, $this->userId, $status);
+        $stmt->execute();
+
+        $result = $stmt->get_result()->fetch_assoc();
+
+        $summary[$status] = (int)$result['total'];
+    }
+
+    $stmt = $this->conn->prepare("
+        SELECT *
+        FROM tbl_guard_shift
+        WHERE society_id = ?
+          AND guard_id = ?
+          AND date = CURDATE()
+        LIMIT 1
+    ");
+
+    $stmt->bind_param("ii", $this->societyId, $this->userId);
+    $stmt->execute();
+
+    $todayShift = $stmt->get_result()->fetch_assoc();
+
+    ApiResponse::success([
+        'today_shift' => $todayShift,
+        'summary' => $summary
+    ], 'Shift summary retrieved successfully');
+}
+
+public function clockIn()
+{
+    $stmt = $this->conn->prepare("
+        UPDATE tbl_guard_shift
+        SET status='active'
+        WHERE society_id = ?
+          AND guard_id = ?
+          AND date = CURDATE()
+    ");
+
+    $stmt->bind_param("ii", $this->societyId, $this->userId);
+
+    if (!$stmt->execute()) {
+        ApiResponse::error('Unable to clock in',500);
+        return;
+    }
+
+    ApiResponse::success([
+        'status' => 'active'
+    ], 'Clock in successful');
+}
+
+public function clockOut()
+{
+    $stmt = $this->conn->prepare("
+        UPDATE tbl_guard_shift
+        SET status='completed'
+        WHERE society_id = ?
+          AND guard_id = ?
+          AND date = CURDATE()
+    ");
+
+    $stmt->bind_param("ii", $this->societyId, $this->userId);
+
+    if (!$stmt->execute()) {
+        ApiResponse::error('Unable to clock out', 500);
+        return;
+    }
+
+    ApiResponse::success([
+        'status' => 'completed'
+    ], 'Clock out successful');
+}
+
+public function submitHandover()
+{
+    $handoverNotes = trim($this->input['handover_notes'] ?? '');
+
+    if (empty($handoverNotes)) {
+        ApiResponse::error('Handover notes are required', 400);
+        return;
+    }
+
+    $stmt = $this->conn->prepare("
+        UPDATE tbl_guard_shift
+        SET handover_notes = ?,
+            status = 'completed'
+        WHERE society_id = ?
+          AND guard_id = ?
+          AND date = CURDATE()
+    ");
+
+    $stmt->bind_param(
+        "sii",
+        $handoverNotes,
+        $this->societyId,
+        $this->userId
+    );
+
+    if (!$stmt->execute()) {
+        ApiResponse::error('Unable to submit handover', 500);
+        return;
+    }
+
+    ApiResponse::success([
+        'handover_notes' => $handoverNotes,
+        'status' => 'completed'
+    ], 'Handover submitted successfully');
+}
+
+
+
+
+private function guardLogin()
+{
+    try {
+
+        $email = trim($this->input['email'] ?? '');
+        $phone = trim($this->input['phone'] ?? '');
+        $password = $this->input['password'] ?? '';
+
+        if ((empty($email) && empty($phone)) || empty($password)) {
+            ApiResponse::error(
+                "Email/Phone and Password are required",
+                400
+            );
+        }
+
+        if (!empty($email)) {
+
+            $stmt = $this->conn->prepare("
+                SELECT *
+                FROM tbl_guard
+                WHERE email = ?
+                  AND status='active'
+                LIMIT 1
+            ");
+
+            $stmt->bind_param("s",$email);
+
+        } else {
+
+            $stmt = $this->conn->prepare("
+                SELECT *
+                FROM tbl_guard
+                WHERE phone = ?
+                  AND status='active'
+                LIMIT 1
+            ");
+
+            $stmt->bind_param("s",$phone);
+
+        }
+
+        $stmt->execute();
+
+        $guard = $stmt->get_result()->fetch_assoc();
+
+        if (!$guard) {
+
+            ApiResponse::error("Guard not found",404);
+
+        }
+
+        if (!password_verify($password,$guard['password_hash'])) {
+
+            ApiResponse::error("Invalid password",401);
+
+        }
+
+        $token = bin2hex(random_bytes(32));
+
+        $stmt = $this->conn->prepare("
+            UPDATE tbl_guard
+            SET
+                auth_token=?,
+                token_expires_at=DATE_ADD(NOW(),INTERVAL 30 DAY)
+            WHERE id=?
+        ");
+
+        $stmt->bind_param(
+            "si",
+            $token,
+            $guard['id']
+        );
+
+        $stmt->execute();
+
+        ApiResponse::success([
+
+            "token"=>$token,
+
+            "expires_at"=>date(
+                "Y-m-d H:i:s",
+                strtotime("+30 days")
+            ),
+
+            "guard"=>[
+
+                "id"=>$guard["id"],
+                "name"=>$guard["name"],
+                "email"=>$guard["email"],
+                "phone"=>$guard["phone"],
+                "photo"=>$guard["photo"],
+                "status"=>$guard["status"]
+
+            ],
+
+            "society"=>[
+
+                "id"=>$guard["society_id"]
+
+            ]
+
+        ],"Login successful");
+
+    }
+
+    catch(Exception $e){
+
+        ApiResponse::error($e->getMessage(),500);
+
+    }
+}
+    
 }

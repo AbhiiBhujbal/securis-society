@@ -48,10 +48,12 @@ class NoticeHandler {
                     $this->createNotice();
                     break;
                 case 'PUT':
-                case 'DELETE':
-                    // For now, return success without actual DB operation
-                    echo json_encode(['success' => true, 'message' => 'Action handled successfully']);
-                    break;
+    $this->updateNotice($id);
+    break;
+
+case 'DELETE':
+    $this->deleteNotice($id);
+    break;
                 default:
                     http_response_code(405);
                     echo json_encode(['success' => false, 'message' => 'Method not allowed']);
@@ -88,7 +90,7 @@ class NoticeHandler {
                 'title' => 'Welcome to Securis',
                 'content' => 'This is a sample notice dashboard feed.',
                 'type' => 'general',
-                'attachment' => null,
+                'attachment' => $attachment,
                 'posted_by' => ['id' => 1, 'name' => 'Admin', 'avatar' => null],
                 'is_active' => true,
                 'created_at' => date('Y-m-d H:i:s'),
@@ -144,6 +146,31 @@ class NoticeHandler {
         $content = $this->conn->real_escape_string($content);
         $type = $this->conn->real_escape_string($type);
 
+        // =========================
+// Upload Attachment
+// =========================
+
+$attachment = null;
+
+if (isset($_FILES['attachment']) && $_FILES['attachment']['error'] == UPLOAD_ERR_OK) {
+
+    $uploadDir = __DIR__ . '/../../../../uploads/notices/';
+
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
+    }
+
+    $ext = strtolower(pathinfo($_FILES['attachment']['name'], PATHINFO_EXTENSION));
+
+    $filename = uniqid('notice_') . '.' . $ext;
+
+    $destination = $uploadDir . $filename;
+
+    if (move_uploaded_file($_FILES['attachment']['tmp_name'], $destination)) {
+        $attachment = '/uploads/notices/' . $filename;
+    }
+}
+
         // Dynamically check which columns exist
         $columnsResult = $this->conn->query("SHOW COLUMNS FROM tbl_notice");
         $existingColumns = [];
@@ -154,11 +181,12 @@ class NoticeHandler {
         }
 
         // Build safe INSERT array
-        $insertData = [
-            'title'   => "'$title'",
-            'content' => "'$content'",
-            'type'    => "'$type'"
-        ];
+       $insertData = [
+    'title'      => "'$title'",
+    'content'    => "'$content'",
+    'type'       => "'$type'",
+    'attachment' => $attachment ? "'" . $this->conn->real_escape_string($attachment) . "'" : "NULL"
+];
 
         if (in_array('society_id', $existingColumns)) $insertData['society_id'] = $this->societyId;
         if (in_array('posted_by', $existingColumns)) $insertData['posted_by'] = $this->userId;
@@ -188,7 +216,7 @@ class NoticeHandler {
                 'title' => stripslashes($title),
                 'content' => stripslashes($content),
                 'type' => $type,
-                'attachment' => null,
+                'attachment' => $attachment,
                 'posted_by' => [
                     'id' => $this->userId,
                     'name' => 'Committee Member',
@@ -221,4 +249,31 @@ class NoticeHandler {
             'expires_at' => $row['expires_at'] ?? null,
         ];
     }
+    private function deleteNotice($id)
+{
+    $stmt = $this->conn->prepare("
+        UPDATE tbl_notice
+        SET is_active = 0
+        WHERE id = ?
+        AND society_id = ?
+    ");
+
+    $stmt->bind_param("ii", $id, $this->societyId);
+
+    if ($stmt->execute()) {
+
+        echo json_encode([
+            "success" => true,
+            "message" => "Notice deleted successfully"
+        ]);
+
+    } else {
+
+        echo json_encode([
+            "success" => false,
+            "message" => $stmt->error
+        ]);
+
+    }
+}
 }

@@ -41,9 +41,11 @@ class ResidentHandler {
 
             // Get resident_id for family/vehicle operations
             $user = $this->auth->authenticate();
-            $residentId = $this->getResidentId($user);
+            $residentId = $this->getDefaultResidentId($user);
 
             switch ($action) {
+
+            
                 case 'family':
                     $this->handleFamily($method, $id, $residentId);
                     break;
@@ -63,8 +65,32 @@ class ResidentHandler {
                         ApiResponse::error('Method not allowed', 405);
                     }
                     break;
+
+                    
+
+                    case 'my-flats':
+
+    if ($method != 'GET') {
+
+        ApiResponse::error('Method not allowed',405);
+
+    }
+
+    $this->getMyFlats();
+
+    break;
+
+    case 'select-flat':
+
+    if ($method != 'POST') {
+        ApiResponse::error('Method not allowed',405);
+    }
+
+    $this->selectFlat();
+
+    break;
                 case 'status':
-                    if ($method !== 'PUT') ApiResponse::error('Method not allowed', 405);
+                    if ($method !== 'PUT') ApiResponse::error('Method not allowed', 405); 
                     if (!$id) ApiResponse::error('Request ID is required', 400);
                     $this->updateMoveRequestStatus($id);
                     break;
@@ -83,7 +109,7 @@ class ResidentHandler {
         }
     }
 
-    private function getResidentId($user) {
+    private function getDefaultResidentId($user){
         // Check if resident_id already exists in auth user
         if (isset($user['resident_id']) && $user['resident_id']) {
             return (int)$user['resident_id'];
@@ -427,6 +453,27 @@ class ResidentHandler {
         $checkFlat->bind_param('i', $flatId);
         $checkFlat->execute();
         if ($checkFlat->get_result()->num_rows === 0) ApiResponse::error('Invalid flat selected', 400);
+        // Check if flat is already assigned or requested
+
+$checkResident = $this->conn->prepare("
+SELECT id, status
+FROM tbl_resident
+WHERE flat_id = ?
+AND status IN ('pending','approved')
+LIMIT 1
+");
+
+$checkResident->bind_param("i", $flatId);
+$checkResident->execute();
+
+if ($checkResident->get_result()->num_rows > 0) {
+
+    ApiResponse::error(
+        "This flat has already been selected by another resident.",
+        400
+    );
+
+}
 
         if ($isPrimary) {
             $checkPrimary = $this->conn->prepare("SELECT id FROM tbl_resident WHERE flat_id = ? AND is_primary = 1 AND status = 'approved'");
@@ -502,14 +549,10 @@ class ResidentHandler {
         if ($result->num_rows === 0) ApiResponse::notFound('Request not found');
         $request = $result->fetch_assoc();
 
-        $primaryStmt = $this->conn->prepare(
-            "SELECT id FROM tbl_resident WHERE flat_id = ? AND user_id = ? AND is_primary = 1 AND status = 'approved'"
-        );
-        $primaryStmt->bind_param('ii', $request['flat_id'], $userId);
-        $primaryStmt->execute();
-        if ($primaryStmt->get_result()->num_rows === 0) {
-            ApiResponse::forbidden('Only primary resident can approve/reject requests');
-        }
+
+if (!in_array($user['role'], ['committee_member', 'society_admin', 'super_admin'])) {
+    ApiResponse::forbidden('Only committee members can approve/reject requests');
+}
 
         $newStatus = sanitizeInput($this->input['status'] ?? '');
         if (!in_array($newStatus, ['approved', 'rejected'])) {
@@ -526,5 +569,181 @@ class ResidentHandler {
         }
         ApiResponse::success(['status' => $newStatus], 'Request ' . $newStatus . ' successfully');
     }
+
+   private function getMyFlats()
+{
+    $userId = $this->auth->getUserId();
+
+    $stmt = $this->conn->prepare("
+        SELECT
+            r.id AS resident_id,
+            r.flat_id,
+            r.society_id,
+            r.status,
+            r.resident_type,
+            r.is_primary,
+
+            f.flat_number,
+
+            t.name AS tower_name,
+
+            s.name AS society_name
+
+        FROM tbl_resident r
+
+        INNER JOIN tbl_flat f
+            ON f.id = r.flat_id
+
+        LEFT JOIN tbl_tower t
+            ON t.id = f.tower_id
+
+        LEFT JOIN tbl_society s
+            ON s.id = r.society_id
+
+        WHERE
+            r.user_id = ?
+            AND r.status = 'approved'
+
+        ORDER BY
+            s.name,
+            t.name,
+            f.flat_number
+    ");
+
+
+    if (!$stmt) {
+    ApiResponse::error(
+        'Failed to prepare query: ' . $this->conn->error,
+        500
+    );
+}
+
+
+    $stmt->bind_param("i", $userId);
+
+$stmt->execute();
+
+$result = $stmt->get_result();
+$flats = [];
+while ($row = $result->fetch_assoc()) {
+
+    $flats[] = [
+
+        'resident_id' => (int)$row['resident_id'],
+
+        'flat_id' => (int)$row['flat_id'],
+
+        'society_id' => (int)$row['society_id'],
+
+        'flat_number' => $row['flat_number'],
+
+        'tower_name' => $row['tower_name'],
+
+        'society_name' => $row['society_name'],
+
+        'resident_type' => $row['resident_type'],
+
+        'is_primary' => (bool)$row['is_primary'],
+
+        'status' => $row['status']
+
+    ];
+
+}
+ApiResponse::success(
+    $flats,
+    'Flats retrieved successfully'
+);
+}
+
+private function selectFlat()
+{
+    $userId = $this->auth->getUserId();
+
+    $residentId = (int)($this->input['resident_id'] ?? 0);
+
+    if (!$residentId) {
+        ApiResponse::error('Resident ID is required',400);
+    }
+
+    $stmt = $this->conn->prepare("
+    SELECT
+
+        r.id,
+
+        r.flat_id,
+
+        r.society_id,
+
+        f.flat_number,
+
+        t.name AS tower_name,
+
+        s.name AS society_name
+
+    FROM tbl_resident r
+
+    INNER JOIN tbl_flat f
+        ON f.id = r.flat_id
+
+    LEFT JOIN tbl_tower t
+        ON t.id = f.tower_id
+
+    LEFT JOIN tbl_society s
+        ON s.id = r.society_id
+
+    WHERE
+
+        r.id = ?
+
+        AND r.user_id = ?
+
+        AND r.status = 'approved'
+
+    LIMIT 1
+");
+
+    if (!$stmt) {
+        ApiResponse::error(
+            'Prepare failed : ' . $this->conn->error,
+            500
+        );
+    }
+
+    $stmt->bind_param("ii", $residentId, $userId);
+
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+
+    if ($result->num_rows == 0) {
+
+        ApiResponse::error(
+            'Invalid resident selected',
+            403
+        );
+
+    }
+
+    $row = $result->fetch_assoc();
+
+    ApiResponse::success(
+    [
+        "resident_id" => (int)$row['id'],
+
+        "flat_id" => (int)$row['flat_id'],
+
+        "society_id" => (int)$row['society_id'],
+
+        "society_name" => $row['society_name'],
+
+        "tower_name" => $row['tower_name'],
+
+        "flat_number" => $row['flat_number']
+
+    ],
+    "Flat selected successfully"
+);
+}
 }
 ?>

@@ -5,6 +5,10 @@
  * Pattern: /api/v1/{module}/{action_or_id}/{sub_action}
  */
 
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
 header('Content-Type: application/json');
 
 // CORS — allow mobile apps (no Origin) and whitelisted origins
@@ -37,16 +41,25 @@ require_once __DIR__ . '/../../include/api_config.php';
 require_once __DIR__ . '/ApiResponse.php';
 require_once __DIR__ . '/ApiAuth.php';
 
-// Validate API Key
-$apiKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
-if (empty($apiKey) || !password_verify($apiKey, API_KEY_HASH)) {
-    http_response_code(403);
-    echo json_encode([
-        'success' => false,
-        'message' => 'Invalid or missing API key',
-        'timestamp' => date('c')
-    ]);
-    exit;
+// ✅ SKIP API KEY CHECK FOR DOCUMENT UPLOAD
+$requestUri = $_SERVER['REQUEST_URI'];
+$isDocumentUpload = (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    strpos($requestUri, '/committee/documents') !== false
+);
+
+if (!$isDocumentUpload) {
+    // Validate API Key
+    $apiKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
+    if (empty($apiKey) || !password_verify($apiKey, API_KEY_HASH)) {
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Invalid or missing API key',
+            'timestamp' => date('c')
+        ]);
+        exit;
+    }
 }
 
 // Parse URI segments
@@ -102,49 +115,24 @@ if (is_numeric($segment1)) {
     }
 }
 
-// =============================================
-// ✅ DUMMY HANDLERS FOR AUTH (OTP send & verify) – WITH TOKEN
-// =============================================
-if ($module === 'auth' && ($action === 'send-otp' || $action === 'verify-otp')) {
-    // Rate limiting (for send-otp only)
-    if ($action === 'send-otp') {
-        require_once __DIR__ . '/RateLimiter.php';
-        $rateLimiter = new RateLimiter($conn);
-        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        if (!$rateLimiter->check($clientIp, $action, API_RATE_LIMIT_AUTH, API_RATE_LIMIT_WINDOW)) {
-            ApiResponse::error('Too many requests. Please try again later.', 429);
-        }
+// Rate limit auth endpoints
+if ($module === 'auth' && in_array($action, ['send-otp', 'verify-otp'])) {
+    require_once __DIR__ . '/RateLimiter.php';
+    $rateLimiter = new RateLimiter($conn);
+    $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    if (!$rateLimiter->check($clientIp, $action, API_RATE_LIMIT_AUTH, API_RATE_LIMIT_WINDOW)) {
+        ApiResponse::error('Too many requests. Please try again later.', 429);
     }
-
-    // 📌 Generate a dummy token (base64 encoded JSON)
-    $dummyToken = base64_encode(json_encode([
-        'user_id' => 1,
-        'phone' => $input['phone'] ?? 'XXXXXXXXXX',
-        'exp' => time() + 3600,
-        'is_dummy' => true
-    ]));
-
-    echo json_encode([
-        'success' => true,
-        'message' => ($action === 'send-otp') ? 'OTP sent successfully' : 'OTP verified successfully',
-        'data' => [
-            'otp' => ($action === 'send-otp') ? '123456' : null,
-            'phone' => $input['phone'] ?? 'XXXXXXXXXX',
-            'verified' => ($action === 'verify-otp'),
-            'token' => $dummyToken,
-            'timestamp' => date('c')
-        ]
-    ]);
-    exit;
 }
 
 try {
     switch ($module) {
         case 'auth':
-            require_once __DIR__ . '/handlers/auth/AuthHandler.php';
-            $handler = new AuthHandler($conn, $auth, $input);
-            $handler->handle($method, $action, $id);
-            break;
+   
+require_once __DIR__ . '/handlers/auth/AuthHandler.php';
+    $handler = new AuthHandler($conn, $auth, $input);
+    $handler->handle($method, $action, $id);
+    break;
 
         case 'society':
             require_once __DIR__ . '/handlers/society/SocietyHandler.php';
@@ -218,11 +206,11 @@ try {
             $handler->handle($method, $action, $id);
             break;
 
-        case 'guard':
-            require_once __DIR__ . '/handlers/guard/GuardHandler.php';
-            $handler = new GuardHandler($conn, $auth, $input);
-            $handler->handle($method, $action, $id);
-            break;
+      case 'guard':
+    require_once __DIR__ . '/handlers/guard/GuardHandler.php';
+    $handler = new GuardHandler($conn, $input);
+    $handler->handle($method, $action, $id);
+    break;
 
         case 'intercom':
             require_once __DIR__ . '/handlers/intercom/IntercomHandler.php';
@@ -279,13 +267,6 @@ try {
             $handler->handle($method, $action, $id, $subAction);
             break;
 
-        // ✅ Carpool support (Flutter app uses /carpools)
-        case 'carpools':
-            require_once __DIR__ . '/handlers/marketplace/MarketplaceHandler.php';
-            $handler = new MarketplaceHandler($conn, $auth, $input);
-            $handler->handle($method, 'carpool', $id, $subAction);
-            break;
-
         case 'events':
             require_once __DIR__ . '/handlers/event/EventHandler.php';
             $handler = new EventHandler($conn, $auth, $input);
@@ -305,10 +286,28 @@ try {
             break;
 
         case 'committee':
+            // ✅ If the request is for facilities, route to FacilityHandler
+            if ($action === 'facilities') {
+                require_once __DIR__ . '/handlers/facility/FacilityHandler.php';
+                $handler = new FacilityHandler($conn, $auth, $input);
+                $handler->handle($method, $subAction, $id);
+                break;
+            }
+
+            // ✅ If the request is for vendors, route to VendorHandler
+            if ($action === 'vendors') {
+                require_once __DIR__ . '/handlers/vendor/VendorHandler.php';
+                $handler = new VendorHandler($conn, $auth, $input);
+                // VendorHandler expects $action as '' and $id as the vendor ID (or null for list/create)
+                $handler->handle($method, '', $id);
+                break;
+            }
+
+            // All other committee endpoints go to CommitteeHandler
             require_once __DIR__ . '/handlers/committee/CommitteeHandler.php';
             $handler = new CommitteeHandler($conn, $auth, $input);
             $handler->handle($method, $action, $id, $subAction);
-            break;
+            break; 
 
         case 'assets':
             require_once __DIR__ . '/handlers/asset/AssetHandler.php';
@@ -329,23 +328,26 @@ try {
             break;
 
         case 'builder':
-            // ✅ FIXED: सही path
             require_once __DIR__ . '/handlers/builder/BuilderHandler.php';
             $handler = new BuilderHandler($conn, $auth, $input);
             $handler->handle($method, $action, $id);
             break;
 
-        // ✅ Profile endpoint (redirect to AuthHandler)
-        case 'profile':
-            require_once __DIR__ . '/handlers/auth/AuthHandler.php';
-            $handler = new AuthHandler($conn, $auth, $input);
-            $handler->handle($method, 'profile', $id);
-            break;
+            
+            case 'admin':
+
+    require_once __DIR__.'/handlers/admin/AdminHandler.php';
+
+    $handler = new AdminHandler($conn,$auth,$input);
+
+    $handler->handle($method,$action,$id);
+
+break;
 
         default:
             ApiResponse::notFound('Endpoint not found: ' . $module);
     }
 } catch (Exception $e) {
-    error_log('API Error: ' . $e->getMessage());
-    ApiResponse::error('Internal server error', 500);
+    error_log("Router error: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine());
+    ApiResponse::error('Internal server error: ' . $e->getMessage(), 500);
 }

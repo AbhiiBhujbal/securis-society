@@ -7,20 +7,47 @@ $society_id = $_SESSION['society_id'] ?? 0;
 $admin_name = $_SESSION['admin_name'] ?? 'Admin';
 
 // ─── 1. POST HANDLER ─────────────────────────────────────────
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
+// Resident photo upload folder
+define('RESIDENT_UPLOAD_DIR', __DIR__ . '/uploads/residents/');
+define('RESIDENT_UPLOAD_URL', 'uploads/residents/');
+
+if (!is_dir(RESIDENT_UPLOAD_DIR)) {
+    mkdir(RESIDENT_UPLOAD_DIR, 0775, true);
+}
+
+// ─── 1. POST HANDLER ─────────────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
-    $data          = json_decode(file_get_contents('php://input'), true);
-    $name          = trim($data['name'] ?? '');
-    $phone         = preg_replace('/\D/', '', trim($data['phone'] ?? ''));
-    $email         = trim($data['email'] ?? '');
+
+    $name  = trim($_POST['name'] ?? '');
+    $phone = preg_replace('/\D/', '', trim($_POST['phone'] ?? ''));
+    $email = trim($_POST['email'] ?? '');
+
+    $avatar = null;
+
+    if (!empty($_FILES['avatar']['name'])) {
+        $ext = strtolower(pathinfo($_FILES['avatar']['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg', 'jpeg', 'png', 'webp'];
+
+        if (!in_array($ext, $allowed)) {
+            echo json_encode(['success' => false, 'message' => 'Photo must be JPG, PNG or WEBP.']);
+            exit;
+        }
+
+        $fileName = uniqid('resident_', true) . '.' . $ext;
+
+        if (move_uploaded_file($_FILES['avatar']['tmp_name'], RESIDENT_UPLOAD_DIR . $fileName)) {
+            $avatar = RESIDENT_UPLOAD_URL . $fileName;
+        }
+    }
 
     // Ignore India country code 91 if entered
     if (strlen($phone) == 12 && substr($phone, 0, 2) == '91') {
         $phone = substr($phone, 2);
     }
-    $tower_name    = trim($data['tower_name'] ?? '');
-    $flat_number   = trim($data['flat_number'] ?? '');
-    $resident_type = in_array($data['resident_type'] ?? '', ['owner', 'tenant']) ? $data['resident_type'] : 'owner';
+    $tower_name    = trim($_POST['tower_name'] ?? '');
+$flat_number   = trim($_POST['flat_number'] ?? '');
+$resident_type = in_array($_POST['resident_type'] ?? '', ['owner', 'tenant']) ? $_POST['resident_type'] : 'owner';
 
     if (!$name || !$phone || !$tower_name || !$flat_number) {
         echo json_encode(['success' => false, 'message' => 'All fields are required.']);
@@ -86,15 +113,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos($_SERVER['CONTENT_TYPE'] ?? 
             $emailVal = $email !== '' ? $email : null;
 
             // Update user name and email to keep data fresh
-            $stmtUpd = $conn->prepare("UPDATE tbl_user SET name = ?, email = ?, updated_at = NOW() WHERE id = ?");
-            $stmtUpd->bind_param('ssi', $name, $emailVal, $user_id);
+           if ($avatar) {
+    $stmtUpd = $conn->prepare("UPDATE tbl_user SET name = ?, email = ?, avatar = ?, updated_at = NOW() WHERE id = ?");
+    $stmtUpd->bind_param('sssi', $name, $emailVal, $avatar, $user_id);
+} else {
+    $stmtUpd = $conn->prepare("UPDATE tbl_user SET name = ?, email = ?, updated_at = NOW() WHERE id = ?");
+    $stmtUpd->bind_param('ssi', $name, $emailVal, $user_id);
+}
             $stmtUpd->execute();
             $stmtUpd->close();
         } else {
             // Create new user
             $emailVal = $email !== '' ? $email : null;
-            $stmt = $conn->prepare("INSERT INTO tbl_user (phone, name, email, status, preferred_language, device_type, created_at, updated_at) VALUES (?, ?, ?, 'active', 'en', 'android', NOW(), NOW())");
-            $stmt->bind_param('sss', $phone, $name, $emailVal);
+           $stmt = $conn->prepare("INSERT INTO tbl_user (phone, name, email, avatar, status, preferred_language, device_type, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', 'en', 'android', NOW(), NOW())");
+$stmt->bind_param('ssss', $phone, $name, $emailVal, $avatar);
             $stmt->execute();
             $user_id = $stmt->insert_id;
             $stmt->close();
@@ -242,7 +274,7 @@ $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_access_log al JOIN tbl_a
 $stmt->bind_param('is', $society_id, $today); $stmt->execute(); $access_today = $stmt->get_result()->fetch_assoc()['cnt']; $stmt->close();
 
 // Preview Lists (Modified: ORDER BY ASC to show OLDEST 3 entries)
-$stmt = $conn->prepare("SELECT r.id, u.name, r.status, f.flat_number, tw.name as tower_name FROM tbl_resident r JOIN tbl_user u ON r.user_id = u.id JOIN tbl_flat f ON r.flat_id = f.id JOIN tbl_tower tw ON f.tower_id = tw.id WHERE r.society_id = ? ORDER BY r.created_at ASC LIMIT 3");
+$stmt = $conn->prepare("SELECT r.id, u.name, u.avatar, r.status, f.flat_number, tw.name as tower_name FROM tbl_resident r JOIN tbl_user u ON r.user_id = u.id JOIN tbl_flat f ON r.flat_id = f.id JOIN tbl_tower tw ON f.tower_id = tw.id WHERE r.society_id = ? ORDER BY r.created_at ASC LIMIT 3");
 $stmt->bind_param('i', $society_id); $stmt->execute(); $recent_residents = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
 
 $stmt = $conn->prepare("SELECT c.id, c.title, c.priority, c.status, c.created_at, u.name as raised_by_name FROM tbl_complaint c JOIN tbl_user u ON c.raised_by = u.id WHERE c.society_id = ? ORDER BY c.created_at ASC LIMIT 3");
@@ -331,11 +363,11 @@ require_once 'includes/sidebar.php';
 </div>
 
 <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 mb-6">
-    <button onclick="document.getElementById('addResidentModal').classList.remove('hidden')"
+    <!-- <button onclick="document.getElementById('addResidentModal').classList.remove('hidden')"
         class="flex flex-col items-center gap-2 p-4 rounded-xl bg-brand-50 text-brand-600 hover:bg-brand-100 shadow-sm border border-slate-100 transition-all no-underline text-center cursor-pointer">
         <i class="fa-solid fa-user-plus text-lg"></i>
         <span class="text-xs font-semibold">Add Resident</span>
-    </button>
+    </button> -->
     <?php
     $actions = [
         ['billing.php', 'Generate Bills', 'fa-receipt', 'bg-amber-50 text-amber-600 hover:bg-amber-100'],
@@ -365,9 +397,14 @@ require_once 'includes/sidebar.php';
             <?php else: ?>
                 <?php foreach ($recent_residents as $r): ?>
                 <div class="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
-                    <div class="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center text-brand-600 font-bold text-xs">
-                        <?php echo strtoupper(substr($r['name'], 0, 1)); ?>
-                    </div>
+                   <?php if (!empty($r['avatar'])): ?>
+    <img src="<?php echo htmlspecialchars($r['avatar']); ?>"
+         class="w-8 h-8 rounded-full object-cover">
+<?php else: ?>
+    <div class="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center text-brand-600 font-bold text-xs">
+        <?php echo strtoupper(substr($r['name'], 0, 1)); ?>
+    </div>
+<?php endif; ?>
                     <div class="flex-1">
                         <div class="text-sm font-semibold text-slate-700"><?php echo htmlspecialchars($r['name']); ?></div>
                         <div class="text-[11px] text-slate-400"><?php echo htmlspecialchars($r['tower_name'].'-'.$r['flat_number']); ?></div>
@@ -460,30 +497,33 @@ require_once 'includes/sidebar.php';
 </div>
 
 <!-- ===================== ADD RESIDENT MODAL ===================== -->
-<div id="addResidentModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+<!-- <div id="addResidentModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
         <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
             <h2 class="text-base font-bold text-slate-800">Add New Resident</h2>
             <button onclick="closeResidentModal()" class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer">
                 <i class="fa-solid fa-xmark"></i>
             </button>
-        </div>
-        <div class="px-6 py-5 space-y-4">
+        </div> -->
+        <!-- <div class="px-6 py-5 space-y-4">
             <input type="text"  id="res_name"  placeholder="Full Name"                class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
             <input type="text"  id="res_phone" placeholder="Phone Number"             class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
             <input type="email" id="res_email" placeholder="Email Address (optional)" class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Photo</label>
+            <input type="file" id="res_avatar" name="avatar" accept="image/*"
+            class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
             <input type="text"  id="res_tower" placeholder="Tower Name"               class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
             <input type="text"  id="res_flat"  placeholder="Flat Number"              class="w-full border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-400 focus:outline-none" />
             <div class="flex gap-6 mt-1 ml-1">
                 <label class="text-sm flex items-center gap-2 cursor-pointer"><input type="radio" name="res_type" value="owner" checked /> Owner</label>
                 <label class="text-sm flex items-center gap-2 cursor-pointer"><input type="radio" name="res_type" value="tenant" /> Tenant</label>
-            </div>
-            <div id="res_alert" class="hidden rounded-xl px-4 py-3 text-xs font-medium border"></div>
+            </div> -->
+            <!-- <div id="res_alert" class="hidden rounded-xl px-4 py-3 text-xs font-medium border"></div>
         </div>
         <div class="flex gap-3 px-6 py-4 border-t border-slate-100">
             <button onclick="closeResidentModal()" class="flex-1 py-3 border rounded-xl text-sm font-bold text-slate-600 cursor-pointer">Cancel</button>
             <button onclick="saveResident()" id="res_save_btn" class="flex-[2] py-3 rounded-xl bg-brand-600 text-white text-sm font-bold shadow-lg shadow-brand-200 hover:bg-brand-700 transition-all cursor-pointer">Save Resident</button>
-        </div>
+        </div> -->
     </div>
 </div>
 
@@ -523,11 +563,23 @@ function saveResident() {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
 
-    fetch('dashboard.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, email, tower_name: tower, flat_number: flat, resident_type: type })
-    })
+    const formData = new FormData();
+formData.append('name', name);
+formData.append('phone', phone);
+formData.append('email', email);
+formData.append('tower_name', tower);
+formData.append('flat_number', flat);
+formData.append('resident_type', type);
+
+const avatar = document.getElementById('res_avatar').files[0];
+if (avatar) {
+    formData.append('avatar', avatar);
+}
+
+fetch('dashboard.php', {
+    method: 'POST',
+    body: formData
+})
     .then(r => r.json())
     .then(data => {
         btn.disabled = false;

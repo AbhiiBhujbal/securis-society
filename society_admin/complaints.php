@@ -92,7 +92,7 @@ $stmt = $conn->prepare(
      JOIN tbl_tower tw ON f.tower_id = tw.id
      LEFT JOIN tbl_admin au ON c.assigned_to = au.id
      WHERE $where
-     ORDER BY c.created_at DESC
+     ORDER BY c.created_at ASC
      LIMIT ? OFFSET ?"
 );
 $stmt->bind_param($q_types, ...$q_params);
@@ -162,7 +162,42 @@ require_once 'includes/sidebar.php';
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $pri_colors[$detail['priority']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst($detail['priority']); ?></span>
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold <?php echo $status_colors[$detail['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo ucfirst(str_replace('_', ' ', $detail['status'])); ?></span>
                 </div>
-                <p class="text-sm text-slate-600 leading-relaxed"><?php echo nl2br(htmlspecialchars($detail['description'] ?? '')); ?></p>
+               <p class="text-sm text-slate-600 leading-relaxed"><?php echo nl2br(htmlspecialchars($detail['description'] ?? '')); ?></p>
+
+<?php
+$complaint_images = [];
+if (!empty($detail['images_json'])) {
+    $decoded_images = json_decode($detail['images_json'], true);
+    if (is_array($decoded_images)) {
+        $complaint_images = $decoded_images;
+    }
+}
+?>
+
+<?php if (!empty($complaint_images)): ?>
+
+```
+<div class="mt-5">
+    <p class="text-xs font-semibold text-slate-500 mb-2">Complaint Images</p>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <?php foreach ($complaint_images as $img): ?>
+            <?php
+            $img_path = ltrim($img, '/');
+            $img_url = '../' . $img_path;
+            ?>
+            <a href="<?php echo htmlspecialchars($img_url); ?>" target="_blank">
+                <img src="<?php echo htmlspecialchars($img_url); ?>"
+                     class="w-full h-32 object-cover rounded-xl border border-slate-200 shadow-sm"
+                     alt="Complaint Image">
+            </a>
+        <?php endforeach; ?>
+    </div>
+</div>
+```
+
+<?php endif; ?>
+
                 <?php if ($detail['resolution_note']): ?>
                     <div class="bg-emerald-50 text-emerald-800 rounded-xl p-4 mt-4">
                         <p class="text-xs font-semibold mb-1">Resolution Note:</p>
@@ -335,7 +370,8 @@ require_once 'includes/sidebar.php';
                     <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Priority</th>
                     <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Status</th>
                     <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">SLA</th>
-                    <th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-left">Actions</th>
+<th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-center">Image</th>
+<th class="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-6 py-4 text-center">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -358,7 +394,7 @@ require_once 'includes/sidebar.php';
                         $status_colors = ['open' => 'bg-blue-100 text-blue-700', 'in_progress' => 'bg-cyan-100 text-cyan-700', 'resolved' => 'bg-emerald-100 text-emerald-700', 'closed' => 'bg-slate-100 text-slate-600'];
                         ?>
                         <tr class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
-                            <td class="px-6 py-2.5 text-sm font-semibold text-indigo-600">#<?php echo $c['id']; ?></td>
+                            <td class="px-6 py-2.5 text-sm font-semibold text-indigo-600"><?php echo $c['id']; ?></td>
                             <td class="px-6 py-2.5 text-sm text-slate-800 font-medium truncate max-w-[220px]"><?php echo htmlspecialchars($c['title']); ?></td>
                             <td class="px-6 py-2.5 text-sm text-slate-600"><?php echo htmlspecialchars($c['category_name'] ?? '-'); ?></td>
                             <td class="px-6 py-2.5 text-sm text-slate-600 font-medium"><?php echo htmlspecialchars($c['raised_by_name']); ?></td>
@@ -368,11 +404,44 @@ require_once 'includes/sidebar.php';
                             <td class="px-6 py-2.5">
                                 <span class="px-2.5 py-1 rounded-full text-[10px] font-bold <?php echo $status_colors[$c['status']] ?? 'bg-slate-100 text-slate-500'; ?>"><?php echo strtoupper(str_replace('_', ' ', $c['status'])); ?></span>
                             </td>
-                            <td class="px-6 py-2.5 text-sm <?php echo $sla_tw; ?>"><i class="fas fa-<?php echo $sla_icon; ?>"></i></td>
-                            <td class="px-6 py-2.5">
-                                <a href="?view=<?php echo $c['id']; ?>" class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50 no-underline transition-all">
-                                    <i class="fas fa-eye text-xs"></i>
-                                </a>
+                           <td class="px-6 py-2.5 text-sm <?php echo $sla_tw; ?>">
+    <i class="fas fa-<?php echo $sla_icon; ?>"></i>
+</td>
+
+<td class="px-6 py-2.5 text-center">
+    <?php
+    $thumb = '';
+    if (!empty($c['images_json'])) {
+        $imgs = json_decode($c['images_json'], true);
+        if (is_array($imgs) && count($imgs) > 0) {
+            $thumb = '../' . ltrim($imgs[0], '/');
+        }
+    }
+    ?>
+
+    <?php if ($thumb): ?>
+        <a href="<?php echo htmlspecialchars($thumb); ?>" target="_blank">
+            <img src="<?php echo htmlspecialchars($thumb); ?>"
+                 class="w-10 h-10 rounded-lg object-cover border border-slate-200 mx-auto cursor-pointer hover:scale-110 transition"
+                 alt="Complaint Image">
+        </a>
+    <?php else: ?>
+        <span class="text-slate-400 text-xs">—</span>
+    <?php endif; ?>
+</td>
+
+<td class="px-6 py-2.5 text-center">
+<a href="?view=<?php echo $c['id']; ?>"
+   class="w-7 h-7 inline-flex items-center justify-center
+          rounded-md
+          text-blue-500
+          hover:text-blue-700
+          hover:bg-blue-100
+          transition-all duration-200
+          no-underline">
+
+    <i class="fas fa-eye text-xs"></i>
+</a>
                             </td>
                         </tr>
                     <?php endforeach; ?>

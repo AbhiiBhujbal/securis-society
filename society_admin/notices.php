@@ -47,6 +47,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $type = $_POST['type'] ?? 'general';
         $tower_id = intval($_POST['tower_id'] ?? 0) ?: null;
         $expires_at = $_POST['expires_at'] ?? null;
+        $attachment = null;
+
+if (isset($_FILES['attachment']) && $_FILES['attachment']['error'] === 0) {
+    $uploadDir = __DIR__ . '/uploads/notices/';
+
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0777, true);
+    }
+
+    $ext = strtolower(pathinfo($_FILES['attachment']['name'], PATHINFO_EXTENSION));
+    $allowed = ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx'];
+
+    if (in_array($ext, $allowed)) {
+        $fileName = 'notice_' . time() . '_' . rand(1000, 9999) . '.' . $ext;
+        $filePath = $uploadDir . $fileName;
+
+        if (move_uploaded_file($_FILES['attachment']['tmp_name'], $filePath)) {
+            $attachment = 'uploads/notices/' . $fileName;
+        }
+    }
+}
        if ($expires_at !== null && $expires_at !== '') {
     $expires_at = str_replace('T', ' ', $expires_at) . ':00';
 
@@ -61,10 +82,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($title !== '' && $content !== '') {
             $stmt = $conn->prepare(
-                "INSERT INTO tbl_notice (society_id, tower_id, title, content, type, posted_by, expires_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)"
+                "INSERT INTO tbl_notice (society_id, tower_id, title, content, type, attachment, posted_by, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
             );
-            $stmt->bind_param('iisssis', $society_id, $tower_id, $title, $content, $type, $admin_id, $expires_at);
+           $stmt->bind_param('iissssis', $society_id, $tower_id, $title, $content, $type, $attachment, $admin_id, $expires_at);
             $stmt->execute();
             $stmt->close();
             $_SESSION['flash_success'] = 'Notice posted successfully.';
@@ -169,6 +190,17 @@ if ($end_date !== '') {
         }
 
         $stmt->close();
+    }
+    } elseif ($action === 'delete_notice') {
+    $notice_id = intval($_POST['notice_id'] ?? 0);
+
+    if ($notice_id > 0) {
+        $stmt = $conn->prepare("DELETE FROM tbl_notice WHERE id = ? AND society_id = ?");
+        $stmt->bind_param('ii', $notice_id, $society_id);
+        $stmt->execute();
+        $stmt->close();
+
+        $_SESSION['flash_success'] = 'Notice deleted.';
     }
 } elseif ($action === 'delete_poll') {
     $poll_id = intval($_POST['poll_id'] ?? 0);
@@ -370,14 +402,14 @@ if ($view === 'active_notices') {
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Title</th>
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Type</th>
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Tower</th>
-                            <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Date</th>
+                            <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Attachment</th>
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Active</th>
                             <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-2.5 text-left">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($notices)): ?>
-                            <tr><td colspan="6" class="text-center text-slate-400 py-6 text-sm">No notices found.</td></tr>
+                            <tr><td colspan="7" class="text-center text-slate-400 py-6 text-sm">No notices found.</td></tr>
                         <?php else: ?>
                             <?php foreach ($notices as $n): 
                                $expired = (!empty($n['expires_at']) && $n['expires_at'] <= $current_time);
@@ -390,7 +422,16 @@ if ($view === 'active_notices') {
 </td>
                                     <td class="px-5 py-2.5 text-sm"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500"><?php echo ucfirst($n['type']); ?></span></td>
                                     <td class="px-5 py-2.5 text-sm text-slate-600"><?php echo $n['tower_name'] ? htmlspecialchars($n['tower_name']) : 'All'; ?></td>
-                                    <td class="px-5 py-2.5 text-sm text-slate-500"><?php echo formatDate($n['created_at']); ?></td>
+                                    <td class="px-5 py-2.5 text-sm">
+    <?php if (!empty($n['attachment'])): ?>
+        <a href="<?php echo htmlspecialchars($n['attachment']); ?>" target="_blank"
+           class="text-indigo-600 hover:underline font-semibold">
+            <i class="fa-solid fa-paperclip mr-1"></i>View
+        </a>
+    <?php else: ?>
+        <span class="text-slate-400">-</span>
+    <?php endif; ?>
+</td>
                                     <td class="px-5 py-2.5 text-sm">
                                         <?php if ($is_really_active): ?>
                                             <i class="fas fa-check-circle text-emerald-500"></i>
@@ -526,7 +567,7 @@ $poll_expired = ($poll['end_date'] <= $current_time);
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="addNoticeModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4">
-        <form method="POST" action="notices.php?view=<?php echo htmlspecialchars($view); ?>">
+       <form method="POST" action="notices.php?view=<?php echo htmlspecialchars($view); ?>" enctype="multipart/form-data">
             <input type="hidden" name="action" value="add_notice">
             <div class="modal-header border-b border-slate-100 px-5 py-3.5 flex justify-between items-center">
                 <h5 class="text-sm font-semibold text-slate-800">Add Notice</h5>
@@ -564,6 +605,12 @@ $poll_expired = ($poll['end_date'] <= $current_time);
                         <label class="block text-xs font-semibold text-slate-600 mb-1">Expires At</label>
                         <input type="datetime-local" name="expires_at" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400">
                     </div>
+                    <div>
+    <label class="block text-xs font-semibold text-slate-600 mb-1">Attachment</label>
+    <input type="file" name="attachment"
+           accept=".jpg,.jpeg,.png,.pdf,.doc,.docx"
+           class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400">
+</div>
                 </div>
             </div>
             <div class="modal-footer border-t border-slate-100 px-5 py-3 text-right">

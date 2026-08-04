@@ -25,18 +25,37 @@ class ParkingHandler {
             $this->user = $this->auth->authenticate();
             $this->societyId = $this->auth->requireSociety();
 
-            if ($action === 'slots') {
-                $this->handleSlots($method, $id);
-                return;
-            }
-            if ($action === 'bookings') {
-                $this->handleBookings($method, $id);
-                return;
-            }
-            if ($action === 'violations') {
-                $this->handleViolations($method, $id);
-                return;
-            }
+           if ($action === 'dashboard') {
+    if ($method !== 'GET') {
+        ApiResponse::error('Method not allowed', 405);
+    }
+    $this->getDashboard();
+    return;
+}
+
+if ($action === 'overview') {
+    if ($method !== 'GET') {
+        ApiResponse::error('Method not allowed', 405);
+    }
+
+    $this->parkingOverview();
+    return;
+}
+
+if ($action === 'slots') {
+    $this->handleSlots($method, $id);
+    return;
+}
+
+if ($action === 'bookings') {
+    $this->handleBookings($method, $id);
+    return;
+}
+
+if ($action === 'violations') {
+    $this->handleViolations($method, $id);
+    return;
+}
             ApiResponse::error('Invalid parking resource. Use: slots, bookings, violations', 400);
         } catch (Exception $e) {
             http_response_code(500);
@@ -214,11 +233,19 @@ class ParkingHandler {
         }
         $checkStmt->close();
 
-        $stmt = $this->conn->prepare(
-            "INSERT INTO tbl_parking_slot (slot_number, slot_type, location, status)
-             VALUES (?, ?, ?, 'available')"
-        );
-        $stmt->bind_param('sss', $slotNumber, $slotType, $location);
+       $stmt = $this->conn->prepare(
+    "INSERT INTO tbl_parking_slot
+    (society_id, slot_number, slot_type, location, status)
+    VALUES (?, ?, ?, ?, 'available')"
+);
+
+$stmt->bind_param(
+    'isss',
+    $this->societyId,
+    $slotNumber,
+    $slotType,
+    $location
+);
 
         if (!$stmt->execute()) {
             ApiResponse::error('Failed to create parking slot', 500);
@@ -739,17 +766,34 @@ class ParkingHandler {
             $row = $maxStmt->fetch_assoc();
             $newId = ($row['max_id'] ?? 0) + 1;
 
-            $stmt = $this->conn->prepare(
-                "INSERT INTO tbl_parking_violation
-                    (id, slot_id, vehicle_number, violation_type,
-                     description, photo, reported_by, status, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NOW())"
-            );
+$stmt = $this->conn->prepare(
+    "INSERT INTO tbl_parking_violation
+    (
+        id,
+        society_id,
+        slot_id,
+        vehicle_number,
+        violation_type,
+        description,
+        photo,
+        reported_by,
+        status,
+        created_at
+    )
+    VALUES
+    (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())"
+);
             $stmt->bind_param(
-                'iissssi',
-                $newId, $slotId, $vehicleNumber, $violationType,
-                $description, $photo, $userId
-            );
+    'iiissssi',
+    $newId,
+    $this->societyId,
+    $slotId,
+    $vehicleNumber,
+    $violationType,
+    $description,
+    $photo,
+    $userId
+);
             if (!$stmt->execute()) throw new Exception('Insert failed: ' . $stmt->error);
             $stmt->close();
 
@@ -821,6 +865,236 @@ class ParkingHandler {
 
         ApiResponse::success($violation, 'Violation updated successfully');
     }
+
+    private function getDashboard()
+{
+    $this->auth->requirePrimary();
+
+    // Total Slots
+    $totalSlots = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_slot
+        WHERE society_id={$this->societyId}
+    ")->fetch_assoc()['total'];
+
+    // Available Slots
+    $availableSlots = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_slot
+        WHERE society_id={$this->societyId}
+        AND status='available'
+    ")->fetch_assoc()['total'];
+
+    // Assigned Slots
+    $assignedSlots = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_slot
+        WHERE society_id={$this->societyId}
+        AND status='assigned'
+    ")->fetch_assoc()['total'];
+
+    // Reserved Slots
+    $reservedSlots = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_slot
+        WHERE society_id={$this->societyId}
+        AND status='reserved'
+    ")->fetch_assoc()['total'];
+
+    // Maintenance Slots
+    $maintenanceSlots = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_slot
+        WHERE society_id={$this->societyId}
+        AND status='maintenance'
+    ")->fetch_assoc()['total'];
+
+    // Total Bookings
+    $totalBookings = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_booking
+    ")->fetch_assoc()['total'];
+
+    // Active Bookings
+    $activeBookings = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_booking
+        WHERE status IN ('booked','active')
+    ")->fetch_assoc()['total'];
+
+    // Completed Bookings
+    $completedBookings = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_booking
+        WHERE status='completed'
+    ")->fetch_assoc()['total'];
+
+    // Cancelled Bookings
+    $cancelledBookings = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_booking
+        WHERE status='cancelled'
+    ")->fetch_assoc()['total'];
+
+    // Total Violations
+    $totalViolations = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_violation
+        WHERE society_id={$this->societyId}
+    ")->fetch_assoc()['total'];
+
+    // Pending Violations
+    $pendingViolations = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_violation
+        WHERE society_id={$this->societyId}
+        AND status='pending'
+    ")->fetch_assoc()['total'];
+
+    // Resolved Violations
+    $resolvedViolations = $this->conn->query("
+        SELECT COUNT(*) total
+        FROM tbl_parking_violation
+        WHERE society_id={$this->societyId}
+        AND status='resolved'
+    ")->fetch_assoc()['total'];
+
+    ApiResponse::success([
+        'slots' => [
+            'total' => (int)$totalSlots,
+            'available' => (int)$availableSlots,
+            'assigned' => (int)$assignedSlots,
+            'reserved' => (int)$reservedSlots,
+            'maintenance' => (int)$maintenanceSlots
+        ],
+        'bookings' => [
+            'total' => (int)$totalBookings,
+            'active' => (int)$activeBookings,
+            'completed' => (int)$completedBookings,
+            'cancelled' => (int)$cancelledBookings
+        ],
+        'violations' => [
+            'total' => (int)$totalViolations,
+            'pending' => (int)$pendingViolations,
+            'resolved' => (int)$resolvedViolations  
+        ]
+    ], 'Parking dashboard retrieved successfully');
+}
+
+
+private function parkingOverview()
+{
+    $this->auth->requirePrimary();
+
+    $sql = "
+    SELECT
+        ps.id,
+        ps.slot_number,
+        ps.slot_type,
+        ps.location,
+        ps.status,
+        ps.created_at,
+
+        f.id AS flat_id,
+        f.flat_number,
+
+        t.name AS tower_name,
+
+        r.id AS resident_id,
+
+        u.name AS resident_name,
+        u.phone AS resident_phone,
+
+        (
+            SELECT pb.vehicle_number
+            FROM tbl_parking_booking pb
+            WHERE pb.slot_id = ps.id
+            AND pb.status IN ('booked','active')
+            ORDER BY pb.id DESC
+            LIMIT 1
+        ) AS vehicle_number,
+
+        (
+            SELECT pb.status
+            FROM tbl_parking_booking pb
+            WHERE pb.slot_id = ps.id
+            AND pb.status IN ('booked','active')
+            ORDER BY pb.id DESC
+            LIMIT 1
+        ) AS booking_status
+
+    FROM tbl_parking_slot ps
+
+    LEFT JOIN tbl_flat f
+        ON f.id = ps.assigned_flat_id
+
+    LEFT JOIN tbl_tower t
+        ON t.id = f.tower_id
+
+    LEFT JOIN tbl_resident r
+        ON r.flat_id = f.id
+        AND r.status='approved'
+
+    LEFT JOIN tbl_user u
+        ON u.id = r.user_id
+
+    WHERE ps.society_id = ?
+
+    ORDER BY
+        ps.slot_number ASC
+    ";
+
+    $stmt = $this->conn->prepare($sql);
+    $stmt->bind_param("i", $this->societyId);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+
+    $slots = [];
+
+    while ($row = $result->fetch_assoc()) {
+
+        $slots[] = [
+
+            "id" => (int)$row["id"],
+
+            "slot_number" => $row["slot_number"],
+
+            "slot_type" => $row["slot_type"],
+
+            "location" => $row["location"],
+
+            "status" => $row["status"],
+
+            "tower_name" => $row["tower_name"],
+
+            "flat" => [
+                "id" => $row["flat_id"] ? (int)$row["flat_id"] : null,
+                "flat_number" => $row["flat_number"]
+            ],
+
+            "resident" => [
+                "id" => $row["resident_id"] ? (int)$row["resident_id"] : null,
+                "name" => $row["resident_name"],
+                "phone" => $row["resident_phone"]
+            ],
+
+            "vehicle_number" => $row["vehicle_number"],
+
+            "booking_status" => $row["booking_status"],
+
+            "created_at" => $row["created_at"]
+
+        ];
+    }
+
+    $stmt->close();
+
+    ApiResponse::success(
+        $slots,
+        "Parking overview retrieved successfully"
+    );
+}
 
     // ─── HELPERS ──────────────────────────────────────────────────────────
     private function formatSlot($row) {

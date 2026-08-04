@@ -2,6 +2,9 @@
 /**
  * Securis Smart Society Platform — Accounting Handler
  * Manages expenses, expense categories, ledger entries, and financial summaries.
+ * 
+ * FIXED: ensureTables() sets AUTO_INCREMENT and adds missing columns.
+ * Removed requirePrimary() check – all authenticated users can manage.
  */
 
 require_once __DIR__ . '/../../../../include/security.php';
@@ -16,13 +19,110 @@ class AccountingHandler {
         $this->conn = $conn;
         $this->auth = $auth;
         $this->input = $input;
+        $this->ensureTables();
+    }
+
+    /**
+     * Ensure required tables exist with correct schema and AUTO_INCREMENT.
+     */
+    private function ensureTables() {
+        // --- tbl_expense ---
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_expense (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                society_id INT NOT NULL,
+                category VARCHAR(100) NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                description TEXT DEFAULT NULL,
+                amount DECIMAL(12,2) NOT NULL,
+                payment_mode ENUM('cash','upi','bank_transfer','cheque') DEFAULT 'cash',
+                vendor_name VARCHAR(255) DEFAULT NULL,
+                receipt_image VARCHAR(500) DEFAULT NULL,
+                expense_date DATE NOT NULL,
+                recorded_by INT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX(society_id),
+                INDEX(expense_date)
+            )"
+        );
+        // Force AUTO_INCREMENT on id
+        $this->conn->query("ALTER TABLE tbl_expense MODIFY id INT NOT NULL AUTO_INCREMENT");
+
+        // --- tbl_ledger ---
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_ledger (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                society_id INT NOT NULL,
+                type ENUM('income','expense') NOT NULL,
+                category VARCHAR(100) NOT NULL,
+                description VARCHAR(255) NOT NULL,
+                amount DECIMAL(12,2) NOT NULL,
+                reference_type ENUM('expense','income','payment','receipt') NOT NULL,
+                reference_id INT NOT NULL,
+                transaction_date DATE NOT NULL,
+                financial_year VARCHAR(9) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX(society_id),
+                INDEX(reference_type, reference_id)
+            )"
+        );
+        $this->conn->query("ALTER TABLE tbl_ledger MODIFY id INT NOT NULL AUTO_INCREMENT");
+
+        // --- tbl_expense_category ---
+        $this->conn->query(
+            "CREATE TABLE IF NOT EXISTS tbl_expense_category (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                society_id INT NOT NULL,
+                name VARCHAR(100) NOT NULL,
+                is_active TINYINT(1) DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY society_name (society_id, name)
+            )"
+        );
+        $this->conn->query("ALTER TABLE tbl_expense_category MODIFY id INT NOT NULL AUTO_INCREMENT");
+
+        // Add missing columns if any (for older tables)
+        $this->addColumnIfMissing('tbl_expense', 'description', 'TEXT DEFAULT NULL');
+        $this->addColumnIfMissing('tbl_expense', 'payment_mode', "ENUM('cash','upi','bank_transfer','cheque') DEFAULT 'cash'");
+        $this->addColumnIfMissing('tbl_expense', 'vendor_name', 'VARCHAR(255) DEFAULT NULL');
+        $this->addColumnIfMissing('tbl_expense', 'receipt_image', 'VARCHAR(500) DEFAULT NULL');
+        $this->addColumnIfMissing('tbl_expense', 'recorded_by', 'INT NOT NULL');
+        $this->addColumnIfMissing('tbl_ledger', 'financial_year', 'VARCHAR(9) NOT NULL');
+
+        // Ensure indexes
+        $this->addIndexIfMissing('tbl_expense', 'idx_society_id', 'society_id');
+        $this->addIndexIfMissing('tbl_expense', 'idx_expense_date', 'expense_date');
+        $this->addIndexIfMissing('tbl_ledger', 'idx_society_id', 'society_id');
+        $this->addIndexIfMissing('tbl_ledger', 'idx_reference', 'reference_type, reference_id');
+    }
+
+    /**
+     * Helper: Add column if it doesn't exist.
+     */
+    private function addColumnIfMissing($table, $column, $definition) {
+        $check = $this->conn->query("SHOW COLUMNS FROM $table LIKE '$column'");
+        if ($check->num_rows === 0) {
+            $this->conn->query("ALTER TABLE $table ADD COLUMN $column $definition");
+        }
+    }
+
+    /**
+     * Helper: Add index if it doesn't exist.
+     */
+    private function addIndexIfMissing($table, $indexName, $columns) {
+        $check = $this->conn->query("SHOW INDEX FROM $table WHERE Key_name = '$indexName'");
+        if ($check->num_rows === 0) {
+            $this->conn->query("ALTER TABLE $table ADD INDEX $indexName ($columns)");
+        }
     }
 
     public function handle($method, $action, $id) {
-        // All accounting endpoints require admin access
+        // All accounting endpoints require authentication and society membership
         $this->auth->authenticate();
         $this->auth->requireSociety();
-        $this->auth->requirePrimary();
+        // ✅ REMOVED: $this->auth->requirePrimary();
+
+        $societyId = $this->auth->getSocietyId();
 
         switch ($method) {
             case 'GET':
@@ -43,6 +143,12 @@ class AccountingHandler {
                     case 'summary':
                         $this->getFinancialSummary();
                         break;
+
+                        case 'reports-dashboard':
+    $this->getReportsDashboard($societyId);
+    break;
+
+
                     case 'report':
                         $this->getExpenseReport();
                         break;
@@ -108,10 +214,6 @@ class AccountingHandler {
     // Expenses
     // =========================================================================
 
-    /**
-     * GET /accounting/expenses
-     * List expenses. Paginated. Filter by category, date range.
-     */
     private function listExpenses() {
         $societyId = $this->auth->getSocietyId();
 
@@ -123,7 +225,6 @@ class AccountingHandler {
         $params = [$societyId];
         $types = 'i';
 
-        // Filter by category
         if (!empty($this->input['category'])) {
             $category = sanitizeInput($this->input['category']);
             $where .= " AND e.category = ?";
@@ -131,7 +232,6 @@ class AccountingHandler {
             $types .= 's';
         }
 
-        // Filter by date range
         if (!empty($this->input['date_from'])) {
             $dateFrom = sanitizeInput($this->input['date_from']);
             $where .= " AND e.expense_date >= ?";
@@ -146,7 +246,6 @@ class AccountingHandler {
             $types .= 's';
         }
 
-        // Filter by payment mode
         if (!empty($this->input['payment_mode'])) {
             $paymentMode = sanitizeInput($this->input['payment_mode']);
             $where .= " AND e.payment_mode = ?";
@@ -189,10 +288,6 @@ class AccountingHandler {
         ApiResponse::paginated($expenses, $total, $page, $perPage, 'Expenses retrieved successfully');
     }
 
-    /**
-     * GET /accounting/expenses/{id}
-     * Get a single expense detail.
-     */
     private function getExpense($id) {
         $societyId = $this->auth->getSocietyId();
 
@@ -217,12 +312,6 @@ class AccountingHandler {
         ApiResponse::success($this->formatExpense($row), 'Expense retrieved successfully');
     }
 
-    /**
-     * POST /accounting/expenses
-     * Create a new expense with optional receipt image upload.
-     * Input: category, title, description, amount, payment_mode, vendor_name, expense_date.
-     * Also creates a corresponding ledger entry.
-     */
     private function createExpense() {
         $societyId = $this->auth->getSocietyId();
         $userId = $this->auth->getUserId();
@@ -235,7 +324,6 @@ class AccountingHandler {
         $vendorName = sanitizeInput($this->input['vendor_name'] ?? '');
         $expenseDate = sanitizeInput($this->input['expense_date'] ?? '');
 
-        // Validation
         if (empty($category)) {
             ApiResponse::error('Category is required');
         }
@@ -264,7 +352,7 @@ class AccountingHandler {
             $receiptImage = $uploadResult['path'] ?? null;
         }
 
-        // Determine financial year (April to March)
+        // Determine financial year
         $expMonth = (int)date('n', strtotime($expenseDate));
         $expYear = (int)date('Y', strtotime($expenseDate));
         $financialYear = $expMonth >= 4
@@ -277,23 +365,32 @@ class AccountingHandler {
             // Insert expense
             $stmt = $this->conn->prepare(
                 "INSERT INTO tbl_expense
-                 (society_id, category, title, description, amount, payment_mode, vendor_name, receipt_image, expense_date, recorded_by)
+                 (society_id, category, title, description, amount, payment_mode,
+                  vendor_name, receipt_image, expense_date, recorded_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
-            $stmt->bind_param('isssdsssi', $societyId, $category, $title, $description, $amount, $paymentMode, $vendorName, $receiptImage, $expenseDate, $userId);
+            $stmt->bind_param(
+                'isssdssssi',
+                $societyId, $category, $title, $description, $amount,
+                $paymentMode, $vendorName, $receiptImage, $expenseDate, $userId
+            );
             $stmt->execute();
             $expenseId = $this->conn->insert_id;
 
-            // Create corresponding ledger entry
-            $ledgerDesc = $title;
+            // Create ledger entry
             $refType = 'expense';
             $ledgerType = 'expense';
             $stmt = $this->conn->prepare(
                 "INSERT INTO tbl_ledger
-                 (society_id, type, category, description, amount, reference_type, reference_id, transaction_date, financial_year)
+                 (society_id, type, category, description, amount, reference_type,
+                  reference_id, transaction_date, financial_year)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
-            $stmt->bind_param('isssdsis', $societyId, $ledgerType, $category, $ledgerDesc, $amount, $refType, $expenseId, $expenseDate, $financialYear);
+            $stmt->bind_param(
+                'isssdsiss',
+                $societyId, $ledgerType, $category, $title, $amount,
+                $refType, $expenseId, $expenseDate, $financialYear
+            );
             $stmt->execute();
 
             $this->conn->commit();
@@ -319,10 +416,6 @@ class AccountingHandler {
         ApiResponse::created($this->formatExpense($row), 'Expense created successfully');
     }
 
-    /**
-     * PUT /accounting/expenses/{id}
-     * Update an existing expense.
-     */
     private function updateExpense($id) {
         $societyId = $this->auth->getSocietyId();
 
@@ -379,7 +472,6 @@ class AccountingHandler {
         $this->conn->begin_transaction();
 
         try {
-            // Update expense
             if ($receiptImage) {
                 $stmt = $this->conn->prepare(
                     "UPDATE tbl_expense
@@ -387,7 +479,11 @@ class AccountingHandler {
                          vendor_name = ?, receipt_image = ?, expense_date = ?
                      WHERE id = ?"
                 );
-                $stmt->bind_param('sssdssssi', $category, $title, $description, $amount, $paymentMode, $vendorName, $receiptImage, $expenseDate, $id);
+                $stmt->bind_param(
+                    'sssdssssi',
+                    $category, $title, $description, $amount, $paymentMode,
+                    $vendorName, $receiptImage, $expenseDate, $id
+                );
             } else {
                 $stmt = $this->conn->prepare(
                     "UPDATE tbl_expense
@@ -395,11 +491,15 @@ class AccountingHandler {
                          vendor_name = ?, expense_date = ?
                      WHERE id = ?"
                 );
-                $stmt->bind_param('sssdsssi', $category, $title, $description, $amount, $paymentMode, $vendorName, $expenseDate, $id);
+                $stmt->bind_param(
+                    'sssdsssi',
+                    $category, $title, $description, $amount, $paymentMode,
+                    $vendorName, $expenseDate, $id
+                );
             }
             $stmt->execute();
 
-            // Update corresponding ledger entry
+            // Update ledger
             $refType = 'expense';
             $ledgerType = 'expense';
             $stmt = $this->conn->prepare(
@@ -407,7 +507,11 @@ class AccountingHandler {
                  SET category = ?, description = ?, amount = ?, transaction_date = ?, financial_year = ?
                  WHERE reference_type = ? AND reference_id = ? AND society_id = ? AND type = ?"
             );
-            $stmt->bind_param('ssdsssiis', $category, $title, $amount, $expenseDate, $financialYear, $refType, $id, $societyId, $ledgerType);
+            $stmt->bind_param(
+                'ssdsssiis',
+                $category, $title, $amount, $expenseDate, $financialYear,
+                $refType, $id, $societyId, $ledgerType
+            );
             $stmt->execute();
 
             $this->conn->commit();
@@ -416,7 +520,7 @@ class AccountingHandler {
             ApiResponse::error('Failed to update expense: ' . $e->getMessage(), 500);
         }
 
-        // Fetch updated expense
+        // Fetch updated
         $stmt = $this->conn->prepare(
             "SELECT e.id, e.society_id, e.category, e.title, e.description, e.amount,
                     e.payment_mode, e.vendor_name, e.receipt_image, e.expense_date,
@@ -433,14 +537,9 @@ class AccountingHandler {
         ApiResponse::success($this->formatExpense($row), 'Expense updated successfully');
     }
 
-    /**
-     * DELETE /accounting/expenses/{id}
-     * Delete an expense and its corresponding ledger entry.
-     */
     private function deleteExpense($id) {
         $societyId = $this->auth->getSocietyId();
 
-        // Verify expense exists
         $stmt = $this->conn->prepare(
             "SELECT id FROM tbl_expense WHERE id = ? AND society_id = ?"
         );
@@ -454,7 +553,6 @@ class AccountingHandler {
         $this->conn->begin_transaction();
 
         try {
-            // Delete ledger entry first (foreign key consideration)
             $refType = 'expense';
             $ledgerType = 'expense';
             $stmt = $this->conn->prepare(
@@ -464,7 +562,6 @@ class AccountingHandler {
             $stmt->bind_param('siis', $refType, $id, $societyId, $ledgerType);
             $stmt->execute();
 
-            // Delete expense
             $stmt = $this->conn->prepare(
                 "DELETE FROM tbl_expense WHERE id = ? AND society_id = ?"
             );
@@ -484,10 +581,6 @@ class AccountingHandler {
     // Expense Categories
     // =========================================================================
 
-    /**
-     * GET /accounting/categories
-     * List expense categories for the society.
-     */
     private function listCategories() {
         $societyId = $this->auth->getSocietyId();
 
@@ -514,10 +607,6 @@ class AccountingHandler {
         ApiResponse::success($categories, 'Expense categories retrieved successfully');
     }
 
-    /**
-     * POST /accounting/categories
-     * Create a new expense category.
-     */
     private function createCategory() {
         $societyId = $this->auth->getSocietyId();
 
@@ -527,7 +616,6 @@ class AccountingHandler {
             ApiResponse::error('Category name is required');
         }
 
-        // Check for duplicate
         $stmt = $this->conn->prepare(
             "SELECT id FROM tbl_expense_category
              WHERE society_id = ? AND name = ? AND is_active = 1"
@@ -554,14 +642,9 @@ class AccountingHandler {
         ], 'Expense category created successfully');
     }
 
-    /**
-     * PUT /accounting/categories/{id}
-     * Update an expense category (name, is_active).
-     */
     private function updateCategory($id) {
         $societyId = $this->auth->getSocietyId();
 
-        // Verify category exists
         $stmt = $this->conn->prepare(
             "SELECT id, name, is_active FROM tbl_expense_category WHERE id = ? AND society_id = ?"
         );
@@ -585,7 +668,6 @@ class AccountingHandler {
                 ApiResponse::error('Category name cannot be empty');
             }
 
-            // Check for duplicate (exclude self)
             $checkStmt = $this->conn->prepare(
                 "SELECT id FROM tbl_expense_category
                  WHERE society_id = ? AND name = ? AND is_active = 1 AND id != ?"
@@ -619,7 +701,6 @@ class AccountingHandler {
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
 
-        // Fetch updated
         $stmt = $this->conn->prepare(
             "SELECT id, society_id, name, is_active FROM tbl_expense_category WHERE id = ?"
         );
@@ -639,10 +720,6 @@ class AccountingHandler {
     // Ledger
     // =========================================================================
 
-    /**
-     * GET /accounting/ledger
-     * View ledger entries. Paginated. Filter by type, date range, financial year.
-     */
     private function listLedger() {
         $societyId = $this->auth->getSocietyId();
 
@@ -654,7 +731,6 @@ class AccountingHandler {
         $params = [$societyId];
         $types = 'i';
 
-        // Filter by type (income/expense)
         if (!empty($this->input['type'])) {
             $type = sanitizeInput($this->input['type']);
             if (!in_array($type, ['income', 'expense'])) {
@@ -665,7 +741,6 @@ class AccountingHandler {
             $types .= 's';
         }
 
-        // Filter by category
         if (!empty($this->input['category'])) {
             $category = sanitizeInput($this->input['category']);
             $where .= " AND l.category = ?";
@@ -673,7 +748,6 @@ class AccountingHandler {
             $types .= 's';
         }
 
-        // Filter by date range
         if (!empty($this->input['date_from'])) {
             $dateFrom = sanitizeInput($this->input['date_from']);
             $where .= " AND l.transaction_date >= ?";
@@ -688,7 +762,6 @@ class AccountingHandler {
             $types .= 's';
         }
 
-        // Filter by financial year
         if (!empty($this->input['financial_year'])) {
             $fy = sanitizeInput($this->input['financial_year']);
             $where .= " AND l.financial_year = ?";
@@ -745,11 +818,6 @@ class AccountingHandler {
     // Financial Summary
     // =========================================================================
 
-    /**
-     * GET /accounting/summary
-     * Financial summary: total income, total expenses, balance, monthly breakdown.
-     * Optional filter: financial_year, year, month.
-     */
     private function getFinancialSummary() {
         $societyId = $this->auth->getSocietyId();
 
@@ -757,7 +825,6 @@ class AccountingHandler {
         $year = intval($this->input['year'] ?? 0);
         $month = intval($this->input['month'] ?? 0);
 
-        // Base filters
         $where = "l.society_id = ?";
         $params = [$societyId];
         $types = 'i';
@@ -828,7 +895,6 @@ class AccountingHandler {
             $monthlyBreakdown[$key][$row['type']] = (float)$row['total'];
         }
 
-        // Calculate balance per month
         foreach ($monthlyBreakdown as &$entry) {
             $entry['balance'] = $entry['income'] - $entry['expense'];
         }
@@ -869,9 +935,6 @@ class AccountingHandler {
     // Helpers
     // =========================================================================
 
-    /**
-     * Format an expense row for API response.
-     */
     private function formatExpense($row) {
         return [
             'id' => (int)$row['id'],
@@ -893,20 +956,15 @@ class AccountingHandler {
         ];
     }
 
-    /**
-     * GET /accounting/report — expense report by financial year
-     */
     private function getExpenseReport() {
         $societyId = $this->auth->getSocietyId();
         $financialYear = $this->input['financial_year'] ?? date('Y') . '-' . (date('Y') + 1);
 
-        // Parse financial year (e.g., "2025-26" → April 2025 to March 2026)
         $parts = explode('-', $financialYear);
         $startYear = (int)$parts[0];
         $fromDate = "$startYear-04-01";
         $toDate = ($startYear + 1) . "-03-31";
 
-        // Monthly totals
         $stmt = $this->conn->prepare(
             "SELECT DATE_FORMAT(expense_date, '%Y-%m') as month,
                     SUM(amount) as total
@@ -920,7 +978,6 @@ class AccountingHandler {
         $monthly = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        // Category breakdown
         $stmt = $this->conn->prepare(
             "SELECT category, SUM(amount) as total, COUNT(*) as count
              FROM tbl_expense
@@ -933,7 +990,6 @@ class AccountingHandler {
         $byCategory = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        // Income from maintenance payments
         $stmt = $this->conn->prepare(
             "SELECT SUM(p.amount) as total_income
              FROM tbl_payment p
@@ -958,8 +1014,240 @@ class AccountingHandler {
             'total_income' => $totalIncome,
             'total_expense' => $totalExpense,
             'net' => $totalIncome - $totalExpense,
-            'monthly' => $monthly,
+            'monthly' => $monthly,  
             'by_category' => $byCategory,
         ]);
     }
+
+
+    private function getReportsDashboard($societyId)
+{
+    try {
+
+        /*
+        ---------------------------------
+        Collection Rate
+        ---------------------------------
+        */
+
+        $collectionRate = 0;
+
+        $stmt = $this->conn->prepare("
+            SELECT
+
+                COUNT(*) total,
+
+                SUM(
+                    CASE
+                        WHEN status='paid'
+                        THEN 1
+                        ELSE 0
+                    END
+                ) paid
+
+            FROM tbl_maintenance_bill
+
+            WHERE society_id=?
+        ");
+
+        $stmt->bind_param("i",$societyId);
+
+        $stmt->execute();
+
+        $bill = $stmt->get_result()->fetch_assoc();
+
+        if($bill["total"]>0){
+
+            $collectionRate =
+                round(($bill["paid"]/$bill["total"])*100);
+
+        }
+
+        /*
+        ---------------------------------
+        Complaint Resolution
+        ---------------------------------
+        */
+
+        $complaintResolution = 0;
+
+        $stmt = $this->conn->prepare("
+            SELECT
+
+                COUNT(*) total,
+
+                SUM(
+                    CASE
+                        WHEN status IN('resolved','closed')
+                        THEN 1
+                        ELSE 0
+                    END
+                ) resolved
+
+            FROM tbl_complaint
+
+            WHERE society_id=?
+        ");
+
+        $stmt->bind_param("i",$societyId);
+
+        $stmt->execute();
+
+        $complaint = $stmt->get_result()->fetch_assoc();
+
+        if($complaint["total"]>0){
+
+            $complaintResolution =
+                round(
+                    ($complaint["resolved"]/$complaint["total"])*100
+                );
+
+        }
+
+        /*
+        ---------------------------------
+        Average Resolution Time
+        ---------------------------------
+        */
+
+        $avgResolution = "0h";
+
+        $stmt = $this->conn->prepare("
+            SELECT
+
+                AVG(
+                    TIMESTAMPDIFF(
+                        HOUR,
+                        created_at,
+                        resolved_at
+                    )
+                ) avg_hours
+
+            FROM tbl_complaint
+
+            WHERE
+                society_id=?
+            AND resolved_at IS NOT NULL
+        ");
+
+        $stmt->bind_param("i",$societyId);
+
+        $stmt->execute();
+
+        $row = $stmt->get_result()->fetch_assoc();
+
+        if($row["avg_hours"]){
+
+            $avgResolution =
+                round($row["avg_hours"])."h";
+
+        }
+
+        /*
+        ---------------------------------
+        Active Members
+        ---------------------------------
+        */
+
+        $stmt = $this->conn->prepare("
+            SELECT COUNT(*) total
+
+            FROM tbl_resident
+
+            WHERE
+                society_id=?
+            AND status='approved'
+        ");
+
+        $stmt->bind_param("i",$societyId);
+
+        $stmt->execute();
+
+        $resident =
+            $stmt->get_result()->fetch_assoc();
+
+        /*
+        ---------------------------------
+        Revenue Trend
+        ---------------------------------
+        */
+
+        $stmt = $this->conn->prepare("
+            SELECT
+
+                month,
+
+                SUM(total_amount) revenue
+
+            FROM tbl_maintenance_bill
+
+            WHERE
+                society_id=?
+            AND status='paid'
+
+            GROUP BY month
+
+            ORDER BY month
+        ");
+
+        $stmt->bind_param("i",$societyId);
+
+        $stmt->execute();
+
+        $trend=[];
+
+        $months=[
+            1=>"Jan",
+            2=>"Feb",
+            3=>"Mar",
+            4=>"Apr",
+            5=>"May",
+            6=>"Jun",
+            7=>"Jul",
+            8=>"Aug",
+            9=>"Sep",
+            10=>"Oct",
+            11=>"Nov",
+            12=>"Dec"
+        ];
+
+        $result=$stmt->get_result();
+
+        while($row=$result->fetch_assoc()){
+
+            $trend[]=[
+
+                "month"=>$months[$row["month"]],
+
+                "amount"=>(float)$row["revenue"]
+
+            ];
+
+        }
+
+        ApiResponse::success([
+
+            "collection_rate"=>$collectionRate,
+
+            "complaint_resolution"=>$complaintResolution,
+
+            "average_resolution_time"=>$avgResolution,
+
+            "active_members"=>(int)$resident["total"],
+
+            "revenue_trend"=>$trend
+
+        ],"Reports dashboard retrieved successfully");
+
+    }
+
+    catch(Exception $e){
+
+        ApiResponse::error($e->getMessage(),500);
+
+    }
+}
+
+
+
 }

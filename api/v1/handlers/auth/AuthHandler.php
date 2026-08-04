@@ -21,18 +21,25 @@ class AuthHandler {
 
     public function handle($method, $action, $id) {
         switch ($method) {
-            case 'POST':
-                switch ($action) {
-                    case 'send-otp':
-                        $this->sendOtp();
-                        break;
-                    case 'verify-otp':
-                        $this->verifyOtp();
-                        break;
-                    default:
-                        ApiResponse::notFound('Auth endpoint not found');
-                }
-                break;
+           case 'POST':
+    switch ($action) {
+
+        case 'profile':
+            $this->updateProfile();
+            break;
+
+        case 'send-otp':
+            $this->sendOtp();
+            break;
+
+        case 'verify-otp':
+            $this->verifyOtp();
+            break;
+
+        default:
+            ApiResponse::notFound('Auth endpoint not found');
+    }
+    break;
 
             case 'GET':
                 switch ($action) {
@@ -111,7 +118,16 @@ class AuthHandler {
                 "INSERT INTO tbl_user (phone, status) VALUES (?, 'active')"
             );
             $stmt->bind_param('s', $phone);
-            $stmt->execute();
+            try {
+                $stmt->execute();
+            } catch (mysqli_sql_exception $e) {
+                // 1062 = duplicate entry: another request already created this
+                // phone a moment earlier (race between double taps / retries).
+                // That's fine, not a real error — the user already exists now.
+                if ($this->conn->errno !== 1062) {
+                    throw $e;
+                }
+            }
         } else {
             $user = $result->fetch_assoc();
             if ($user['status'] !== 'active') {
@@ -159,22 +175,47 @@ class AuthHandler {
                 "INSERT INTO tbl_user (phone, firebase_uid, status, created_at) VALUES (?, ?, 'active', NOW())"
             );
             $stmt->bind_param('ss', $phone, $firebaseUid);
-            
-            if (!$stmt->execute()) {
-                ApiResponse::error('Failed to create user account', 500);
+
+            $duplicateRace = false;
+            try {
+                if (!$stmt->execute()) {
+                    ApiResponse::error('Failed to create user account', 500);
+                }
+            } catch (mysqli_sql_exception $e) {
+                // 1062 = duplicate entry: send-otp (or a parallel verify-otp call)
+                // already created this phone a moment earlier. Not a real error —
+                // just re-fetch the row that now exists instead of failing.
+                if ($this->conn->errno !== 1062) {
+                    throw $e;
+                }
+                $duplicateRace = true;
             }
-            
-            $userId = $this->conn->insert_id;
-            $isNewUser = true;
-            
-            // Set user data for new user
-            $user = [
-                'id' => $userId,
-                'name' => null,
-                'email' => null,
-                'avatar' => null,
-                'status' => 'active'
-            ];
+
+            if ($duplicateRace) {
+                $stmt = $this->conn->prepare("SELECT id, name, email, avatar, status FROM tbl_user WHERE phone = ?");
+                $stmt->bind_param('s', $phone);
+                $stmt->execute();
+                $result = $stmt->get_result();
+                $user = $result->fetch_assoc();
+                $userId = $user['id'];
+                $isNewUser = empty($user['name']);
+
+                if ($user['status'] !== 'active') {
+                    ApiResponse::error('Account is deactivated. Please contact support.');
+                }
+            } else {
+                $userId = $this->conn->insert_id;
+                $isNewUser = true;
+
+                // Set user data for new user
+                $user = [
+                    'id' => $userId,
+                    'name' => null,
+                    'email' => null,
+                    'avatar' => null,
+                    'status' => 'active'
+                ];
+            }
         } else {
             $user = $result->fetch_assoc();
             $userId = $user['id'];
@@ -390,99 +431,213 @@ class AuthHandler {
      * Update name, email, AND phone.
      */
     private function updateProfile() {
-        $this->auth->authenticate();
-        $userId = $this->auth->getUserId();
 
-        $name = sanitizeInput($this->input['name'] ?? '');
-        $email = sanitizeInput($this->input['email'] ?? '');
-        $phone = sanitizeInput($this->input['phone'] ?? '');
+    $this->auth->authenticate();
+    $userId = $this->auth->getUserId();
 
-        if (empty($name)) {
-            ApiResponse::error('Name is required');
-        }
+    // Accept both PUT input and POST form-data
+   $name  = sanitizeInput($_POST['name'] ?? '');
+$email = sanitizeInput($_POST['email'] ?? '');
+$phone = sanitizeInput($_POST['phone'] ?? '');
 
-        if (!empty($email) && !validateEmail($email)) {
-            ApiResponse::error('Invalid email format');
-        }
-
-        if (!empty($phone) && !validatePhone($phone)) {
-            ApiResponse::error('Invalid phone number (10 digits required)');
-        }
-
-        // Check duplicate email (if changed)
-        if (!empty($email)) {
-            $stmt = $this->conn->prepare("SELECT id FROM tbl_user WHERE email = ? AND id != ?");
-            $stmt->bind_param('si', $email, $userId);
-            $stmt->execute();
-            if ($stmt->get_result()->num_rows > 0) {
-                ApiResponse::error('Email already in use');
-            }
-        }
-
-        // Check duplicate phone (if changed)
-        if (!empty($phone)) {
-            $stmt = $this->conn->prepare("SELECT id FROM tbl_user WHERE phone = ? AND id != ?");
-            $stmt->bind_param('si', $phone, $userId);
-            $stmt->execute();
-            if ($stmt->get_result()->num_rows > 0) {
-                ApiResponse::error('Phone number already in use');
-            }
-        }
-
-        // Build dynamic update query
-        $fields = [];
-        $params = [];
-        $types = '';
-
-        if (!empty($name)) {
-            $fields[] = 'name = ?';
-            $params[] = $name;
-            $types .= 's';
-        }
-        if (!empty($email)) {
-            $fields[] = 'email = ?';
-            $params[] = $email;
-            $types .= 's';
-        }
-        if (!empty($phone)) {
-            $fields[] = 'phone = ?';
-            $params[] = $phone;
-            $types .= 's';
-        }
-
-        if (empty($fields)) {
-            ApiResponse::error('No fields to update');
-        }
-
-        $params[] = $userId;
-        $types .= 'i';
-
-        $sql = "UPDATE tbl_user SET " . implode(', ', $fields) . " WHERE id = ?";
-        $stmt = $this->conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
-
-        if (!$stmt->execute()) {
-            ApiResponse::error('Failed to update profile', 500);
-        }
-
-        // Return updated user data
-        $stmt = $this->conn->prepare("SELECT id, phone, name, email, avatar, status FROM tbl_user WHERE id = ?");
-        $stmt->bind_param('i', $userId);
-        $stmt->execute();
-        $user = $stmt->get_result()->fetch_assoc();
-
-        ApiResponse::success([
-            'user' => [
-                'id' => (int)$user['id'],
-                'phone' => $user['phone'],
-                'name' => $user['name'],
-                'email' => $user['email'],
-                'avatar' => $user['avatar'],
-                'status' => $user['status'],
-            ],
-        ], 'Profile updated successfully');
+    if (empty($name)) {
+        ApiResponse::error("Name is required");
     }
 
+    if (!empty($email) && !validateEmail($email)) {
+        ApiResponse::error("Invalid email");
+    }
+
+    if (!empty($phone) && !validatePhone($phone)) {
+        ApiResponse::error("Invalid phone number");
+    }
+
+    // Check duplicate email
+    if (!empty($email)) {
+
+        $stmt = $this->conn->prepare(
+            "SELECT id FROM tbl_user
+             WHERE email=? AND id<>?"
+        );
+
+        $stmt->bind_param("si",$email,$userId);
+
+        $stmt->execute();
+
+        if($stmt->get_result()->num_rows){
+            ApiResponse::error("Email already exists");
+        }
+    }
+
+    // Check duplicate phone
+    if (!empty($phone)) {
+
+        $stmt = $this->conn->prepare(
+            "SELECT id FROM tbl_user
+             WHERE phone=? AND id<>?"
+        );
+
+        $stmt->bind_param("si",$phone,$userId);
+
+        $stmt->execute();
+
+        if($stmt->get_result()->num_rows){
+            ApiResponse::error("Phone already exists");
+        }
+    }
+
+    //---------------------------------------
+    // Get old avatar, email, and phone
+    //---------------------------------------
+
+    $stmt = $this->conn->prepare(
+        "SELECT avatar, email, phone
+         FROM tbl_user
+         WHERE id=?"
+    );
+
+    $stmt->bind_param("i",$userId);
+
+    $stmt->execute();
+
+    $old = $stmt->get_result()->fetch_assoc();
+
+    $avatar = $old['avatar'];
+
+    // Don't let an empty field from a partial update (e.g. an
+    // "add your name" screen that only sends `name`) wipe out an
+    // email/phone that was already set — only overwrite when the
+    // request actually included a non-empty value.
+    if (empty($email)) {
+        $email = $old['email'];
+    }
+    if (empty($phone)) {
+        $phone = $old['phone'];
+    }
+
+    //---------------------------------------
+    // Upload New Avatar
+    //---------------------------------------
+
+    if(isset($_FILES['avatar']) &&
+       $_FILES['avatar']['error']==UPLOAD_ERR_OK){
+
+        $uploadDir = __DIR__ . "/../../../../uploads/residents/";
+
+        if(!is_dir($uploadDir)){
+            mkdir($uploadDir,0755,true);
+        }
+
+        $ext = strtolower(pathinfo(
+            $_FILES['avatar']['name'],
+            PATHINFO_EXTENSION
+        ));
+
+        $allowed=['jpg','jpeg','png','webp'];
+
+        if(!in_array($ext,$allowed)){
+            ApiResponse::error("Only JPG PNG WEBP allowed");
+        }
+
+        $filename="resident_".uniqid().".".$ext;
+
+        $destination=$uploadDir.$filename;
+
+        if(!move_uploaded_file(
+            $_FILES['avatar']['tmp_name'],
+            $destination
+        )){
+            ApiResponse::error("Failed to upload avatar");
+        }
+
+        // Delete old avatar
+        if(!empty($avatar)){
+
+            $oldFile=__DIR__."/../../../../".$avatar;
+
+            if(file_exists($oldFile)){
+                @unlink($oldFile);
+            }
+
+        }
+
+        $avatar="uploads/residents/".$filename;
+
+    }
+
+    //---------------------------------------
+    // Update User
+    //---------------------------------------
+
+    $stmt=$this->conn->prepare(
+
+        "UPDATE tbl_user
+        SET
+        name=?,
+        email=?,
+        phone=?,
+        avatar=?
+        WHERE id=?"
+
+    );
+
+    $stmt->bind_param(
+
+        "ssssi",
+
+        $name,
+        $email,
+        $phone,
+        $avatar,
+        $userId
+
+    );
+
+    if(!$stmt->execute()){
+
+        ApiResponse::error(
+            "Failed to update profile",
+            500
+        );
+
+    }
+
+    //---------------------------------------
+    // Return Updated User
+    //---------------------------------------
+
+    $stmt=$this->conn->prepare(
+
+        "SELECT
+        id,
+        name,
+        phone,
+        email,
+        avatar
+        FROM tbl_user
+        WHERE id=?"
+
+    );
+
+    $stmt->bind_param("i",$userId);
+
+    $stmt->execute();
+
+    $user=$stmt->get_result()->fetch_assoc();
+
+    ApiResponse::success(
+
+        [
+
+            "user"=>$user
+
+        ],
+
+        "Profile updated successfully"
+
+    );
+
+}
     /**
      * PUT /auth/update-fcm-token
      * Update FCM token for push notifications.

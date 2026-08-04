@@ -29,7 +29,7 @@ class ApiAuth {
                     'firebase_uid'=> null,
                     'fcm_token'   => null,
                     'status'      => 'active',
-                    'role'        => 'admin',           // ✅ explicit role
+                    'role'        => 'admin',
                     'society_id'  => 1,
                     'resident_id' => 1,
                     'flat_id'     => 1,
@@ -41,7 +41,110 @@ class ApiAuth {
             }
         }
 
-        // ---------- REAL TOKEN (NO `u.role`) ----------
+
+        // ----------------------------------------------------
+// Check Admin Token
+// ----------------------------------------------------
+
+$adminStmt = $this->conn->prepare("
+SELECT
+    a.id,
+    a.name,
+    a.email,
+    a.role,
+    a.society_id,
+    a.status
+FROM tbl_admin a
+WHERE a.api_token = ?
+AND a.status='active'
+LIMIT 1
+");
+
+$adminStmt->bind_param("s",$token);
+$adminStmt->execute();
+
+$adminResult = $adminStmt->get_result();
+
+if($adminResult->num_rows>0){
+
+    $admin=$adminResult->fetch_assoc();
+
+    $admin['resident_id']=null;
+    $admin['flat_id']=null;
+    $admin['resident_type']='committee';
+    $admin['is_primary']=1;
+    $admin['is_guard']=0;
+
+    $this->user=$admin;
+
+    return $this->user;
+}
+
+// ----------------------------------------------------
+// Check Guard Token
+// ----------------------------------------------------
+
+$guardStmt = $this->conn->prepare("
+SELECT
+    g.id,
+    g.name,
+    g.email,
+    g.phone,
+    g.society_id,
+    g.status
+FROM tbl_guard g
+WHERE g.auth_token = ?
+AND g.status = 'active'
+AND (g.token_expires_at IS NULL OR g.token_expires_at > NOW())
+LIMIT 1
+");
+
+$guardStmt->bind_param("s", $token);
+$guardStmt->execute();
+
+$guardResult = $guardStmt->get_result();
+$guardStmt = $this->conn->prepare("
+SELECT
+    g.id,
+    g.name,
+    g.auth_token,
+    g.status,
+    g.token_expires_at
+FROM tbl_guard g
+LIMIT 5
+");
+
+$guardStmt->execute();
+
+$result = $guardStmt->get_result();
+
+$data = [];
+
+while($row = $result->fetch_assoc()){
+    $data[] = $row;
+}
+
+
+if ($guardResult->num_rows > 0) {
+
+error_log("GUARD TOKEN AUTHENTICATED");
+
+    $guard = $guardResult->fetch_assoc();
+
+    $guard['role'] = 'guard';
+    $guard['resident_id'] = null;
+    $guard['flat_id'] = null;
+    $guard['resident_type'] = null;
+    $guard['is_primary'] = 0;
+    $guard['is_guard'] = 1;
+
+    $this->user = $guard;
+
+    return $this->user;
+}
+
+
+        // ---------- REAL TOKEN (NO `u.role`, NO `u.society_id`) ----------
         $sql = "SELECT
                     u.id,
                     u.phone,
@@ -51,7 +154,7 @@ class ApiAuth {
                     u.firebase_uid,
                     u.fcm_token,
                     u.status,
-                    COALESCE(r.society_id, u.society_id) as society_id,
+                    COALESCE(r.society_id, 1) as society_id,   
                     r.id as resident_id,
                     r.flat_id,
                     r.resident_type,
@@ -62,6 +165,24 @@ class ApiAuth {
                 WHERE u.auth_token = ?
                   AND u.status = 'active'
                   AND (u.token_expires_at IS NULL OR u.token_expires_at > NOW())";
+
+        // Debug logs (optional – remove in production)
+        error_log("TOKEN = " . $token);
+
+        $test = $this->conn->prepare("
+            SELECT id, phone, status, token_expires_at
+            FROM tbl_user
+            WHERE auth_token = ?
+        ");
+        if ($test) {
+            $test->bind_param("s", $token);
+            $test->execute();
+            $r = $test->get_result();
+            error_log("FOUND = " . $r->num_rows);
+            while ($row = $r->fetch_assoc()) {
+                error_log(print_r($row, true));
+            }
+        }
 
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
@@ -76,6 +197,48 @@ class ApiAuth {
         }
 
         $this->user = $result->fetch_assoc();
+        $selectedResidentId = $this->getSelectedResidentId();
+
+if ($selectedResidentId > 0) {
+
+    $stmt = $this->conn->prepare("
+        SELECT
+            id,
+            society_id,
+            flat_id,
+            resident_type,
+            is_primary,
+            is_guard
+        FROM tbl_resident
+        WHERE
+            id = ?
+            AND user_id = ?
+            AND status='approved'
+        LIMIT 1
+    ");
+
+    $stmt->bind_param(
+        "ii",
+        $selectedResidentId,
+        $this->user['id']
+    );
+
+    $stmt->execute();
+
+    $resident = $stmt->get_result()->fetch_assoc();
+
+    if ($resident) {
+
+        $this->user['resident_id'] = $resident['id'];
+        $this->user['society_id'] = $resident['society_id'];
+        $this->user['flat_id'] = $resident['flat_id'];
+        $this->user['resident_type'] = $resident['resident_type'];
+        $this->user['is_primary'] = $resident['is_primary'];
+        $this->user['is_guard'] = $resident['is_guard'];
+
+    }
+
+}
 
         // If `role` is missing (it will be), set a default
         if (!isset($this->user['role']) || $this->user['role'] === null) {
@@ -119,8 +282,42 @@ class ApiAuth {
             }
         }
 
-        // Real token (no `u.role`)
-        $stmt = $this->conn->prepare("
+        $adminStmt = $this->conn->prepare("
+SELECT
+    a.id,
+    a.name,
+    a.email,
+    a.role,
+    a.society_id,
+    a.status
+FROM tbl_admin a
+WHERE a.api_token=?
+AND a.status='active'
+LIMIT 1
+");
+
+$adminStmt->bind_param("s",$token);
+$adminStmt->execute();
+
+$adminResult=$adminStmt->get_result();
+
+if($adminResult->num_rows){
+
+    $admin=$adminResult->fetch_assoc();
+
+    $admin['resident_id']=null;
+    $admin['flat_id']=null;
+    $admin['resident_type']='committee';
+    $admin['is_primary']=1;
+    $admin['is_guard']=0;
+
+    $this->user=$admin;
+
+    return $this->user;
+}
+
+        // Real token (no `u.role`, no `u.society_id`)
+        $sql = "
             SELECT
                 u.id,
                 u.phone,
@@ -129,7 +326,7 @@ class ApiAuth {
                 u.avatar,
                 u.fcm_token,
                 r.id as resident_id,
-                r.society_id,
+                COALESCE(r.society_id, 1) as society_id,   // ✅ FIXED
                 r.flat_id,
                 r.resident_type,
                 r.is_primary,
@@ -139,7 +336,8 @@ class ApiAuth {
             WHERE u.auth_token = ?
               AND u.status = 'active'
               AND (u.token_expires_at IS NULL OR u.token_expires_at > NOW())
-        ");
+        ";
+        $stmt = $this->conn->prepare($sql);
         if (!$stmt) return null;
         $stmt->bind_param('s', $token);
         $stmt->execute();
@@ -147,6 +345,48 @@ class ApiAuth {
 
         if ($result->num_rows > 0) {
             $this->user = $result->fetch_assoc();
+            $selectedResidentId = $this->getSelectedResidentId();
+
+if ($selectedResidentId > 0) {
+
+    $stmt = $this->conn->prepare("
+        SELECT
+            id,
+            society_id,
+            flat_id,
+            resident_type,
+            is_primary,
+            is_guard
+        FROM tbl_resident
+        WHERE
+            id = ?
+            AND user_id = ?
+            AND status='approved'
+        LIMIT 1
+    ");
+
+    $stmt->bind_param(
+        "ii",
+        $selectedResidentId,
+        $this->user['id']
+    );
+
+    $stmt->execute();
+
+    $resident = $stmt->get_result()->fetch_assoc();
+
+    if ($resident) {
+
+        $this->user['resident_id'] = $resident['id'];
+        $this->user['society_id'] = $resident['society_id'];
+        $this->user['flat_id'] = $resident['flat_id'];
+        $this->user['resident_type'] = $resident['resident_type'];
+        $this->user['is_primary'] = $resident['is_primary'];
+        $this->user['is_guard'] = $resident['is_guard'];
+
+    }
+
+}
             if (!isset($this->user['role'])) $this->user['role'] = 'resident';
             if (!isset($this->user['is_guard'])) $this->user['is_guard'] = 0;
         }
@@ -196,4 +436,14 @@ class ApiAuth {
         }
         return null;
     }
+    private function getSelectedResidentId()
+{
+    $headers = function_exists('getallheaders')
+        ? getallheaders()
+        : [];
+
+    return isset($headers['X-Resident-ID'])
+        ? (int)$headers['X-Resident-ID']
+        : 0;
+}
 }

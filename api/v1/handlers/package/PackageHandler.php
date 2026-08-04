@@ -21,6 +21,7 @@ class PackageHandler {
     }
 
     public function handle($method, $action, $id) {
+                 
         $this->user = $this->auth->authenticate();
         $this->societyId = $this->auth->requireSociety();
 
@@ -107,6 +108,22 @@ class PackageHandler {
             }
         }
 
+// Filter by date
+if (!empty($this->input['date'])) {
+
+    $date = strtolower(trim($this->input['date']));
+
+    if ($date === 'today') {
+        $where .= " AND DATE(p.received_at) = CURDATE()";
+    } else {
+        $where .= " AND DATE(p.received_at) = ?";
+        $params[] = $date;
+        $types .= 's';
+    }
+}
+
+
+
         // Count total
         $countStmt = $this->conn->prepare("SELECT COUNT(*) AS total FROM tbl_package p WHERE $where");
         $countStmt->bind_param($types, ...$params);
@@ -185,7 +202,7 @@ class PackageHandler {
     // ---------------------------------------------------------------
     private function createPackage() {
         if (!$this->auth->isGuard()) {
-            ApiResponse::forbidden('Only guards can log packages');
+            ApiResponse::forbidden('Only guards can log packa   ges');
         }
 
         $flatId = isset($this->input['flat_id']) ? (int)$this->input['flat_id'] : 0;

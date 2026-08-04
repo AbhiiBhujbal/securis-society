@@ -601,9 +601,17 @@ class VisitorHandler {
         $fetchParams = array_merge($params, [$perPage, $offset]);
         $fetchTypes = $types . 'ii';
         $stmt = $this->conn->prepare(
-            "SELECT se.id, se.society_id, se.staff_name, se.staff_type, se.phone,
-                    se.flat_id, se.photo, se.check_in, se.check_out, se.approved_by,
-                    f.flat_number, t.name AS tower_name
+            "SELECT
+    se.id,
+    se.society_id,
+    se.staff_name,
+    se.staff_type,
+    se.phone,
+    se.flat_id,
+    se.check_in,
+    se.check_out,
+    f.flat_number,
+    t.name AS tower_name
              FROM tbl_staff_entry se
              LEFT JOIN tbl_flat f ON f.id = se.flat_id
              LEFT JOIN tbl_tower t ON t.id = f.tower_id

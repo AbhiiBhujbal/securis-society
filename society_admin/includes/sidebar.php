@@ -1,11 +1,40 @@
 <?php
-$pending_count = 0;
-$stmt_pending = $conn->prepare("SELECT COUNT(*) as cnt FROM tbl_resident WHERE society_id = ? AND status = 'pending'");
-$stmt_pending->bind_param('i', $society_id);
-$stmt_pending->execute();
-$pending_result = $stmt_pending->get_result()->fetch_assoc();
-$pending_count = $pending_result['cnt'] ?? 0;
-$stmt_pending->close();
+function getSidebarCount($conn, $sql, $society_id) {
+    $stmt = $conn->prepare($sql);
+
+    if (!$stmt) {
+        return 0;
+    }
+
+    $stmt->bind_param('i', $society_id);
+    $stmt->execute();
+
+    $result = $stmt->get_result()->fetch_assoc();
+    $count = $result['cnt'] ?? 0;
+
+    $stmt->close();
+
+    return (int)$count;
+}
+
+$pending_count = getSidebarCount($conn, "SELECT COUNT(*) as cnt FROM tbl_resident WHERE society_id = ? AND status = 'pending'", $society_id);
+
+$domestic_count = getSidebarCount($conn, "SELECT COUNT(*) as cnt FROM tbl_domestic_staff WHERE society_id = ? AND status = 'active'", $society_id);
+
+$visitor_count = getSidebarCount($conn, "SELECT COUNT(*) as cnt FROM tbl_visitor WHERE society_id = ? AND status = 'expected'", $society_id);
+
+$notice_count = getSidebarCount($conn, "SELECT COUNT(*) as cnt FROM tbl_notice WHERE society_id = ? AND is_active = 1", $society_id);
+
+$complaint_count = getSidebarCount($conn, "SELECT COUNT(*) as cnt FROM tbl_complaint WHERE society_id = ? AND status = 'open'", $society_id);
+
+$facility_count = getSidebarCount(
+    $conn,
+    "SELECT COUNT(*) as cnt 
+     FROM tbl_facility_booking fb
+     INNER JOIN tbl_resident r ON fb.resident_id = r.id
+     WHERE r.society_id = ? AND fb.status = 'pending'",
+    $society_id
+);
 
 $nav = [
     ['type' => 'section', 'label' => 'Overview'],
@@ -15,13 +44,15 @@ $nav = [
     ['type' => 'item', 'page' => 'towers.php', 'icon' => 'fa-building', 'label' => 'Towers & Flats'],
     ['type' => 'item', 'page' => 'billing.php', 'icon' => 'fa-file-invoice-dollar', 'label' => 'Billing'],
     ['type' => 'section', 'label' => 'Operations'],
-    ['type' => 'item', 'page' => 'visitors.php', 'icon' => 'fa-id-card', 'label' => 'Visitors'],
+    ['type' => 'item', 'page' => 'domestic.php', 'icon' => 'fa-user-tie', 'label' => 'Domestic Staff', 'badge' => $domestic_count],
+    ['type' => 'item', 'page' => 'visitors.php', 'icon' => 'fa-id-card', 'label' => 'Visitors', 'badge' => $visitor_count],
     ['type' => 'item', 'page' => 'access_points.php', 'icon' => 'fa-door-open', 'label' => 'Access Points'],
     ['type' => 'item', 'page' => 'parking.php', 'icon' => 'fa-car', 'label' => 'Parking'],
     ['type' => 'section', 'label' => 'Communication'],
-    ['type' => 'item', 'page' => 'notices.php', 'icon' => 'fa-bullhorn', 'label' => 'Notices'],
-    ['type' => 'item', 'page' => 'complaints.php', 'icon' => 'fa-triangle-exclamation', 'label' => 'Complaints'],
-    ['type' => 'item', 'page' => 'facilities.php', 'icon' => 'fa-dumbbell', 'label' => 'Facilities'],
+    ['type' => 'item', 'page' => 'notices.php', 'icon' => 'fa-bullhorn', 'label' => 'Notices', 'badge' => $notice_count],
+    ['type' => 'item', 'page' => 'complaints.php', 'icon' => 'fa-triangle-exclamation', 'label' => 'Complaints', 'badge' => $complaint_count],
+    ['type' => 'item', 'page' => 'facilities.php', 'icon' => 'fa-dumbbell', 'label' => 'Facilities', 'badge' => $facility_count],
+    ['type' => 'item', 'page' => 'chat.php', 'icon' => 'fa-solid fa-comments', 'label' => 'Group chat'],
     ['type' => 'section', 'label' => 'System'],
     ['type' => 'item', 'page' => 'settings.php', 'icon' => 'fa-gear', 'label' => 'Settings'],
 ];
@@ -57,8 +88,10 @@ $nav = [
                         <i class="fa-solid <?php echo $item['icon']; ?> w-4 text-center text-xs <?php echo $active ? 'text-brand-400' : 'opacity-50'; ?>"></i>
                         <span><?php echo $item['label']; ?></span>
                         <?php if (!empty($item['badge']) && $item['badge'] > 0): ?>
-                            <span class="ml-auto bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md"><?php echo $item['badge']; ?></span>
-                        <?php endif; ?>
+    <span class="ml-auto flex items-center justify-center min-w-[24px] h-6 px-2 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-semibold transition-all group-hover:bg-red-500 group-hover:text-white">
+        <?php echo $item['badge']; ?>
+    </span>
+<?php endif; ?>
                     </a>
                 <?php endif; ?>
             <?php endforeach; ?>

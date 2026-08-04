@@ -305,11 +305,21 @@ class AssetHandler {
                                     purchase_date, purchase_cost, warranty_end, vendor_id, status, notes)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        $stmt->bind_param(
-            'isssssdsis',
-            $societyId, $name, $category, $locationVal, $serialNumberVal,
-            $purchaseDateVal, $purchaseCost, $warrantyEndVal, $vendorId, $status, $notesVal
-        );
+        
+       $stmt->bind_param(
+    "isssssdsiss",
+    $societyId,
+    $name,
+    $category,
+    $locationVal,
+    $serialNumberVal,
+    $purchaseDateVal,
+    $purchaseCost,
+    $warrantyEndVal,
+    $vendorId,
+    $status,
+    $notesVal
+);
         $stmt->execute();
         $assetId = $this->conn->insert_id;
 

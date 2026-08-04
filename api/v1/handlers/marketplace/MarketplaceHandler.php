@@ -89,7 +89,7 @@ class MarketplaceHandler {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX(society_id)
         )");
-        $this->conn->query("ALTER TABLE tbl_service_provider MODIFY id INT NOT NULL AUTO_INCREMENT");
+        
 
         // tbl_classified
         $this->conn->query("CREATE TABLE IF NOT EXISTS tbl_classified (
@@ -109,7 +109,7 @@ class MarketplaceHandler {
             INDEX(society_id),
             INDEX(user_id)
         )");
-        $this->conn->query("ALTER TABLE tbl_classified MODIFY id INT NOT NULL AUTO_INCREMENT");
+       
 
         // tbl_service_review
         $this->conn->query("CREATE TABLE IF NOT EXISTS tbl_service_review (
@@ -121,7 +121,6 @@ class MarketplaceHandler {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY unique_review (provider_id, user_id)
         )");
-        $this->conn->query("ALTER TABLE tbl_service_review MODIFY id INT NOT NULL AUTO_INCREMENT");
 
         // tbl_carpool
         $this->conn->query("CREATE TABLE IF NOT EXISTS tbl_carpool (
@@ -140,7 +139,6 @@ class MarketplaceHandler {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX(society_id)
         )");
-        $this->conn->query("ALTER TABLE tbl_carpool MODIFY id INT NOT NULL AUTO_INCREMENT");
     }
 
     private function uploadFile($file, $folder = 'marketplace') {
@@ -312,6 +310,8 @@ class MarketplaceHandler {
             if (isset($upload['error'])) ApiResponse::error($upload['error'], 400);
             $photo = $upload['path'];
         }
+error_log("Service Category Received: " . $serviceCategory);
+
 
         $stmt = $this->conn->prepare(
             "INSERT INTO tbl_service_provider (society_id, name, service_category, phone, description, photo, added_by, status)
@@ -383,22 +383,26 @@ class MarketplaceHandler {
         $perPage = getPerPage($this->input);
         $offset = getOffset($page, $perPage);
 
-        $where = "society_id = ? AND status = 'active'";
+        $where = "society_id = ? AND c.status = 'active'";
         $params = [$this->societyId];
         $types = 'i';
 
         if (!empty($this->input['type'])) {
-            $where .= " AND type = ?";
+            $where .= " AND c.type = ?";
             $params[] = $this->input['type'];
             $types .= 's';
         }
         if (!empty($this->input['category'])) {
-            $where .= " AND category = ?";
+           $where .= " AND c.category = ?";
             $params[] = $this->input['category'];
             $types .= 's';
         }
 
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as total FROM tbl_classified WHERE $where");
+       $countStmt = $this->conn->prepare(
+    "SELECT COUNT(*) as total
+     FROM tbl_classified c
+     WHERE $where"
+);
         $countStmt->bind_param($types, ...$params);
         $countStmt->execute();
         $total = $countStmt->get_result()->fetch_assoc()['total'];
@@ -585,17 +589,21 @@ class MarketplaceHandler {
         $perPage = getPerPage($this->input);
         $offset = getOffset($page, $perPage);
 
-        $where = "society_id = ? AND status = 'active'";
+$where = "c.society_id = ? AND c.status = 'active'";
         $params = [$this->societyId];
         $types = 'i';
 
         if (!empty($this->input['type'])) {
-            $where .= " AND type = ?";
+           $where .= " AND c.type = ?";
             $params[] = $this->input['type'];
             $types .= 's';
         }
 
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as total FROM tbl_carpool WHERE $where");
+        $countStmt = $this->conn->prepare(
+    "SELECT COUNT(*) as total
+     FROM tbl_carpool c
+     WHERE $where"
+);
         $countStmt->bind_param($types, ...$params);
         $countStmt->execute();
         $total = $countStmt->get_result()->fetch_assoc()['total'];
@@ -647,7 +655,7 @@ class MarketplaceHandler {
             "INSERT INTO tbl_carpool (society_id, user_id, type, from_location, to_location, departure_time, days_json, seats_available, vehicle_type, notes, status)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')"
         );
-        $stmt->bind_param('iisssssisss', $this->societyId, $userId, $type, $fromLocation, $toLocation, $departureTime, $daysJson, $seatsAvailable, $vehicleType, $notes);
+        $stmt->bind_param('iisssssiss', $this->societyId, $userId, $type, $fromLocation, $toLocation, $departureTime, $daysJson, $seatsAvailable, $vehicleType, $notes);
         if (!$stmt->execute()) ApiResponse::error('Failed to create carpool: ' . $stmt->error, 500);
         $id = $stmt->insert_id;
         $stmt->close();

@@ -3,6 +3,64 @@ require_once 'includes/auth_check.php';
 require_once __DIR__ . '/../include/dbconfig.php';
 require_once __DIR__ . '/../include/helpers.php';
 
+// Directory (relative to this file) where facility images are stored.
+// Adjust this path if your project structure differs.
+define('FACILITY_UPLOAD_DIR', __DIR__ . '/uploads/facilities/');
+define('FACILITY_UPLOAD_URL', 'uploads/facilities/'); // used in <img src="">
+
+if (!is_dir(FACILITY_UPLOAD_DIR)) {
+    mkdir(FACILITY_UPLOAD_DIR, 0755, true);
+}
+
+/**
+ * Handles an uploaded facility image.
+ * Returns the stored filename on success, null if no file was uploaded,
+ * or false on validation error.
+ */
+function handle_facility_image_upload($file) {
+    if (!isset($file) || $file['error'] === UPLOAD_ERR_NO_FILE) {
+        return null; // no file chosen, not an error
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        return false;
+    }
+
+    $allowed = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    if (!array_key_exists($ext, $allowed)) {
+        return false;
+    }
+
+    // Basic size limit: 5 MB
+    if ($file['size'] > 5 * 1024 * 1024) {
+        return false;
+    }
+
+    // Verify it's really an image
+    $check = @getimagesize($file['tmp_name']);
+    if ($check === false) {
+        return false;
+    }
+
+    $new_name = 'fac_' . uniqid() . '_' . time() . '.' . $ext;
+    $dest = FACILITY_UPLOAD_DIR . $new_name;
+
+    if (!move_uploaded_file($file['tmp_name'], $dest)) {
+        return false;
+    }
+
+    return $new_name;
+}
+
+function delete_facility_image($filename) {
+    if (!empty($filename)) {
+        $path = FACILITY_UPLOAD_DIR . $filename;
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
@@ -10,12 +68,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim($_POST['fac_name'] ?? '');
         $description = trim($_POST['fac_description'] ?? '');
         $capacity = intval($_POST['fac_capacity'] ?? 0);
+
+        $image_upload = handle_facility_image_upload($_FILES['fac_image'] ?? null);
+        if ($image_upload === false) {
+            $_SESSION['flash_error'] = 'Facility image upload failed. Please upload a JPG, PNG, or WEBP under 5MB.';
+            header('Location: facilities.php' . (!empty($_POST['current_filter']) ? '?filter=' . $_POST['current_filter'] : ''));
+            exit;
+        }
+        $image = $image_upload; // null if no file chosen
+
         if ($name !== '') {
             $stmt = $conn->prepare(
-                "INSERT INTO tbl_facility (society_id, name, description, capacity)
-                 VALUES (?, ?, ?, ?)"
+                "INSERT INTO tbl_facility (society_id, name, description, capacity, image)
+                 VALUES (?, ?, ?, ?, ?)"
             );
-            $stmt->bind_param('issi', $society_id, $name, $description, $capacity);
+            $stmt->bind_param('issis', $society_id, $name, $description, $capacity, $image);
             $stmt->execute();
             $stmt->close();
             $_SESSION['flash_success'] = 'Facility added.';
@@ -26,11 +93,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $description = trim($_POST['fac_description'] ?? '');
         $capacity = intval($_POST['fac_capacity'] ?? 0);
         $is_active = isset($_POST['is_active']) ? 1 : 0;
+
         if ($fac_id > 0 && $name !== '') {
-            $stmt = $conn->prepare(
-                "UPDATE tbl_facility SET name = ?, description = ?, capacity = ?, is_active = ? WHERE id = ? AND society_id = ?"
-            );
-            $stmt->bind_param('ssiiii', $name, $description, $capacity, $is_active, $fac_id, $society_id);
+            $image_upload = handle_facility_image_upload($_FILES['fac_image'] ?? null);
+            if ($image_upload === false) {
+                $_SESSION['flash_error'] = 'Facility image upload failed. Please upload a JPG, PNG, or WEBP under 5MB.';
+                header('Location: facilities.php' . (!empty($_POST['current_filter']) ? '?filter=' . $_POST['current_filter'] : ''));
+                exit;
+            }
+
+            if ($image_upload !== null) {
+                // A new image was uploaded: fetch + delete the old file, then update with new name
+                $stmt = $conn->prepare("SELECT image FROM tbl_facility WHERE id = ? AND society_id = ?");
+                $stmt->bind_param('ii', $fac_id, $society_id);
+                $stmt->execute();
+                $old = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($old) {
+                    delete_facility_image($old['image']);
+                }
+
+                $stmt = $conn->prepare(
+                    "UPDATE tbl_facility SET name = ?, description = ?, capacity = ?, is_active = ?, image = ? WHERE id = ? AND society_id = ?"
+                );
+                $stmt->bind_param('ssiisii', $name, $description, $capacity, $is_active, $image_upload, $fac_id, $society_id);
+            } else {
+                // No new image chosen: keep the existing one
+                $stmt = $conn->prepare(
+                    "UPDATE tbl_facility SET name = ?, description = ?, capacity = ?, is_active = ? WHERE id = ? AND society_id = ?"
+                );
+                $stmt->bind_param('ssiiii', $name, $description, $capacity, $is_active, $fac_id, $society_id);
+            }
             $stmt->execute();
             $stmt->close();
             $_SESSION['flash_success'] = 'Facility updated.';
@@ -38,10 +131,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'delete_facility') {
         $fac_id = intval($_POST['fac_id'] ?? 0);
         if ($fac_id > 0) {
+            $stmt = $conn->prepare("SELECT image FROM tbl_facility WHERE id = ? AND society_id = ?");
+            $stmt->bind_param('ii', $fac_id, $society_id);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
             $stmt = $conn->prepare("DELETE FROM tbl_facility WHERE id = ? AND society_id = ?");
             $stmt->bind_param('ii', $fac_id, $society_id);
             $stmt->execute();
             $stmt->close();
+
+            if ($row) {
+                delete_facility_image($row['image']);
+            }
             $_SESSION['flash_success'] = 'Facility deleted.';
         }
     } elseif ($action === 'approve_booking') {
@@ -138,6 +241,12 @@ require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
 
+<?php if (!empty($_SESSION['flash_error'])): ?>
+    <div class="mb-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
+        <?php echo htmlspecialchars($_SESSION['flash_error']); unset($_SESSION['flash_error']); ?>
+    </div>
+<?php endif; ?>
+
 <div class="flex items-center justify-between mb-6">
     <div>
         <h1 class="text-xl font-bold text-slate-800">Facilities</h1>
@@ -186,6 +295,18 @@ require_once 'includes/sidebar.php';
     <div class="p-4 flex flex-wrap gap-4">
         <?php foreach (array_slice($facilities, 0, 3) as $fac): ?>
             <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all w-full md:w-[31%] lg:w-[23%] <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
+                <?php if (!empty($fac['image'])): ?>
+                    <div class="w-full h-32 bg-slate-100 overflow-hidden">
+                        <img src="<?php echo FACILITY_UPLOAD_URL . htmlspecialchars($fac['image']); ?>"
+                             alt="<?php echo htmlspecialchars($fac['name']); ?>"
+                             class="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                             onclick="openImageLightbox(this.src, '<?php echo htmlspecialchars(addslashes($fac['name'])); ?>')">
+                    </div>
+                <?php else: ?>
+                    <div class="w-full h-32 bg-slate-50 flex items-center justify-center text-slate-300">
+                        <i class="fa-solid fa-image text-2xl"></i>
+                    </div>
+                <?php endif; ?>
                 <div class="p-4">
                     <div class="flex items-start justify-between mb-2">
                         <h3 class="text-sm font-semibold text-slate-800"><?php echo htmlspecialchars($fac['name']); ?></h3>
@@ -205,7 +326,8 @@ require_once 'includes/sidebar.php';
                                 data-name="<?php echo htmlspecialchars($fac['name']); ?>"
                                 data-description="<?php echo htmlspecialchars($fac['description'] ?? ''); ?>"
                                 data-capacity="<?php echo $fac['capacity']; ?>"
-                                data-active="<?php echo $fac['is_active']; ?>">
+                                data-active="<?php echo $fac['is_active']; ?>"
+                                data-image="<?php echo htmlspecialchars($fac['image'] ?? ''); ?>">
                             <i class="fas fa-edit"></i>
                         </button>
                         <form method="POST" class="inline">
@@ -242,6 +364,7 @@ require_once 'includes/sidebar.php';
             <thead>
                 <tr class="border-b border-slate-100 bg-slate-50/60">
                     <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Sr No.</th>
+                    <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Image</th>
                     <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Name</th>
                     <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Description</th>
                     <th class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide px-5 py-3 text-left">Capacity</th>
@@ -251,11 +374,23 @@ require_once 'includes/sidebar.php';
             </thead>
             <tbody>
                 <?php if (empty($facilities)): ?>
-                    <tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 text-sm">No facilities found.</td></tr>
+                    <tr><td colspan="7" class="px-5 py-10 text-center text-slate-400 text-sm">No facilities found.</td></tr>
                 <?php else: ?>
                     <?php foreach ($facilities as $i => $fac): ?>
                     <tr class="border-b border-slate-50 hover:bg-slate-50/50 <?php echo !$fac['is_active'] ? 'opacity-60' : ''; ?>">
                         <td class="px-5 py-3 text-sm text-slate-500"><?php echo $i + 1; ?></td>
+                        <td class="px-5 py-3">
+                            <?php if (!empty($fac['image'])): ?>
+                                <img src="<?php echo FACILITY_UPLOAD_URL . htmlspecialchars($fac['image']); ?>"
+                                     alt="<?php echo htmlspecialchars($fac['name']); ?>"
+                                     class="w-12 h-12 rounded-lg object-cover border border-slate-200 cursor-pointer hover:opacity-80 transition-opacity"
+                                     onclick="openImageLightbox(this.src, '<?php echo htmlspecialchars(addslashes($fac['name'])); ?>')">
+                            <?php else: ?>
+                                <div class="w-12 h-12 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-300">
+                                    <i class="fa-solid fa-image text-sm"></i>
+                                </div>
+                            <?php endif; ?>
+                        </td>
                         <td class="px-5 py-3 text-sm text-slate-800 font-medium"><?php echo htmlspecialchars($fac['name']); ?></td>
                         <td class="px-5 py-3 text-sm text-slate-500 max-w-xs truncate"><?php echo htmlspecialchars($fac['description'] ?? '—'); ?></td>
                         <td class="px-5 py-3 text-sm text-slate-600">
@@ -275,7 +410,8 @@ require_once 'includes/sidebar.php';
                                         data-name="<?php echo htmlspecialchars($fac['name']); ?>"
                                         data-description="<?php echo htmlspecialchars($fac['description'] ?? ''); ?>"
                                         data-capacity="<?php echo $fac['capacity']; ?>"
-                                        data-active="<?php echo $fac['is_active']; ?>">
+                                        data-active="<?php echo $fac['is_active']; ?>"
+                                        data-image="<?php echo htmlspecialchars($fac['image'] ?? ''); ?>">
                                     <i class="fas fa-edit"></i>
                                 </button>
                                 <form method="POST" class="inline">
@@ -386,7 +522,7 @@ $fl = $filter_labels[$filter];
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="addFacilityModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
-<form method="POST" onsubmit="return showAdding(this)">
+<form method="POST" enctype="multipart/form-data" onsubmit="return showAdding(this)">
                 <input type="hidden" name="action" value="add_facility">
                 <input type="hidden" name="current_filter" value="<?php echo $filter; ?>">
                 <div class="modal-header border-b border-slate-100 px-5 py-3.5">
@@ -406,6 +542,11 @@ $fl = $filter_labels[$filter];
                         <label class="block text-xs font-semibold text-slate-600 mb-1">Capacity</label>
                         <input type="number" name="fac_capacity" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10" value="0">
                     </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Image</label>
+                        <input type="file" name="fac_image" accept=".jpg,.jpeg,.png,.webp" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
+                        <p class="text-[11px] text-slate-400 mt-1">JPG, PNG or WEBP, up to 5MB.</p>
+                    </div>
                 </div>
                 <div class="modal-footer border-t border-slate-100 px-5 py-3">
                     <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50" onclick="this.closest('[id]').classList.add('hidden')">Cancel</button>
@@ -420,7 +561,7 @@ $fl = $filter_labels[$filter];
 <div class="fixed inset-0 z-[9999] flex items-center justify-center hidden" id="editFacilityModal">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="this.parentElement.classList.add('hidden')"></div>
     <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4">
-<form method="POST" onsubmit="return showSaving(this)">
+<form method="POST" enctype="multipart/form-data" onsubmit="return showSaving(this)">
                 <input type="hidden" name="action" value="edit_facility">
                 <input type="hidden" name="fac_id" id="edit_fac_id">
                 <input type="hidden" name="current_filter" value="facilities">
@@ -441,6 +582,14 @@ $fl = $filter_labels[$filter];
                         <label class="block text-xs font-semibold text-slate-600 mb-1">Capacity</label>
                         <input type="number" name="fac_capacity" id="edit_fac_capacity" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
                     </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Current Image</label>
+                        <div id="edit_fac_current_image_wrap" class="mb-2 hidden">
+                            <img id="edit_fac_current_image" src="" alt="" class="w-20 h-20 rounded-lg object-cover border border-slate-200">
+                        </div>
+                        <input type="file" name="fac_image" accept=".jpg,.jpeg,.png,.webp" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10">
+                        <p class="text-[11px] text-slate-400 mt-1">Leave empty to keep the current image. JPG, PNG or WEBP, up to 5MB.</p>
+                    </div>
                     <div class="flex items-center gap-2">
                         <input type="checkbox" name="is_active" id="edit_fac_active" class="rounded border-slate-300 text-indigo-500 focus:ring-indigo-500" value="1">
                         <label for="edit_fac_active" class="text-sm text-slate-600">Active</label>
@@ -456,8 +605,21 @@ $fl = $filter_labels[$filter];
     </div>
 </div>
 
+<div class="fixed inset-0 z-[10000] flex items-center justify-center hidden" id="imageLightbox" onclick="closeImageLightbox()">
+    <div class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm"></div>
+    <div class="relative max-w-3xl max-h-[85vh] mx-4">
+        <button type="button" onclick="closeImageLightbox()" class="absolute -top-10 right-0 text-white/80 hover:text-white text-2xl">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+        <img id="lightbox_image" src="" alt="" class="max-w-full max-h-[85vh] rounded-xl shadow-2xl object-contain">
+        <p id="lightbox_caption" class="text-center text-white/90 text-sm mt-3"></p>
+    </div>
+</div>
+
 <?php require_once 'includes/footer.php'; ?>
 <script>
+const FACILITY_UPLOAD_URL = <?php echo json_encode(FACILITY_UPLOAD_URL); ?>;
+
 $(document).ready(function() {
     $('.edit-facility').on('click', function() {
         $('#edit_fac_id').val($(this).data('id'));
@@ -465,8 +627,34 @@ $(document).ready(function() {
         $('#edit_fac_description').val($(this).data('description'));
         $('#edit_fac_capacity').val($(this).data('capacity'));
         $('#edit_fac_active').prop('checked', $(this).data('active') == 1);
+
+        const image = $(this).data('image');
+        if (image) {
+            $('#edit_fac_current_image').attr('src', FACILITY_UPLOAD_URL + image);
+            $('#edit_fac_current_image_wrap').removeClass('hidden');
+        } else {
+            $('#edit_fac_current_image_wrap').addClass('hidden');
+        }
+
         $('#editFacilityModal').removeClass('hidden');
     });
+});
+
+function openImageLightbox(src, caption) {
+    document.getElementById('lightbox_image').src = src;
+    document.getElementById('lightbox_caption').textContent = caption || '';
+    document.getElementById('imageLightbox').classList.remove('hidden');
+}
+
+function closeImageLightbox() {
+    document.getElementById('imageLightbox').classList.add('hidden');
+    document.getElementById('lightbox_image').src = '';
+}
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+        closeImageLightbox();
+    }
 });
 
 function showAdding(form) {

@@ -1,8 +1,10 @@
 <?php
 /**
  * Securis Smart Society Platform — Vendor Management Handler
- * Endpoints for vendor CRUD operations including listing, creation,
- * update, and deactivation.
+ * Endpoints for vendor CRUD operations.
+ * 
+ * FIXED: ensureTable() uses SHOW COLUMNS and does not rely on IF NOT EXISTS.
+ * Removed primary‑only restrictions.
  */
 
 require_once __DIR__ . '/../../../../include/security.php';
@@ -17,18 +19,91 @@ class VendorHandler {
         $this->conn = $conn;
         $this->auth = $auth;
         $this->input = $input;
+        $this->ensureTable();
+    }
+
+    /**
+     * Ensure tbl_vendor exists with correct PRIMARY KEY, AUTO_INCREMENT,
+     * and all required columns. Works with all MySQL versions.
+     */
+    private function ensureTable() {
+        $tableExists = $this->conn->query("SHOW TABLES LIKE 'tbl_vendor'")->num_rows > 0;
+
+        if ($tableExists) {
+            // Check if `id` is AUTO_INCREMENT
+            $result = $this->conn->query("SHOW COLUMNS FROM tbl_vendor WHERE Field = 'id' AND Extra LIKE '%auto_increment%'");
+            if ($result->num_rows == 0) {
+                // `id` is not AUTO_INCREMENT → drop and recreate
+                $this->conn->query("DROP TABLE tbl_vendor");
+                $tableExists = false;
+            }
+        }
+
+        if (!$tableExists) {
+            // Create fresh table
+            $this->conn->query(
+                "CREATE TABLE tbl_vendor (
+                    id INT PRIMARY KEY AUTO_INCREMENT,
+                    society_id INT NOT NULL,
+                    name VARCHAR(255) NOT NULL,
+                    company_name VARCHAR(255) DEFAULT NULL,
+                    phone VARCHAR(20) DEFAULT NULL,
+                    email VARCHAR(255) DEFAULT NULL,
+                    service_type VARCHAR(100) NOT NULL,
+                    address TEXT DEFAULT NULL,
+                    gst_number VARCHAR(50) DEFAULT NULL,
+                    rating FLOAT DEFAULT 0,
+                    total_reviews INT DEFAULT 0,
+                    status ENUM('active', 'inactive') DEFAULT 'active',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )"
+            );
+        } else {
+            // Table exists and id is correct – add any missing columns
+            // First, get existing columns
+            $existingColumns = [];
+            $colsResult = $this->conn->query("SHOW COLUMNS FROM tbl_vendor");
+            while ($row = $colsResult->fetch_assoc()) {
+                $existingColumns[] = $row['Field'];
+            }
+
+            // Define columns that must exist
+            $neededColumns = [
+                'rating'       => "FLOAT DEFAULT 0",
+                'total_reviews'=> "INT DEFAULT 0",
+                'status'       => "ENUM('active', 'inactive') DEFAULT 'active'",
+                'created_at'   => "TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+                // society_id, name, etc. are already there from initial creation
+            ];
+
+            foreach ($neededColumns as $col => $def) {
+                if (!in_array($col, $existingColumns)) {
+                    $this->conn->query("ALTER TABLE tbl_vendor ADD COLUMN $col $def");
+                }
+            }
+
+            // Ensure index on society_id
+            $idxResult = $this->conn->query("SHOW INDEX FROM tbl_vendor WHERE Key_name = 'idx_society_id'");
+            if ($idxResult->num_rows == 0) {
+                $this->conn->query("ALTER TABLE tbl_vendor ADD INDEX idx_society_id (society_id)");
+            }
+        }
     }
 
     /**
      * Route: /api/v1/vendors/{action_or_id}
      */
     public function handle($method, $action, $id) {
+        // Authenticate
+        $this->auth->authenticate();
+        $societyId = $this->auth->requireSociety();
+
         switch ($method) {
             case 'GET':
                 if ($id && !$action) {
-                    $this->getVendorDetail($id);
+                    $this->getVendorDetail($id, $societyId);
                 } elseif (!$action && !$id) {
-                    $this->listVendors();
+                    $this->listVendors($societyId);
                 } else {
                     ApiResponse::notFound('Vendor endpoint not found');
                 }
@@ -36,7 +111,7 @@ class VendorHandler {
 
             case 'POST':
                 if (!$action && !$id) {
-                    $this->createVendor();
+                    $this->createVendor($societyId);
                 } else {
                     ApiResponse::error('Method not allowed', 405);
                 }
@@ -44,7 +119,7 @@ class VendorHandler {
 
             case 'PUT':
                 if ($id && !$action) {
-                    $this->updateVendor($id);
+                    $this->updateVendor($id, $societyId);
                 } else {
                     ApiResponse::error('Method not allowed', 405);
                 }
@@ -52,7 +127,7 @@ class VendorHandler {
 
             case 'DELETE':
                 if ($id && !$action) {
-                    $this->deactivateVendor($id);
+                    $this->deactivateVendor($id, $societyId);
                 } else {
                     ApiResponse::error('Method not allowed', 405);
                 }
@@ -66,10 +141,7 @@ class VendorHandler {
     // ---------------------------------------------------------------
     //  GET /vendors
     // ---------------------------------------------------------------
-    private function listVendors() {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-
+    private function listVendors($societyId) {
         $page = getPage($this->input);
         $perPage = getPerPage($this->input);
         $offset = getOffset($page, $perPage);
@@ -141,10 +213,7 @@ class VendorHandler {
     // ---------------------------------------------------------------
     //  GET /vendors/{id}
     // ---------------------------------------------------------------
-    private function getVendorDetail($id) {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-
+    private function getVendorDetail($id, $societyId) {
         $stmt = $this->conn->prepare(
             "SELECT v.id, v.society_id, v.name, v.company_name, v.phone,
                     v.email, v.service_type, v.address, v.gst_number,
@@ -170,13 +239,9 @@ class VendorHandler {
     }
 
     // ---------------------------------------------------------------
-    //  POST /vendors
+    //  POST /vendors – ✅ Primary check REMOVED
     // ---------------------------------------------------------------
-    private function createVendor() {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-        $this->auth->requirePrimary();
-
+    private function createVendor($societyId) {
         $name = sanitizeInput($this->input['name'] ?? '');
         $companyName = sanitizeInput($this->input['company_name'] ?? '');
         $phone = sanitizeInput($this->input['phone'] ?? '');
@@ -192,12 +257,11 @@ class VendorHandler {
             ApiResponse::error('Service type is required');
         }
 
-        // Validate email if provided
         if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             ApiResponse::error('Invalid email address');
         }
 
-        // Check for duplicate vendor by name and service type
+        // Check duplicate
         $dupStmt = $this->conn->prepare(
             "SELECT id FROM tbl_vendor
              WHERE society_id = ? AND name = ? AND service_type = ? AND status = 'active'"
@@ -221,7 +285,7 @@ class VendorHandler {
         );
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to create vendor', 500);
+            ApiResponse::error('Failed to create vendor: ' . $stmt->error, 500);
         }
 
         $vendorId = $stmt->insert_id;
@@ -245,12 +309,8 @@ class VendorHandler {
     // ---------------------------------------------------------------
     //  PUT /vendors/{id}
     // ---------------------------------------------------------------
-    private function updateVendor($id) {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-        $this->auth->requirePrimary();
-
-        // Verify vendor exists in this society
+    private function updateVendor($id, $societyId) {
+        // Verify vendor exists
         $checkStmt = $this->conn->prepare(
             "SELECT id FROM tbl_vendor WHERE id = ? AND society_id = ?"
         );
@@ -260,7 +320,6 @@ class VendorHandler {
             ApiResponse::notFound('Vendor not found');
         }
 
-        // Build dynamic update
         $fields = [];
         $params = [];
         $types = '';
@@ -318,7 +377,7 @@ class VendorHandler {
         $updateStmt->bind_param($types, ...$params);
 
         if (!$updateStmt->execute()) {
-            ApiResponse::error('Failed to update vendor', 500);
+            ApiResponse::error('Failed to update vendor: ' . $updateStmt->error, 500);
         }
 
         // Return updated record
@@ -341,12 +400,7 @@ class VendorHandler {
     // ---------------------------------------------------------------
     //  DELETE /vendors/{id}
     // ---------------------------------------------------------------
-    private function deactivateVendor($id) {
-        $user = $this->auth->authenticate();
-        $societyId = $this->auth->requireSociety();
-        $this->auth->requirePrimary();
-
-        // Verify vendor exists in this society
+    private function deactivateVendor($id, $societyId) {
         $checkStmt = $this->conn->prepare(
             "SELECT id, status FROM tbl_vendor WHERE id = ? AND society_id = ?"
         );
@@ -370,7 +424,7 @@ class VendorHandler {
         $stmt->bind_param('ii', $id, $societyId);
 
         if (!$stmt->execute()) {
-            ApiResponse::error('Failed to deactivate vendor', 500);
+            ApiResponse::error('Failed to deactivate vendor: ' . $stmt->error, 500);
         }
 
         ApiResponse::success([

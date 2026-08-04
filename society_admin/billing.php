@@ -454,9 +454,9 @@ require_once 'includes/sidebar.php';
                         <label class="block text-xs font-semibold text-slate-600 mb-1.5">Frequency</label>
                         <select name="frequency" class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10 shadow-inner">
                             <option value="monthly">Monthly</option>
-                            <option value="quarterly">Quarterly</option>
+                            <!-- <option value="quarterly">Quarterly</option> -->
                             <option value="yearly">Yearly</option>
-                            <option value="one_time">One Time</option>
+                            <!-- <option value="one_time">One Time</option> -->
                         </select>
                     </div>
                 </div>

@@ -6,8 +6,10 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(admin|society_admin)/([a-zA-Z0-9_-]+)$ $1/$2.php [QSA,L]
 
+
 # API routing
 RewriteRule ^api/v1/(.*)$ api/v1/router.php [QSA,L]
+RewriteRule ^(.*)$ index.php [L]   
 
 # Security headers
 <IfModule mod_headers.c>

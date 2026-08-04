@@ -90,6 +90,8 @@ class SocietyHandler {
     private function getDetails($societyId) {
         $user = $this->auth->authenticate();
         $userSocietyId = $this->auth->getSocietyId();
+
+        
         if (!$userSocietyId || $userSocietyId !== (int)$societyId) {
             ApiResponse::forbidden('You are not a member of this society');
         }
@@ -248,14 +250,27 @@ class SocietyHandler {
         $user = $this->auth->authenticate();
         $societyId = $this->auth->requireSociety();
 
-        $stmt = $this->conn->prepare(
-            "SELECT f.id, f.flat_number, f.floor, f.type, f.status,
-                    t.name AS tower_name
-             FROM tbl_flat f
-             JOIN tbl_tower t ON t.id = f.tower_id
-             WHERE t.society_id = ?
-             ORDER BY t.name, f.flat_number"
-        );
+        $stmt = $this->conn->prepare("
+SELECT
+    f.id,
+    f.flat_number,
+    f.floor,
+    f.type,
+    f.status,
+    t.name AS tower_name
+FROM tbl_flat f
+INNER JOIN tbl_tower t ON t.id = f.tower_id
+WHERE t.society_id = ?
+AND NOT EXISTS (
+    SELECT 1
+    FROM tbl_resident r
+    WHERE r.flat_id = f.id
+      AND r.status IN ('pending','approved')
+)
+ORDER BY t.name, f.flat_number
+");
+
+
         $stmt->bind_param('i', $societyId);
         $stmt->execute();
         $result = $stmt->get_result();
@@ -405,6 +420,22 @@ class SocietyHandler {
         if ($flatStmt->get_result()->num_rows === 0) {
             ApiResponse::error('Flat does not belong to this society');
         }
+        $flatAssignedStmt = $this->conn->prepare("
+SELECT id
+FROM tbl_resident
+WHERE flat_id = ?
+AND status IN ('pending','approved')
+LIMIT 1
+");
+
+$flatAssignedStmt->bind_param("i", $flatId);
+$flatAssignedStmt->execute();
+
+if ($flatAssignedStmt->get_result()->num_rows > 0) {
+    ApiResponse::error(
+        "This flat has already been assigned to another resident."
+    );
+}
 
         $existStmt = $this->conn->prepare(
             "SELECT id, status FROM tbl_resident

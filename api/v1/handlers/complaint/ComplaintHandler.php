@@ -30,15 +30,27 @@ class ComplaintHandler {
                 $this->handleCategories($method, $id);
                 return;
             }
-
             switch ($method) {
-                case 'GET':
-                    if ($id) {
-                        $this->getComplaint($id);
-                    } else {
-                        $this->listComplaints();
-                    }
-                    break;
+
+            case 'GET':
+
+    if ($action === 'analytics') {
+
+        $this->complaintAnalytics();
+
+    }
+    elseif ($id) {
+
+        $this->getComplaint($id);
+
+    }
+    else {
+
+        $this->listComplaints();
+
+    }
+
+    break;
 
                 case 'POST':
                     $this->createComplaint();
@@ -418,6 +430,163 @@ class ComplaintHandler {
         $this->fetchAndRespond($id, 'Complaint reopened successfully');
     }
 
+
+
+    private function complaintAnalytics()
+{
+    try {
+
+        $summary = [];
+
+        // Total Complaints
+        $res = $this->conn->query("
+            SELECT COUNT(*) AS total
+            FROM tbl_complaint
+            WHERE society_id = {$this->societyId}
+        ");
+
+        $summary['total'] = (int)$res->fetch_assoc()['total'];
+
+        // Open Complaints
+        $res = $this->conn->query("
+            SELECT COUNT(*) AS total
+            FROM tbl_complaint
+            WHERE society_id = {$this->societyId}
+            AND status NOT IN ('resolved','closed')
+        ");
+
+        $summary['open'] = (int)$res->fetch_assoc()['total'];
+
+        // Resolved Complaints
+        $res = $this->conn->query("
+            SELECT COUNT(*) AS total
+            FROM tbl_complaint
+            WHERE society_id = {$this->societyId}
+            AND status IN ('resolved','closed')
+        ");
+
+        $summary['resolved'] = (int)$res->fetch_assoc()['total'];
+
+        // Overdue Complaints
+       $res = $this->conn->query("
+SELECT COUNT(*) AS total
+FROM tbl_complaint
+WHERE society_id = {$this->societyId}
+AND status NOT IN ('resolved','closed')
+AND DATE_ADD(created_at, INTERVAL sla_hours HOUR) < NOW()
+");
+
+$summary['overdue'] = (int)$res->fetch_assoc()['total'];
+
+        // Average Resolution Hours
+        $res = $this->conn->query("
+            SELECT AVG(TIMESTAMPDIFF(HOUR, created_at, resolved_at)) AS avg_hours
+            FROM tbl_complaint
+            WHERE society_id = {$this->societyId}
+            AND resolved_at IS NOT NULL
+        ");
+
+        $row = $res->fetch_assoc();
+
+        $summary['avg_resolution_hours'] = $row['avg_hours']
+            ? round($row['avg_hours'])
+            : 0;
+
+        // SLA %
+        $res = $this->conn->query("
+            SELECT
+                COUNT(*) AS total,
+                SUM(
+                    CASE
+                        WHEN resolved_at <= DATE_ADD(created_at, INTERVAL sla_hours HOUR)
+                        THEN 1
+                        ELSE 0
+                    END
+                ) AS met
+            FROM tbl_complaint
+            WHERE society_id = {$this->societyId}
+            AND resolved_at IS NOT NULL
+        ");
+
+        $row = $res->fetch_assoc();
+
+        $summary['sla_met_percent'] =
+            ($row['total'] > 0)
+                ? round(($row['met'] / $row['total']) * 100)
+                : 0;
+
+        // ================= CATEGORY =================
+
+        $category = [];
+
+        $res = $this->conn->query("
+            SELECT
+                cc.id,
+                cc.name,
+                COUNT(c.id) AS total
+            FROM tbl_complaint_category cc
+
+            LEFT JOIN tbl_complaint c
+                ON c.category_id = cc.id
+                AND c.society_id = {$this->societyId}
+
+            GROUP BY cc.id
+            ORDER BY total DESC
+        ");
+
+        while ($row = $res->fetch_assoc()) {
+
+            $category[] = [
+                "id" => (int)$row["id"],
+                "name" => $row["name"],
+                "count" => (int)$row["total"]
+            ];
+        }
+
+        // ================= MONTHLY TREND =================
+
+        $monthlyTrend = [];
+
+       $res = $this->conn->query("
+SELECT
+    YEAR(created_at) AS year,
+    MONTH(created_at) AS month_no,
+    DATE_FORMAT(MIN(created_at), '%b') AS month,
+    COUNT(*) AS opened,
+    SUM(
+        CASE
+            WHEN status IN ('resolved','closed')
+            THEN 1
+            ELSE 0
+        END
+    ) AS resolved
+FROM tbl_complaint
+WHERE society_id = {$this->societyId}
+GROUP BY YEAR(created_at), MONTH(created_at)
+ORDER BY YEAR(created_at), MONTH(created_at)
+");
+
+        while ($row = $res->fetch_assoc()) {
+
+            $monthlyTrend[] = [
+                "month" => $row["month"],
+                "opened" => (int)$row["opened"],
+                "resolved" => (int)$row["resolved"]
+            ];
+        }
+
+        ApiResponse::success([
+            "summary" => $summary,
+            "category" => $category,
+            "monthly_trend" => $monthlyTrend
+        ], "Complaint analytics");
+
+    } catch (Exception $e) {
+
+        ApiResponse::error($e->getMessage(), 500);
+
+    }
+}
     // ─── Category endpoints ─────────────────────────────────────────────
 
     private function handleCategories($method, $id) {

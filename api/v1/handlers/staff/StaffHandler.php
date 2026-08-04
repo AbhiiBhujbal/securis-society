@@ -110,14 +110,17 @@ class StaffHandler {
                         $this->listStaff();
                     }
                     break;
+case 'POST':
+    if ($action === 'register') {
+        $this->registerStaff();
 
-                case 'POST':
-                    if ($action === 'register') {
-                        $this->registerStaff();
-                    } else {
-                        $this->createStaff();
-                    }
-                    break;
+    } elseif ($action === 'attendance') {
+        $this->markAttendance();
+
+    } else {
+        $this->createStaff();
+    }
+    break;
 
                 case 'PUT':
                     if (!$id) {
@@ -202,11 +205,39 @@ class StaffHandler {
     private function registerStaff() {
         try {
             $societyId = $this->auth->requireSociety();
+            $flatId = $this->auth->getFlatId();
 
             $name = trim($this->input['name'] ?? '');
             $phone = trim($this->input['phone'] ?? '');
             $staffType = trim($this->input['staff_type'] ?? 'maid');
-            $photo = trim($this->input['photo'] ?? '');
+           $photo = '';
+
+if (
+    isset($_FILES['photo']) &&
+    $_FILES['photo']['error'] === UPLOAD_ERR_OK
+) {
+
+    $uploadDir = $_SERVER['DOCUMENT_ROOT'] . '/community/uploads/staff/';
+
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0777, true);
+    }
+
+    $extension = pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION);
+
+    $fileName = uniqid('staff_') . '.' . $extension;
+
+    if (!move_uploaded_file(
+    $_FILES['photo']['tmp_name'],
+    $uploadDir . $fileName
+)) {
+    ApiResponse::error(
+        'Failed to upload photo. Check folder permissions.',
+        500
+    );
+}
+    $photo = '/community/uploads/staff/' . $fileName;
+}
 
             if ($name === '') {
                 ApiResponse::error('Missing field: name', 400);
@@ -217,11 +248,38 @@ class StaffHandler {
 
             // INSERT does NOT include updated_at – only created_at
             $stmt = $this->conn->prepare(
-                "INSERT INTO tbl_domestic_staff (society_id, name, phone, staff_type, photo, status, created_at)
-                 VALUES (?, ?, ?, ?, ?, 'active', NOW())"
+                "INSERT INTO tbl_domestic_staff
+(
+society_id,
+flat_id,
+name,
+phone,
+staff_type,
+photo,
+status,
+created_at
+)
+VALUES
+(
+?,
+?,
+?,
+?,
+?,
+?,
+'active',
+NOW()
+)"
             );
-            $stmt->bind_param('issss', $societyId, $name, $phone, $staffType, $photo);
-
+            $stmt->bind_param(
+    "iissss",
+    $societyId,
+    $flatId,
+    $name,
+    $phone,
+    $staffType,
+    $photo
+);
             if (!$stmt->execute()) {
                 ApiResponse::error('Failed to register staff: ' . $stmt->error, 500);
             }
@@ -251,6 +309,159 @@ class StaffHandler {
         $this->registerStaff();
     }
 
+
+    // ----------------------------------------------------------------------
+// POST /staff/attendance – Mark Staff Attendance
+// ----------------------------------------------------------------------
+private function markAttendance()
+{
+    try {
+
+        $societyId = $this->auth->requireSociety();
+        
+        $markedBy  = $this->auth->getUserId();
+
+        $staffId = intval($this->input['staff_id'] ?? 0);
+        $attendanceDate = trim($this->input['attendance_date'] ?? date('Y-m-d'));
+        $status = trim($this->input['status'] ?? '');
+    
+
+        if ($staffId <= 0) {
+            ApiResponse::error('Staff ID is required', 400);
+        }
+
+        if (!in_array($status, ['present', 'absent', 'half_day', 'leave'])) {
+            ApiResponse::error(
+                'Status must be present, absent, half_day or leave',
+                400
+            );
+        }
+
+        // Check whether staff exists
+     $check = $this->conn->prepare(
+    "SELECT id, flat_id
+     FROM tbl_domestic_staff
+     WHERE id = ?
+     AND society_id = ?"
+);
+
+$check->bind_param("ii", $staffId, $societyId);
+$check->execute();
+
+$result = $check->get_result();
+
+if ($result->num_rows == 0) {
+    ApiResponse::notFound('Staff member not found');
+}
+
+$staff = $result->fetch_assoc();
+$flatId = (int)$staff['flat_id'];
+
+
+        // Check attendance already exists
+        $exists = $this->conn->prepare(
+            "SELECT id
+             FROM tbl_staff_attendance
+             WHERE staff_id = ?
+             AND attendance_date = ?"
+        );
+
+        $exists->bind_param(
+            "is",
+            $staffId,
+            $attendanceDate
+        );
+
+        $exists->execute();
+
+        $result = $exists->get_result();
+
+        if ($row = $result->fetch_assoc()) {
+
+            // Update existing attendance
+
+            $update = $this->conn->prepare(
+                "UPDATE tbl_staff_attendance
+SET status = ?,
+    marked_by = ?
+WHERE id = ?"
+            );
+
+           $update->bind_param(
+    "sii",
+    $status,
+    $markedBy,
+    $row['id']
+);
+
+            $update->execute();
+
+            ApiResponse::success(
+                [
+                    'attendance_id' => $row['id'],
+                    'staff_id' => $staffId,
+                    'attendance_date' => $attendanceDate,
+                    'status' => $status,
+                    'remarks' => $remarks
+                ],
+                'Attendance updated successfully'
+            );
+
+        } else {
+
+            // Insert new attendance
+
+            $insert = $this->conn->prepare(
+                "INSERT INTO tbl_staff_attendance
+(
+    staff_id,
+    flat_id,
+    attendance_date,
+    check_in_time,
+    check_out_time,
+    status,
+    marked_by,
+    created_at
+)
+VALUES
+(
+    ?, ?, ?, NULL, NULL, ?, ?, NOW()
+)"
+            );
+
+            $insert->bind_param(
+    "iissi",
+    $staffId,
+    $flatId,
+    $attendanceDate,
+    $status,
+    $markedBy
+);
+            $insert->execute();
+
+            ApiResponse::created(
+    [
+        'attendance_id' => $insert->insert_id,
+        'staff_id' => $staffId,
+        'flat_id' => $flatId,
+        'attendance_date' => $attendanceDate,
+        'status' => $status
+    ],
+                'Attendance marked successfully'
+            );
+        }
+
+    } catch (Exception $e) {
+
+        ApiResponse::error(
+            'Failed to mark attendance: ' . $e->getMessage(),
+            500
+        );
+
+    }
+}
+
+
     // ----------------------------------------------------------------------
     //  PUT /staff/{id} – Update an existing staff member
     // ----------------------------------------------------------------------
@@ -261,6 +472,7 @@ class StaffHandler {
             }
 
             $societyId = $this->auth->requireSociety();
+            
 
             // Check if staff exists and belongs to this society
             $checkSql = "SELECT id FROM tbl_domestic_staff WHERE id = ? AND society_id = ?";

@@ -505,11 +505,26 @@ class MaintenanceHandler {
             ApiResponse::error('This bill is already fully paid');
         }
 
-        // Get resident_id for the current user
-        $residentId = $this->auth->getResidentId();
-        if (!$residentId) {
-            ApiResponse::error('No resident record found for your account');
-        }
+       // Get approved resident of the bill's flat
+$stmt = $this->conn->prepare(
+    "SELECT id
+     FROM tbl_resident
+     WHERE flat_id = ?
+     AND status = 'approved'
+     LIMIT 1"
+);
+
+$stmt->bind_param("i", $bill['flat_id']);
+$stmt->execute();
+
+$residentResult = $stmt->get_result();
+
+if ($residentResult->num_rows == 0) {
+    ApiResponse::error("No approved resident found for this flat");
+}
+
+$resident = $residentResult->fetch_assoc();
+$residentId = (int)$resident['id'];
 
         // Calculate total already paid
         $stmt = $this->conn->prepare(
