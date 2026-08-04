@@ -1,0 +1,1 @@
+sudo php -r 'require "/var/www/securisglobal/community/include/dbconfig.php"; $conn->query("ALTER TABLE tbl_rate_limit MODIFY id INT NOT NULL AUTO_INCREMENT"); $conn->query("ALTER TABLE tbl_rate_limit ADD PRIMARY KEY (id)"); echo $conn->error ?: "SUCCESS\n";'
