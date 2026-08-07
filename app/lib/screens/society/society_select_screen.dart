@@ -9,7 +9,12 @@ import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
 
 class SocietySelectScreen extends StatefulWidget {
-  const SocietySelectScreen({super.key});
+  final bool fromSwitchFlat;
+
+  const SocietySelectScreen({
+    super.key,
+    this.fromSwitchFlat = false,
+  });
 
   @override
   State<SocietySelectScreen> createState() => _SocietySelectScreenState();
@@ -26,13 +31,17 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      controller.fetchSocieties();
+      controller.fetchSocieties(
+        autoSelect: !widget.fromSwitchFlat,
+      );
     });
 
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 5),
           (timer) {
-        controller.fetchSocieties();
+        controller.fetchSocieties(
+          autoSelect: !widget.fromSwitchFlat,
+        );
       },
     );
   }
@@ -230,43 +239,49 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
                                 '${flat['tower_name'] ?? ''} - ${flat['flat_number'] ?? ''}';
 
                             return Obx(() => ChoiceChip(
-                                  label: Text(label),
-                                  selected:
-                                      controller.selectedFlatId.value == flatId,
-                                  onSelected: (selected) {
-                                    controller.selectedFlatId.value =
-                                        selected ? flatId : null;
-                                  },
-                                  selectedColor: AppColors.primaryLight,
-                                  labelStyle: TextStyle(
-                                    color:
-                                        controller.selectedFlatId.value == flatId
-                                            ? AppColors.primary
-                                            : AppColors.textPrimary,
-                                    fontWeight:
-                                        controller.selectedFlatId.value == flatId
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                  ),
-                                ));
+                              label: Text(label),
+                              selected:
+                              controller.selectedFlatId.value == flatId,
+                              onSelected: (selected) {
+                                controller.selectedFlatId.value =
+                                selected ? flatId : null;
+                              },
+                              selectedColor: AppColors.primaryLight,
+                              labelStyle: TextStyle(
+                                color:
+                                controller.selectedFlatId.value == flatId
+                                    ? AppColors.primary
+                                    : AppColors.textPrimary,
+                                fontWeight:
+                                controller.selectedFlatId.value == flatId
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ));
                           }).toList(),
                         ),
                         const SizedBox(height: 16),
 
                         // Join button
                         Obx(() => CustomButton(
-                              text: 'Join Society',
-                              isLoading: controller.isLoading.value,
-                              icon: Icons.check_circle_outline,
-                              onPressed: controller.selectedFlatId.value == null
-                                  ? null
-                                  : () {
-                                      controller.joinSociety(
-                                        inviteCodeCtrl.text.trim(),
-                                        controller.selectedFlatId.value!,
-                                      );
-                                    },
-                            )),
+                          text: 'Join Society',
+                          isLoading: controller.isLoading.value,
+                          icon: Icons.check_circle_outline,
+                          onPressed: controller.selectedFlatId.value == null
+                              ? null
+                              : () {
+                            controller.joinSociety(
+                              inviteCodeCtrl.text.trim(),
+                              controller.selectedFlatId.value!,
+                            );
+
+                            if (widget.fromSwitchFlat) {
+                              Get.offNamed('/switch-flat');
+                            } else {
+                              controller.fetchSocieties();
+                            }
+                          },
+                        )),
                       ],
                     );
                   }),
@@ -338,7 +353,7 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
     final flatNumber = society['flat_number'] ?? '';
     final towerName = society['tower_name'] ?? '';
     final flatDisplay =
-        towerName.isNotEmpty ? '$towerName - $flatNumber' : flatNumber;
+    towerName.isNotEmpty ? '$towerName - $flatNumber' : flatNumber;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -399,7 +414,7 @@ class _SocietySelectScreenState extends State<SocietySelectScreen> {
               // Status badge
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppHelpers.getStatusBgColor(status),
                   borderRadius: BorderRadius.circular(20),

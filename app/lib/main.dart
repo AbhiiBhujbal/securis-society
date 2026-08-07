@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:xrda3_society/screens/switchFlat/switch_flat_screen.dart';
 import 'controllers/marketplace_controller.dart';
 import 'services/notification_service.dart';
 import 'utils/app_theme.dart';
@@ -190,7 +191,7 @@ class SecurisApp extends StatelessWidget {
         GetPage(name: '/staff', page: () => StaffListScreen()),
         GetPage(name: '/staff/detail', page: () => StaffDetailScreen(staff: Get.arguments)),
         GetPage(name: '/staff/register', page: () => RegisterStaffScreen()),
-        GetPage(name: '/staff/attendance', page: () => StaffAttendanceScreen(staff: Get.arguments)),
+        // GetPage(name: '/staff/attendance', page: () => StaffAttendanceScreen(staff: Get.arguments)),
         GetPage(name: '/parking', page: () => ParkingScreen()),
         GetPage(name: '/parking/book', page: () => BookParkingScreen()),
         GetPage(name: '/parking/report-violation', page: () => ReportViolationScreen()),
@@ -236,6 +237,7 @@ class SecurisApp extends StatelessWidget {
         GetPage(name: '/facilities/my-bookings', page: () => MyBookingsScreen()),
         // Tuya Smart Lock routes
         GetPage(name: '/smart-locks', page: () => TuyaDevicesScreen()),
+        // GetPage(name: '/smart-locks', page: () => LoginScreen()), // here  change the class
         GetPage(name: '/smart-lock-control', page: () {
           final args = Get.arguments as Map<String, dynamic>;
           return SmartLockScreen(
@@ -246,7 +248,9 @@ class SecurisApp extends StatelessWidget {
           );
         }),
         GetPage(name: '/pair-device', page: () {
+
           final homeId = Get.arguments as int;
+          print("Home id :$homeId");
           return DevicePairingScreen(homeId: homeId);
         }),
         // Lock Management V2 routes
@@ -254,7 +258,9 @@ class SecurisApp extends StatelessWidget {
         GetPage(name: '/grant-access', page: () => const GrantAccessScreen()),
         GetPage(name: '/link-lock', page: () => const LinkLockScreen()),
         GetPage(name: '/manual-log', page: () => const ManualLogScreen()),
-      ],
+
+        // Switch Flat
+        GetPage(name: '/switch-flat',page: () => const SwitchFlatScreen())],
     );
   }
 }

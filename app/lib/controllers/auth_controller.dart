@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:http/http.dart' hide Response;
 import 'package:image_picker/image_picker.dart';
 import '../api/api_client.dart';
 import '../services/notification_service.dart';
 import '../utils/constants.dart';
 import '../utils/helpers.dart';
+import 'home_controller.dart';
 
 class AuthController extends GetxController {
   final isLoading = false.obs;
@@ -23,7 +25,7 @@ class AuthController extends GetxController {
   final societies = <Map<String, dynamic>>[].obs;
   final flats = <Map<String, dynamic>>[].obs;
   final selectedFlatId = Rxn<int>();
-
+  final myFlats = <Map<String, dynamic>>[].obs;
   // ─── Send OTP ─────────────────────────────────────────────
   // MVP: Skip actual Firebase OTP, just call API to ensure user exists
   Future<void> sendOtp(String phoneNumber) async {
@@ -99,19 +101,18 @@ class AuthController extends GetxController {
       }
 
       // Navigate based on user state
-      final bool isNewUser = data['is_new_user'] ?? false;
+      // Navigate based on society assignment
       final bool hasSociety = data['has_society'] ?? false;
+      if (hasSociety && data['society'] != null) {
+        ApiClient.saveSocietyData(data['society']);
+      }
 
-      if (isNewUser) {
-        Get.offAllNamed('/profile-setup');
-      } else if (!hasSociety) {
-        Get.offAllNamed('/society-select');
-      } else {
-        // Save society data if present
-        if (data['society'] != null) {
-          ApiClient.saveSocietyData(data['society']);
-        }
+      if (hasSociety) {
+        // Flat already assigned
         Get.offAllNamed('/home');
+      } else {
+        // No flat assigned
+        Get.offAllNamed('/profile-setup');
       }
     } else {
       AppHelpers.showError(response['message'] ?? 'Verification failed');
@@ -153,7 +154,8 @@ class AuthController extends GetxController {
   }
 
   // ─── Fetch Societies ──────────────────────────────────────
-  Future<void> fetchSocieties() async {
+  Future<void> fetchSocieties({bool autoSelect = true}) async{
+    print("fetchSocieties -> autoSelect = $autoSelect");
     isLoading.value = true;
 
     final response = await ApiClient.get('auth/societies');
@@ -171,13 +173,15 @@ class AuthController extends GetxController {
             list.map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e)).toList();
 
         // Check if any society is approved
-        final approvedSociety = societies.firstWhereOrNull(
-              (society) =>
-          (society['status'] ?? '').toString().toLowerCase() == 'approved',
-        );
+        if (autoSelect) {
+          final approvedSociety = societies.firstWhereOrNull(
+                (society) =>
+            (society['status'] ?? '').toString().toLowerCase() == 'approved',
+          );
 
-        if (approvedSociety != null) {
-          selectSociety(approvedSociety);
+          if (approvedSociety != null) {
+            selectSociety(approvedSociety);
+          }
         }
       }
     } else {
@@ -208,6 +212,28 @@ class AuthController extends GetxController {
     }
   }
 
+  Future<void> fetchMyFlats() async {
+    isLoading.value = true;
+
+    final response = await ApiClient.get('resident/my-flats');
+    print(response["data"]);
+    isLoading.value = false;
+
+    if (response['success'] == true) {
+      final list = response['data'];
+
+      if (list != null && list is List) {
+        myFlats.value = list
+            .map<Map<String, dynamic>>(
+                (e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    } else {
+      AppHelpers.showError(
+        response['message'] ?? 'Failed to load flats',
+      );
+    }
+  }
   // ─── Join Society ─────────────────────────────────────────
   Future<void> joinSociety(String inviteCode, int flatId) async {
     isLoading.value = true;
@@ -221,8 +247,6 @@ class AuthController extends GetxController {
 
     if (response['success'] == true) {
       AppHelpers.showSuccess(response['message'] ?? 'Request submitted');
-      // Refresh the societies list
-      await fetchSocieties();
     } else {
       AppHelpers.showError(response['message'] ?? 'Failed to join society');
     }
@@ -230,6 +254,8 @@ class AuthController extends GetxController {
 
   // ─── Select an Approved Society ───────────────────────────
   void selectSociety(Map<String, dynamic> society) {
+    print("============== SELECT SOCIETY ==============");
+    print(society);
     ApiClient.saveSocietyData(society);
     Get.offAllNamed('/home');
   }
@@ -246,6 +272,39 @@ class AuthController extends GetxController {
       }
     } catch (_) {
       // Silent fail — use local defaults
+    }
+  }
+
+  // for switch flat
+  Future<void> selectFlat(int residentId) async {
+    isLoading.value = true;
+
+    final response = await ApiClient.post(
+      "resident/select-flat",
+      body: {
+        "resident_id": residentId,
+      },
+    );
+
+    isLoading.value = false;
+
+    if (response["success"] == true) {
+      final data = response["data"];
+
+      if (data != null) {
+        ApiClient.saveSocietyData(data);
+      }
+
+      // Refresh existing HomeController
+      if (Get.isRegistered<HomeController>()) {
+        await Get.find<HomeController>().refreshData();
+      }
+
+      Get.offAllNamed("/home");
+
+      AppHelpers.showSuccess(response["message"]);
+    } else {
+      AppHelpers.showError(response["message"]);
     }
   }
 

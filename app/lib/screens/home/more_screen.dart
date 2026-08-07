@@ -128,6 +128,15 @@ class MoreScreen extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 16),
+
+          _buildMenuSection('Flat Management', [
+            _MenuItem(
+              icon: Icons.swap_horiz_outlined,
+              label: 'Switch Flat',
+              onTap: () => Get.toNamed('/switch-flat'),
+            ),
+          ]),
+          const SizedBox(height: 16),
           if (ApiClient.isPrimary && !ApiClient.isTenant)
             _buildMenuSection('Administration', [
               _MenuItem(
@@ -232,16 +241,16 @@ class MoreScreen extends StatelessWidget {
             radius: 30,
             backgroundColor: AppColors.primaryLight,
             backgroundImage:
-                avatar.isNotEmpty ? NetworkImage(avatar) : null,
+            avatar.isNotEmpty ? NetworkImage(avatar) : null,
             child: avatar.isEmpty
                 ? Text(
-                    userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryDark,
-                    ),
-                  )
+              userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryDark,
+              ),
+            )
                 : null,
           ),
           const SizedBox(width: 14),
