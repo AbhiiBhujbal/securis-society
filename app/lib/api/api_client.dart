@@ -238,7 +238,7 @@ class ApiClient {
   // ======== Auth Helpers ========
   static void saveToken(String authToken) {
     _storage.write(AppConstants.keyAuthToken, authToken);
-    TuyaService.silentLogin();
+    // TuyaService.silentLogin();
   }
 
   static void saveUserData(Map<String, dynamic> user) {

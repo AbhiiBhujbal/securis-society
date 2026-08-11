@@ -14,17 +14,96 @@ class TuyaService {
 
   // Temporary: Disable Tuya SDK to test app crash
   static Future<bool> initSdk() async {
-    debugPrint("Tuya SDK temporarily disabled");
-    _sdkInitialized = false;
-    return false;
+    // Prevent multiple initializations
+    if (_sdkInitialized) {
+      debugPrint("Tuya SDK already initialized");
+      return true;
+    }
+
+    try {
+      await TuyaFlutterHaSdk.tuyaSdkInit(
+        androidKey: TuyaConfig.androidAppKey,
+        androidSecret: TuyaConfig.androidAppSecret,
+        iosKey: TuyaConfig.iosAppKey,
+        iosSecret: TuyaConfig.iosAppSecret,
+      );
+
+      _sdkInitialized = true;
+      debugPrint("✅ Tuya SDK initialized successfully");
+      return true;
+    } catch (e, stackTrace) {
+      _sdkInitialized = false;
+      debugPrint("❌ Tuya SDK initialization failed: $e");
+      debugPrint(stackTrace.toString());
+      return false;
+    }
   }
 
   static Future<bool> silentLogin() async {
-    return false;
+    try {
+      final uid = ApiClient.userId;
+      if (uid == null) {
+        debugPrint("❌ Tuya login skipped — userId null");
+        return false;
+      }
+      await TuyaFlutterHaSdk.loginWithUid(
+        countryCode: "91",
+        uid: uid.toString(),
+        password: TuyaConfig.tuyaPassword,
+        createHome: true,
+      );
+      _loggedIn = true;
+      debugPrint("✅ Tuya login success");
+      return true;
+    } catch (e) {
+      debugPrint("❌ Tuya login failed: $e");
+      _loggedIn = false;
+      return false;
+    }
   }
 
   static Future<int?> ensureHome() async {
-    return null;
+    try {
+      debugPrint('🏠 ensureHome() started');
+
+      final homes = await TuyaFlutterHaSdk.getHomeList();
+
+      debugPrint('🏠 Tuya homes: $homes');
+
+      if (homes.isNotEmpty) {
+        final home = homes.first;
+
+        final dynamic homeId = home['homeId'] ?? home['id'];
+
+        if (homeId != null) {
+          final parsedHomeId = homeId is int
+              ? homeId
+              : int.tryParse(homeId.toString());
+
+          debugPrint('✅ Existing Tuya Home ID: $parsedHomeId');
+
+          return parsedHomeId;
+        }
+      }
+
+      debugPrint('🏠 No Tuya Home found. Creating one...');
+
+      final newHomeId = await TuyaFlutterHaSdk.createHome(
+        name: 'My Home',
+        geoName: 'Home',
+        rooms: ['Living Room'],
+      );
+
+      debugPrint('✅ Created Tuya Home ID: $newHomeId');
+
+      return newHomeId is int
+          ? newHomeId
+          : int.tryParse(newHomeId.toString());
+    } catch (e, stackTrace) {
+      debugPrint('❌ ensureHome failed: $e');
+      debugPrint('$stackTrace');
+      return null;
+    }
   }
 
   static Future<void> logout() async {
@@ -32,3 +111,4 @@ class TuyaService {
     _sdkInitialized = false;
   }
 }
+

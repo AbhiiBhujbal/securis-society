@@ -4,4 +4,5 @@ class TuyaConfig {
   static const String iosAppKey = '';
   static const String iosAppSecret = '';
   static const String countryCode = '91';
+  static const String tuyaPassword = "Xrda3@Tuya2026"; // konteahi fixed strong string
 }

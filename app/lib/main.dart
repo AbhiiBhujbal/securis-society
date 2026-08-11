@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:xrda3_society/screens/auth/login_screen.dart';
 import 'package:xrda3_society/screens/switchFlat/switch_flat_screen.dart';
 import 'controllers/marketplace_controller.dart';
 import 'services/notification_service.dart';
@@ -12,7 +13,6 @@ import 'controllers/theme_controller.dart';
 import 'controllers/payment_controller.dart';
 import 'controllers/lock_management_controller.dart';
 import 'screens/splash/splash_screen.dart';
-import 'screens/auth/login_screen.dart';
 import 'screens/auth/otp_screen.dart';
 import 'screens/auth/profile_setup_screen.dart';
 import 'screens/society/society_select_screen.dart';
@@ -93,6 +93,7 @@ import 'services/tuya_service.dart';
 import 'controllers/auth_controller.dart';
 
 void main() async {
+  print("========== APP STARTED ==========");
   WidgetsFlutterBinding.ensureInitialized();
   await GetStorage.init();
 

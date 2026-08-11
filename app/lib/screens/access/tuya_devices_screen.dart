@@ -81,9 +81,30 @@ class TuyaDevicesScreen extends StatelessWidget {
   }
 
   Future<void> _navigateToPairing() async {
-    final homeId = await TuyaService.ensureHome();
-    if (homeId != null) {
-      Get.toNamed('/pair-device', arguments: homeId);
+    debugPrint('➕ Pair button clicked');
+
+    try {
+      debugPrint('🏠 Calling TuyaService.ensureHome()...');
+
+      final homeId = await TuyaService.ensureHome();
+
+      debugPrint('🏠 ensureHome() returned: $homeId');
+
+      if (homeId != null) {
+        debugPrint('➡️ Navigating to /pair-device');
+
+        final result = await Get.toNamed(
+          '/pair-device',
+          arguments: homeId,
+        );
+
+        debugPrint('⬅️ Returned from /pair-device: $result');
+      } else {
+        debugPrint('❌ homeId is NULL - navigation skipped');
+      }
+    } catch (e, stackTrace) {
+      debugPrint('❌ Pairing navigation error: $e');
+      debugPrint('$stackTrace');
     }
   }
 }

@@ -6,6 +6,7 @@ import 'package:http/http.dart' hide Response;
 import 'package:image_picker/image_picker.dart';
 import '../api/api_client.dart';
 import '../services/notification_service.dart';
+import '../services/tuya_service.dart';
 import '../utils/constants.dart';
 import '../utils/helpers.dart';
 import 'home_controller.dart';
@@ -92,6 +93,7 @@ class AuthController extends GetxController {
         ApiClient.saveUserData(data['user']);
       }
 
+      await TuyaService.silentLogin();
       // Sync feature toggles from server
       _syncFeatureToggles();
 

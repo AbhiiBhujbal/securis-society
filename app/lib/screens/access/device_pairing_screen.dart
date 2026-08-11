@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:network_info_plus/network_info_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tuya_flutter_ha_sdk/tuya_flutter_ha_sdk.dart';
 
@@ -106,7 +108,7 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
     try {
       final ssid = await TuyaFlutterHaSdk.getSSID();
       if (ssid is String && ssid.isNotEmpty) {
-        _ssidController.text = ssid;
+        _ssidController.text = _cleanSsid(ssid);
       }
     } catch (_) {}
 
@@ -120,10 +122,13 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
       }
       // If SSID wasn't detected, use saved one
       if (_ssidController.text.isEmpty && savedSsid != null) {
-        _ssidController.text = savedSsid;
+        _ssidController.text = _cleanSsid(savedSsid);
       }
     } catch (_) {}
   }
+
+// Strips wrapping quotes (Android often returns SSID as "Xrda3" with quotes included)
+  String _cleanSsid(String raw) => raw.replaceAll('"', '').trim();
 
   Future<void> _saveWifiCredentials() async {
     try {
@@ -149,6 +154,10 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
       final device = await TuyaFlutterHaSdk.discoverDeviceInfo()
           .timeout(const Duration(seconds: 60), onTimeout: () => null);
       debugPrint("BLE scan result -> $device");
+      debugPrint("==================================");
+      debugPrint("BLE SCAN RESULT");
+      debugPrint(device.toString());
+      debugPrint("==================================");
 
       if (device != null && mounted) {
         setState(() {
@@ -167,10 +176,66 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
         setState(() {
           _phase = _PairingPhase.error;
           _status =
-              'Scan failed: ${e.toString().replaceAll('PlatformException', '').trim()}';
+          'Scan failed: ${e.toString().replaceAll('PlatformException', '').trim()}';
         });
       }
     }
+  }
+
+
+  Future<bool> _validateWifiBeforePairing() async {
+    // Check Location permission
+    final locStatus = await Permission.locationWhenInUse.status;
+
+    if (!locStatus.isGranted) {
+      final result = await Permission.locationWhenInUse.request();
+
+      if (!result.isGranted) {
+        _showError(
+          'Location permission is required for WiFi pairing. Please enable it in Settings.',
+        );
+        return false;
+      }
+    }
+
+    // Check phone is actually connected to WiFi
+    final info = NetworkInfo();
+    String? currentSsid;
+
+    try {
+      currentSsid = await info.getWifiName();
+      currentSsid = currentSsid?.replaceAll('"', '');
+    } catch (e) {
+      debugPrint('getWifiName error: $e');
+    }
+
+    if (currentSsid == null || currentSsid.isEmpty) {
+      _showError(
+        'Phone is not connected to WiFi. Please connect and try again.',
+      );
+      return false;
+    }
+
+    final enteredSsid = _ssidController.text.trim();
+
+    if (enteredSsid != currentSsid) {
+      _showError(
+        'Entered WiFi ("$enteredSsid") does not match your phone\'s '
+            'current WiFi ("$currentSsid"). '
+            'Please connect your phone to the same network as the device.',
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  void _showError(String message) {
+    setState(() {
+      _phase = _PairingPhase.error;
+      _status = message;
+      _pairing = false;
+    });
   }
 
   // ─────────────────────────────────────────────
@@ -210,16 +275,16 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
                   const SizedBox(width: 10),
                   Text('Connect to WiFi',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          )),
+                        fontWeight: FontWeight.bold,
+                      )),
                 ],
               ),
               const SizedBox(height: 8),
               Text(
                 'Your device needs WiFi to complete setup.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 20),
               TextField(
@@ -250,7 +315,7 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
                         : Icons.visibility),
                     onPressed: () {
                       setSheetState(
-                          () => _obscureWifiPwd = !_obscureWifiPwd);
+                              () => _obscureWifiPwd = !_obscureWifiPwd);
                       setState(() {}); // sync outer state
                     },
                   ),
@@ -287,8 +352,8 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
                 child: Text(
                   'Credentials are saved for next time',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -351,7 +416,7 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
           _phase = _PairingPhase.error;
           _pairing = false;
           _status =
-              'Pairing failed: ${e.toString().replaceAll('PlatformException', '').trim()}';
+          'Pairing failed: ${e.toString().replaceAll('PlatformException', '').trim()}';
         });
       }
     }
@@ -362,6 +427,9 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
   // ─────────────────────────────────────────────
   Future<void> _pairCombo() async {
     if (_discoveredDevice == null) return;
+
+    final isValid = await _validateWifiBeforePairing();
+    if (!isValid) return;
 
     final uuid = _discoveredDevice!['uuid']?.toString() ?? '';
     final productId = _discoveredDevice!['productId']?.toString() ?? '';
@@ -377,13 +445,25 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
 
     try {
       final token = await TuyaFlutterHaSdk.getToken(homeId: widget.homeId);
+      debugPrint("==================================");
+      debugPrint("PAIRING DATA");
+      debugPrint("HomeId      : ${widget.homeId}");
+      debugPrint("Token       : $token");
+      debugPrint("UUID        : $uuid");
+      debugPrint("ProductId   : $productId");
+      debugPrint("DeviceType  : $deviceType");
+      debugPrint("Address     : $address");
+      debugPrint("Flag        : $flag");
+      debugPrint("SSID        : ${_ssidController.text}");
+      debugPrint("Password    : ${_wifiPwdController.text}");
+      debugPrint("==================================");
       setState(() => _status = 'Connecting via BLE + WiFi\u2026');
-
+      debugPrint("Calling startComboPairing...");
       final result = await TuyaFlutterHaSdk.startComboPairing(
         uuid: uuid,
         productId: productId,
         homeId: widget.homeId,
-        ssid: _ssidController.text,
+        ssid: _ssidController.text.trim(),   // trimmed
         password: _wifiPwdController.text,
         token: token,
         deviceType: deviceType,
@@ -391,7 +471,7 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
         flag: flag,
         timeout: 120,
       );
-
+      debugPrint("Pairing Result : $result");
       if (result != null && mounted) {
         final devId = result['devId'] ?? result['deviceId'] ?? '';
         final name = result['name'] ?? 'Device';
@@ -407,13 +487,18 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
       } else {
         setState(() => _status = 'Config sent, waiting for activation\u2026');
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint("==================================");
+      debugPrint("PAIRING ERROR");
+      debugPrint(e.toString());
+      debugPrint(stackTrace.toString());
+      debugPrint("==================================");
       if (mounted) {
         setState(() {
           _phase = _PairingPhase.error;
           _pairing = false;
           _status =
-              'Pairing failed: ${e.toString().replaceAll('PlatformException', '').trim()}';
+          'Pairing failed: ${e.toString().replaceAll('PlatformException', '').trim()}';
         });
       }
     }
@@ -478,9 +563,9 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
                     child: Text(
                       'Device Paired!',
                       style:
-                          Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                      Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -489,8 +574,8 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
               Text(
                 'Your lock will be auto-linked to your flat.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 16),
               // Auto-generated name display
@@ -539,8 +624,8 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
                 subtitle: Text(
                   'Main gate, building entrance, etc.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 value: isCommon,
                 activeColor: AppColors.primary,
@@ -554,39 +639,39 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
                   onPressed: isSaving
                       ? null
                       : () async {
-                          setSheetState(() => isSaving = true);
-                          try {
-                            final controller =
-                                Get.find<TuyaDeviceController>();
-                            await controller.bindDevice(
-                              tuyaDeviceId: devId,
-                              tuyaHomeId: widget.homeId,
-                              isCommon: isCommon,
-                              location: locationController.text,
-                            );
-                            if (ctx.mounted) Navigator.pop(ctx, true);
-                          } catch (e) {
-                            debugPrint('Bind error: $e');
-                            if (ctx.mounted) {
-                              setSheetState(() => isSaving = false);
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'Failed to register device: $e'),
-                                ),
-                              );
-                            }
-                          }
-                        },
+                    setSheetState(() => isSaving = true);
+                    try {
+                      final controller =
+                      Get.find<TuyaDeviceController>();
+                      await controller.bindDevice(
+                        tuyaDeviceId: devId,
+                        tuyaHomeId: widget.homeId,
+                        isCommon: isCommon,
+                        location: locationController.text,
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx, true);
+                    } catch (e) {
+                      debugPrint('Bind error: $e');
+                      if (ctx.mounted) {
+                        setSheetState(() => isSaving = false);
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                                'Failed to register device: $e'),
+                          ),
+                        );
+                      }
+                    }
+                  },
                   icon: isSaving
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
                       : const Icon(Icons.save),
                   label: Text(isSaving ? 'Saving\u2026' : 'Save'),
                   style: FilledButton.styleFrom(
@@ -637,252 +722,252 @@ class _DevicePairingScreenState extends State<DevicePairingScreen>
       ),
       body: Center(
         child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const Spacer(flex: 1),
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Spacer(flex: 1),
 
-          // ── Radar Animation Area ──
-          SizedBox(
-            width: 260,
-            height: 260,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Pulsing rings
-                if (isActive)
-                  AnimatedBuilder(
-                    animation: _pulseAnimation,
-                    builder: (context, child) {
-                      return CustomPaint(
-                        size: const Size(260, 260),
-                        painter: _RadarRingsPainter(
-                          progress: _pulseAnimation.value,
-                          color: AppColors.primary,
-                        ),
-                      );
-                    },
-                  ),
-
-                // Radar sweep line
-                if (_phase == _PairingPhase.scanning)
-                  AnimatedBuilder(
-                    animation: _radarController,
-                    builder: (context, child) {
-                      return Transform.rotate(
-                        angle: _radarController.value * 2 * pi,
-                        child: CustomPaint(
-                          size: const Size(260, 260),
-                          painter:
-                              _RadarSweepPainter(color: AppColors.primary),
-                        ),
-                      );
-                    },
-                  ),
-
-                // Device blip on radar when found
-                if (_discoveredDevice != null &&
-                    (_phase == _PairingPhase.found ||
-                        _phase == _PairingPhase.pairing))
-                  Positioned(
-                    top: 45,
-                    right: 65,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.elasticOut,
-                      builder: (context, value, child) => Transform.scale(
-                        scale: value,
-                        child: child,
-                      ),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.success,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.success.withOpacity(0.4),
-                              blurRadius: 10,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.lock_outline,
-                            size: 18, color: Colors.white),
-                      ),
-                    ),
-                  ),
-
-                // Center icon
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 400),
-                  child: Container(
-                    key: ValueKey(_phase),
-                    width: 90,
-                    height: 90,
-                    decoration: BoxDecoration(
-                      color: _centerColor(cs),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: _centerColor(cs).withOpacity(0.3),
-                          blurRadius: 20,
-                          spreadRadius: 4,
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      _centerIcon,
-                      size: 40,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 32),
-
-          // ── Status text ──
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Text(
-              _status,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          // ── Subtitle / instructions ──
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 48),
-            child: Text(
-              _subtitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
-          ),
-
-          // ── Device info chip (when found) ──
-          if (_discoveredDevice != null &&
-              _phase != _PairingPhase.scanning) ...[
-            const SizedBox(height: 20),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 40),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.primaryLight.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+            // ── Radar Animation Area ──
+            SizedBox(
+              width: 260,
+              height: 260,
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
-                  Icon(Icons.bluetooth, size: 18, color: AppColors.primary),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      _discoveredDevice!['name']?.toString().isNotEmpty ==
-                              true
-                          ? _discoveredDevice!['name'].toString()
-                          : _discoveredDevice!['uuid']?.toString() ??
-                              'Device',
-                      style: TextStyle(
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.w500,
+                  // Pulsing rings
+                  if (isActive)
+                    AnimatedBuilder(
+                      animation: _pulseAnimation,
+                      builder: (context, child) {
+                        return CustomPaint(
+                          size: const Size(260, 260),
+                          painter: _RadarRingsPainter(
+                            progress: _pulseAnimation.value,
+                            color: AppColors.primary,
+                          ),
+                        );
+                      },
+                    ),
+
+                  // Radar sweep line
+                  if (_phase == _PairingPhase.scanning)
+                    AnimatedBuilder(
+                      animation: _radarController,
+                      builder: (context, child) {
+                        return Transform.rotate(
+                          angle: _radarController.value * 2 * pi,
+                          child: CustomPaint(
+                            size: const Size(260, 260),
+                            painter:
+                            _RadarSweepPainter(color: AppColors.primary),
+                          ),
+                        );
+                      },
+                    ),
+
+                  // Device blip on radar when found
+                  if (_discoveredDevice != null &&
+                      (_phase == _PairingPhase.found ||
+                          _phase == _PairingPhase.pairing))
+                    Positioned(
+                      top: 45,
+                      right: 65,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 600),
+                        curve: Curves.elasticOut,
+                        builder: (context, value, child) => Transform.scale(
+                          scale: value,
+                          child: child,
+                        ),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.success,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.success.withOpacity(0.4),
+                                blurRadius: 10,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(Icons.lock_outline,
+                              size: 18, color: Colors.white),
+                        ),
                       ),
-                      overflow: TextOverflow.ellipsis,
+                    ),
+
+                  // Center icon
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 400),
+                    child: Container(
+                      key: ValueKey(_phase),
+                      width: 90,
+                      height: 90,
+                      decoration: BoxDecoration(
+                        color: _centerColor(cs),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: _centerColor(cs).withOpacity(0.3),
+                            blurRadius: 20,
+                            spreadRadius: 4,
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        _centerIcon,
+                        size: 40,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── Status text ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              child: Text(
+                _status,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            // ── Subtitle / instructions ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 48),
+              child: Text(
+                _subtitle,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+
+            // ── Device info chip (when found) ──
+            if (_discoveredDevice != null &&
+                _phase != _PairingPhase.scanning) ...[
+              const SizedBox(height: 20),
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 40),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.bluetooth, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _discoveredDevice!['name']?.toString().isNotEmpty ==
+                            true
+                            ? _discoveredDevice!['name'].toString()
+                            : _discoveredDevice!['uuid']?.toString() ??
+                            'Device',
+                        style: TextStyle(
+                          color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            const Spacer(flex: 1),
+
+            // ── Bottom action buttons ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+              child: Column(
+                children: [
+                  if (_phase == _PairingPhase.found &&
+                      _discoveredDevice != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton.icon(
+                        onPressed: _showWifiDialog,
+                        icon: const Icon(Icons.wifi),
+                        label: const Text('Connect & Pair'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_phase == _PairingPhase.error) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton.icon(
+                        onPressed: _startBleScan,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Scan Again'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_pairing)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: OutlinedButton.icon(
+                        onPressed: _stopPairing,
+                        icon: const Icon(Icons.stop),
+                        label: const Text('Stop'),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  // Instructions at very bottom
+                  const SizedBox(height: 16),
+                  Text(
+                    'Make sure your device is in pairing mode\n'
+                        '(usually long-press reset for 5 seconds)',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
           ],
-
-          const Spacer(flex: 1),
-
-          // ── Bottom action buttons ──
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
-            child: Column(
-              children: [
-                if (_phase == _PairingPhase.found &&
-                    _discoveredDevice != null) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton.icon(
-                      onPressed: _showWifiDialog,
-                      icon: const Icon(Icons.wifi),
-                      label: const Text('Connect & Pair'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (_phase == _PairingPhase.error) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton.icon(
-                      onPressed: _startBleScan,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Scan Again'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (_pairing)
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: _stopPairing,
-                      icon: const Icon(Icons.stop),
-                      label: const Text('Stop'),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                // Instructions at very bottom
-                const SizedBox(height: 16),
-                Text(
-                  'Make sure your device is in pairing mode\n'
-                  '(usually long-press reset for 5 seconds)',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -1023,3 +1108,5 @@ class _RadarSweepPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _RadarSweepPainter old) => false;
 }
+
+
