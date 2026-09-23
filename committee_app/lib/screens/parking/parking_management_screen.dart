@@ -16,11 +16,15 @@ class _ParkingManagementScreenState extends State<ParkingManagementScreen> {
   bool _isLoading = true;
   List<dynamic> _slots = [];
   Map<String, dynamic> _stats = {};
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
   }
 
   Future<void> _loadData() async {
@@ -55,9 +59,18 @@ class _ParkingManagementScreenState extends State<ParkingManagementScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Parking Management'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+            ),
+          ),
+        ),
+        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.warning_amber),
@@ -69,144 +82,219 @@ class _ParkingManagementScreenState extends State<ParkingManagementScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: _loadData,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        onRefresh: _loadData,
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          child: AnimatedOpacity(
+            opacity: _visible ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeOut,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ─── Stats ──────────────────────────────────────
+                Row(
                   children: [
-                    // Stats
-                    Row(
-                      children: [
-                        _buildStatCard('Total Slots',
-                            '${_stats['total'] ?? 0}', AppColors.info),
-                        const SizedBox(width: 8),
-                        _buildStatCard('Assigned',
-                            '${_stats['assigned'] ?? 0}', AppColors.success),
-                        const SizedBox(width: 8),
-                        _buildStatCard('Available',
-                            '${_stats['available'] ?? 0}', AppColors.warning),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    const Text('Parking Slots',
-                        style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary)),
-                    const SizedBox(height: 12),
-                    if (_slots.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Center(
-                            child: Text('No parking slots configured',
-                                style:
-                                    TextStyle(color: AppColors.textHint))),
-                      )
-                    else
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                          childAspectRatio: 0.85,
-                        ),
-                        itemCount: _slots.length,
-                        itemBuilder: (_, i) => _buildSlotCard(_slots[i]),
-                      ),
-                    const SizedBox(height: 20),
+                    _buildStatCard('Total Slots',
+                        '${_stats['total'] ?? 0}', AppColors.primary, 0),
+                    const SizedBox(width: 8),
+                    _buildStatCard('Assigned',
+                        '${_stats['assigned'] ?? 0}', AppColors.success, 1),
+                    const SizedBox(width: 8),
+                    _buildStatCard('Available',
+                        '${_stats['available'] ?? 0}', AppColors.warning, 2),
                   ],
                 ),
+                const SizedBox(height: 20),
+                // ─── Parking Slots Grid ──────────────────────────
+                const Text(
+                  'Parking Slots',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_slots.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.textHint.withOpacity(0.08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                        child: Text('No parking slots configured',
+                            style: TextStyle(
+                                color: AppColors.textHint))),
+                  )
+                else
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      childAspectRatio: 0.85,
+                    ),
+                    itemCount: _slots.length,
+                    itemBuilder: (_, i) => _buildSlotCard(_slots[i], i),
+                  ),
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── Stat Card ──────────────────────────────────────────────────
+  Widget _buildStatCard(String label, String value, Color color, int index) {
+    return Expanded(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.8, end: 1.0),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.elasticOut,
+        builder: (context, scale, child) {
+          return Transform.scale(
+            scale: scale,
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withOpacity(0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-    );
-  }
-
-  Widget _buildStatCard(String label, String value, Color color) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
-        ),
-        child: Column(
-          children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 22, fontWeight: FontWeight.w800, color: color)),
-            const SizedBox(height: 2),
-            Text(label,
-                style: const TextStyle(
-                    fontSize: 11, color: AppColors.textSecondary)),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildSlotCard(Map<String, dynamic> slot) {
+  // ─── Slot Card ──────────────────────────────────────────────────
+  Widget _buildSlotCard(Map<String, dynamic> slot, int index) {
     final isOccupied = slot['status'] == 'assigned';
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: isOccupied
-            ? AppColors.error.withOpacity(0.08)
-            : AppColors.success.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isOccupied
-              ? AppColors.error.withOpacity(0.3)
-              : AppColors.success.withOpacity(0.3),
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            isOccupied ? Icons.directions_car : Icons.local_parking,
-            color: isOccupied ? AppColors.error : AppColors.success,
-            size: 28,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            slot['slot_number'] ?? '',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+    final color = isOccupied ? AppColors.error : AppColors.success;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: color.withOpacity(0.3),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(0.08),
+                  blurRadius: 6,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  isOccupied ? Icons.directions_car : Icons.local_parking,
+                  color: color,
+                  size: 28,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  slot['slot_number'] ?? '',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isOccupied
+                      ? (slot['flat']?['flat_number'] ?? 'Assigned')
+                      : 'Available',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+                if (isOccupied && slot['vehicle_number'] != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    slot['vehicle_number'],
+                    style: const TextStyle(
+                      fontSize: 9,
+                      color: AppColors.textHint,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            isOccupied
-                ? (slot['flat']?['flat_number'] ?? 'Assigned')
-                : 'Available',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: isOccupied ? AppColors.error : AppColors.success,
-            ),
-          ),
-          if (isOccupied && slot['vehicle_number'] != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              slot['vehicle_number'],
-              style: const TextStyle(
-                  fontSize: 9, color: AppColors.textHint),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+

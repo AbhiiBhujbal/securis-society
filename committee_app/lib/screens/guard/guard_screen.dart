@@ -2,9 +2,35 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 import '../../models/guard_model.dart';
+
+// ─── Colour palette ──────────────────────────────────────────────
+class GuardColors {
+  static const Color primary = Color(0xFF6C2BD9);
+  static const Color secondary = Color(0xFFE94057);
+  static const Color tertiary = Color(0xFFF27121);
+  static const Color accent = Color(0xFF00D2FF);
+  static const Color background = Color(0xFFF8F9FE);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color textPrimary = Color(0xFF1A1A2E);
+  static const Color textSecondary = Color(0xFF6B7280);
+  static const Color textHint = Color(0xFF9CA3AF);
+  static const Color divider = Color(0xFFE5E7EB);
+  static const Color success = Color(0xFF10B981);
+  static const Color error = Color(0xFFEF4444);
+
+  static const LinearGradient headerGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+  );
+  static const LinearGradient cardGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Colors.white, Color(0xFFF8F9FE)],
+  );
+}
 
 class GuardScreen extends StatefulWidget {
   const GuardScreen({super.key});
@@ -14,18 +40,51 @@ class GuardScreen extends StatefulWidget {
 }
 
 class _GuardScreenState extends State<GuardScreen> {
+  // ─── State ──────────────────────────────────────────────────────
   List<Guard> _guards = [];
-  final Set<int> _selectedIds = {};
   bool _isLoading = false;
   bool _isSaving = false;
+  bool _visible = false;
 
+  // Form flags
+  bool _isForm = false;
+  bool _isEdit = false;
+  Guard? _editingGuard;
+
+  // Form controllers
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _shiftCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  String _status = 'active';
+  File? _photoFile;
+  bool _obscureText = true;
+
+  // ─── Lifecycle ──────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
     _fetchGuards();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
   }
 
-  // ─── 1. FETCH all guards ─────────────────────────────
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _phoneCtrl.dispose();
+    _addressCtrl.dispose();
+    _shiftCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  // ─── CRUD (unchanged) ──────────────────────────────────────────
   Future<void> _fetchGuards() async {
     setState(() => _isLoading = true);
     try {
@@ -45,8 +104,7 @@ class _GuardScreenState extends State<GuardScreen> {
     }
   }
 
-  // ─── 2. ADD new guard (with status fix) ─────────────
-  Future<void> _addGuard(Guard guard, {File? photoFile}) async {
+  Future<void> _addGuard(Guard guard, {File? photoFile, String? password}) async {
     setState(() => _isSaving = true);
     try {
       final body = {
@@ -56,38 +114,12 @@ class _GuardScreenState extends State<GuardScreen> {
         'address': guard.address,
         'shift_id': guard.shiftId.isNotEmpty ? int.tryParse(guard.shiftId) ?? guard.shiftId : null,
         'status': guard.status,
-        'password': 'Guard@123',
+        'password': password ?? 'Guard@123',
       };
-      final response = await ApiClient.post(
-        'committee/guards',
-        body: body,
-      );
+      final response = await ApiClient.post('committee/guards', body: body);
       if (response['success'] == true) {
         final guardId = response['data']['guard_id'];
         await _fetchGuardDetails(guardId);
-
-        // Force user status
-        setState(() {
-          final index = _guards.indexWhere((g) => g.id == guardId);
-          if (index != -1) {
-            final old = _guards[index];
-            _guards[index] = Guard(
-              id: old.id,
-              name: old.name,
-              email: old.email,
-              phone: old.phone,
-              address: old.address,
-              shiftId: old.shiftId,
-              status: guard.status,
-              guardId: old.guardId,
-              societyId: old.societyId,
-              createdAt: old.createdAt,
-              updatedAt: old.updatedAt,
-              photo: old.photo,
-            );
-          }
-        });
-
         AppHelpers.showSuccess('Guard added successfully');
       } else {
         AppHelpers.showError(response['message'] ?? 'Add failed');
@@ -99,7 +131,6 @@ class _GuardScreenState extends State<GuardScreen> {
     }
   }
 
-  // ─── 3. FETCH single guard details ───────────────────
   Future<void> _fetchGuardDetails(int guardId) async {
     try {
       final response = await ApiClient.get('committee/guards/$guardId');
@@ -114,8 +145,7 @@ class _GuardScreenState extends State<GuardScreen> {
     }
   }
 
-  // ─── 4. UPDATE guard (with status fix) ──────────────
-  Future<void> _updateGuard(Guard guard, {File? photoFile}) async {
+  Future<void> _updateGuard(Guard guard, {File? photoFile, String? newPassword}) async {
     setState(() => _isSaving = true);
     try {
       final body = {
@@ -126,35 +156,15 @@ class _GuardScreenState extends State<GuardScreen> {
         'shift_id': guard.shiftId.isNotEmpty ? int.tryParse(guard.shiftId) ?? guard.shiftId : null,
         'status': guard.status,
       };
+      if (newPassword != null && newPassword.isNotEmpty) {
+        body['password'] = newPassword;
+      }
       final response = await ApiClient.put(
-        'committee/guards/${guard.id}',
+        'committee/guards/${guard.id}/activate',
         body: body,
       );
       if (response['success'] == true) {
         await _fetchAndUpdateGuard(guard.id!);
-
-        // Force user status
-        setState(() {
-          final index = _guards.indexWhere((g) => g.id == guard.id);
-          if (index != -1) {
-            final old = _guards[index];
-            _guards[index] = Guard(
-              id: old.id,
-              name: old.name,
-              email: old.email,
-              phone: old.phone,
-              address: old.address,
-              shiftId: old.shiftId,
-              status: guard.status,
-              guardId: old.guardId,
-              societyId: old.societyId,
-              createdAt: old.createdAt,
-              updatedAt: old.updatedAt,
-              photo: old.photo,
-            );
-          }
-        });
-
         AppHelpers.showSuccess('Guard updated successfully');
       } else {
         AppHelpers.showError(response['message'] ?? 'Update failed');
@@ -166,7 +176,6 @@ class _GuardScreenState extends State<GuardScreen> {
     }
   }
 
-  // ─── 5. Fetch and update single guard in list ────────
   Future<void> _fetchAndUpdateGuard(int guardId) async {
     try {
       final response = await ApiClient.get('committee/guards/$guardId');
@@ -182,127 +191,157 @@ class _GuardScreenState extends State<GuardScreen> {
     }
   }
 
-  // ─── 6. DEACTIVATE guard (soft delete) ──────────────
-  Future<void> _deactivateGuard(int id) async {
-    // Find the guard
-    final guardIndex = _guards.indexWhere((g) => g.id == id);
-    if (guardIndex == -1) return;
-
-
-    final oldStatus = _guards[guardIndex].status;
-
+  Future<void> _deleteGuard(int id) async {
+    final removedGuard = _guards.firstWhere((g) => g.id == id);
     setState(() {
-      final old = _guards[guardIndex];
-      _guards[guardIndex] = Guard(
-        id: old.id,
-        name: old.name,
-        email: old.email,
-        phone: old.phone,
-        address: old.address,
-        shiftId: old.shiftId,
-        status: 'inactive', //
-        guardId: old.guardId,
-        societyId: old.societyId,
-        createdAt: old.createdAt,
-        updatedAt: old.updatedAt,
-        photo: old.photo,
-      );
+      _guards.removeWhere((g) => g.id == id);
     });
-
-    // Now call update API with status 'inactive'
     try {
-      final body = {
-        'name': _guards[guardIndex].name,
-        'email': _guards[guardIndex].email,
-        'phone': _guards[guardIndex].phone,
-        'address': _guards[guardIndex].address,
-        'shift_id': _guards[guardIndex].shiftId.isNotEmpty
-            ? int.tryParse(_guards[guardIndex].shiftId) ?? _guards[guardIndex].shiftId
-            : null,
-        'status': 'inactive',
-      };
-      final response = await ApiClient.put(
-        'committee/guards/$id',
-        body: body,
-      );
+      final response = await ApiClient.delete('committee/guards/$id');
       if (response['success'] == true) {
-        // Fetch latest from server to be safe
-        await _fetchAndUpdateGuard(id);
-        AppHelpers.showSuccess('Guard deactivated successfully');
+        AppHelpers.showSuccess('Guard deleted successfully');
       } else {
-        // Rollback if API fails
         setState(() {
-          final old = _guards[guardIndex];
-          _guards[guardIndex] = Guard(
-            id: old.id,
-            name: old.name,
-            email: old.email,
-            phone: old.phone,
-            address: old.address,
-            shiftId: old.shiftId,
-            status: oldStatus,
-            guardId: old.guardId,
-            societyId: old.societyId,
-            createdAt: old.createdAt,
-            updatedAt: old.updatedAt,
-            photo: old.photo,
-          );
+          _guards.insert(0, removedGuard);
         });
-        AppHelpers.showError(response['message'] ?? 'Deactivation failed');
+        AppHelpers.showError(response['message'] ?? 'Delete failed');
       }
     } catch (e) {
-      // Rollback on exception
       setState(() {
-        final old = _guards[guardIndex];
-        _guards[guardIndex] = Guard(
-          id: old.id,
-          name: old.name,
-          email: old.email,
-          phone: old.phone,
-          address: old.address,
-          shiftId: old.shiftId,
-          status: oldStatus,
-          guardId: old.guardId,
-          societyId: old.societyId,
-          createdAt: old.createdAt,
-          updatedAt: old.updatedAt,
-          photo: old.photo,
-        );
+        _guards.insert(0, removedGuard);
       });
-      AppHelpers.showError('Error: ${e.toString()}');
+      AppHelpers.showError('Error deleting guard: ${e.toString()}');
     }
   }
 
-  // ─── Build ────────────────────────────────────────────
+  Future<void> _deactivateGuard(int id) async {
+    setState(() => _isSaving = true);
+    try {
+      final response = await ApiClient.put('committee/guards/$id/deactivate');
+      if (response['success'] == true) {
+        await _fetchAndUpdateGuard(id);
+        AppHelpers.showSuccess('Guard deactivated successfully');
+      } else {
+        AppHelpers.showError(response['message'] ?? 'Deactivation failed');
+      }
+    } catch (e) {
+      AppHelpers.showError('Error deactivating guard: ${e.toString()}');
+    } finally {
+      setState(() => _isSaving = false);
+    }
+  }
+
+  // ─── Form helpers ──────────────────────────────────────────────
+  Future<void> _pickPhoto() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked != null) setState(() => _photoFile = File(picked.path));
+  }
+
+  void _showForm({Guard? guard}) {
+    _isEdit = guard != null;
+    _editingGuard = guard;
+    _nameCtrl.text = guard?.name ?? '';
+    _emailCtrl.text = guard?.email ?? '';
+    _phoneCtrl.text = guard?.phone ?? '';
+    _addressCtrl.text = guard?.address ?? '';
+    _shiftCtrl.text = guard?.shiftId ?? '';
+    _status = guard?.status ?? 'active';
+    _passwordCtrl.clear();
+    _photoFile = null;
+    _obscureText = true;
+    setState(() => _isForm = true);
+  }
+
+  void _submitForm() {
+    if (!_formKey.currentState!.validate()) return;
+    final guard = Guard(
+      id: _editingGuard?.id,
+      name: _nameCtrl.text.trim(),
+      email: _emailCtrl.text.trim(),
+      phone: _phoneCtrl.text.trim(),
+      address: _addressCtrl.text.trim(),
+      shiftId: _shiftCtrl.text.trim(),
+      status: _status,
+      guardId: _editingGuard?.guardId ?? '',
+      societyId: _editingGuard?.societyId ?? '',
+      createdAt: _editingGuard?.createdAt ?? DateTime.now().toIso8601String(),
+      updatedAt: DateTime.now().toIso8601String(),
+      photo: _photoFile?.path,
+    );
+    final password = _passwordCtrl.text.trim().isEmpty ? null : _passwordCtrl.text.trim();
+    if (_isEdit) {
+      _updateGuard(guard, photoFile: _photoFile, newPassword: password);
+      if (_status == 'inactive') _deactivateGuard(guard.id!);
+    } else {
+      _addGuard(guard, photoFile: _photoFile, password: password);
+    }
+    setState(() => _isForm = false);
+    _fetchGuards();
+  }
+
+  // ─── UI ──────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: GuardColors.background,
       appBar: AppBar(
-        title: const Text(
-          'Committee Guard',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        centerTitle: true,
-        backgroundColor: AppColors.primary,
+        title: Text(_isForm ? (_isEdit ? 'Edit Guard' : 'Add Guard') : 'Committee Guard'),
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        actions: [
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: GuardColors.headerGradient,
+          ),
+        ),
+        foregroundColor: Colors.white,
+        actions: _isForm
+            ? [
+          IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => setState(() => _isForm = false),
+          ),
+        ]
+            : [
           IconButton(
             icon: const Icon(Icons.add, color: Colors.white),
-            onPressed: _isLoading ? null : () => _showAddEditBottomSheet(),
+            onPressed: _isLoading ? null : () => _showForm(),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _isLoading ? null : () => _showAddEditBottomSheet(),
-        backgroundColor: AppColors.accent,
-        child: const Icon(Icons.add, color: Colors.white),
+      body: _isForm ? _buildForm() : _buildList(),
+      floatingActionButton: _isForm
+          ? null
+          : TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.8, end: 1.0),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.elasticOut,
+        builder: (context, scale, child) {
+          return Transform.scale(
+            scale: scale,
+            child: FloatingActionButton(
+              onPressed: _isLoading ? null : () => _showForm(),
+              backgroundColor: GuardColors.accent,
+              child: const Icon(Icons.add, color: Colors.white),
+            ),
+          );
+        },
       ),
-      body: _isLoading && _guards.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-        onRefresh: _fetchGuards,
-        color: AppColors.accent,
+    );
+  }
+
+  // ─── List view ──────────────────────────────────────────────────
+  Widget _buildList() {
+    if (_isLoading && _guards.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return RefreshIndicator(
+      onRefresh: _fetchGuards,
+      color: GuardColors.primary,
+      child: AnimatedOpacity(
+        opacity: _visible ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
         child: _guards.isEmpty
             ? _buildEmptyState()
             : ListView.builder(
@@ -322,104 +361,111 @@ class _GuardScreenState extends State<GuardScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.security, size: 80, color: AppColors.textHint),
+          Icon(Icons.security, size: 80, color: GuardColors.textHint),
           const SizedBox(height: 16),
           Text(
             'No guards added yet',
-            style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 16, color: GuardColors.textSecondary),
           ),
           const SizedBox(height: 8),
           Text(
             'Tap the + button to add a guard',
-            style: TextStyle(fontSize: 13, color: AppColors.textHint),
+            style: TextStyle(fontSize: 13, color: GuardColors.textHint),
           ),
         ],
       ),
     );
   }
 
-  // ─── Guard Card (name + status only, NO icons) ──────
   Widget _buildGuardCard(Guard guard) {
-    return GestureDetector(
-      onTap: () => _showDetailBottomSheet(guard),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.shadow,
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              // Profile photo (NetworkImage support)
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: AppColors.textHint.withOpacity(0.2),
-                backgroundImage: guard.photo != null && guard.photo!.isNotEmpty
-                    ? NetworkImage(guard.photo!) as ImageProvider
-                    : null,
-                child: guard.photo == null || guard.photo!.isEmpty
-                    ? Text(
-                  guard.name[0].toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: GestureDetector(
+            onTap: () => _showDetailBottomSheet(guard),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                gradient: GuardColors.cardGradient,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: GuardColors.textHint.withOpacity(0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
                   ),
-                )
-                    : null,
+                ],
               ),
-              const SizedBox(width: 12),
-              // Name and Status
-              Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        guard.name,
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: GuardColors.textHint.withOpacity(0.2),
+                      backgroundImage: guard.photo != null && guard.photo!.isNotEmpty
+                          ? NetworkImage(guard.photo!) as ImageProvider
+                          : null,
+                      child: guard.photo == null || guard.photo!.isEmpty
+                          ? Text(
+                        guard.name[0].toUpperCase(),
                         style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: GuardColors.textPrimary,
                         ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      )
+                          : null,
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _getStatusColor(guard.status),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        guard.status,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              guard.name,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: GuardColors.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _getStatusColor(guard.status),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              guard.status,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  // ─── Detail Bottom Sheet (with Edit & Delete)
+  // ─── Detail Bottom Sheet ──────────────────────────────────────
   void _showDetailBottomSheet(Guard guard) {
     showModalBottomSheet(
       context: context,
@@ -447,7 +493,7 @@ class _GuardScreenState extends State<GuardScreen> {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: GuardColors.textPrimary,
                     ),
                   ),
                 ),
@@ -455,12 +501,12 @@ class _GuardScreenState extends State<GuardScreen> {
                 Center(
                   child: CircleAvatar(
                     radius: 50,
-                    backgroundColor: AppColors.textHint.withOpacity(0.15),
+                    backgroundColor: GuardColors.textHint.withOpacity(0.15),
                     backgroundImage: guard.photo != null && guard.photo!.isNotEmpty
                         ? NetworkImage(guard.photo!) as ImageProvider
                         : null,
                     child: guard.photo == null || guard.photo!.isEmpty
-                        ? Icon(Icons.person, size: 50, color: AppColors.textHint)
+                        ? Icon(Icons.person, size: 50, color: GuardColors.textHint)
                         : null,
                   ),
                 ),
@@ -479,28 +525,32 @@ class _GuardScreenState extends State<GuardScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-
                     ElevatedButton.icon(
                       onPressed: () {
                         Navigator.pop(context);
-                        _showAddEditBottomSheet(guard: guard);
+                        _showForm(guard: guard);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: GuardColors.primary,
                         foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
                       ),
                       icon: const Icon(Icons.edit),
                       label: const Text('Edit'),
                     ),
-                    // Delete button (deactivates)
                     ElevatedButton.icon(
                       onPressed: () {
                         Navigator.pop(context);
-                        _confirmDeactivate(guard.id!);
+                        _confirmDelete(guard.id!);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.error,
+                        backgroundColor: GuardColors.error,
                         foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
                       ),
                       icon: const Icon(Icons.delete),
                       label: const Text('Delete'),
@@ -529,7 +579,7 @@ class _GuardScreenState extends State<GuardScreen> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
+                color: GuardColors.textSecondary,
               ),
             ),
           ),
@@ -538,7 +588,7 @@ class _GuardScreenState extends State<GuardScreen> {
               value.isNotEmpty ? value : '—',
               style: TextStyle(
                 fontSize: 14,
-                color: AppColors.textPrimary,
+                color: GuardColors.textPrimary,
               ),
             ),
           ),
@@ -553,223 +603,18 @@ class _GuardScreenState extends State<GuardScreen> {
         return Colors.green;
       case 'inactive':
         return Colors.red;
-      case 'on leave':
-        return Colors.orange;
       default:
         return Colors.grey;
     }
   }
 
-  // ─── Photo Picker ─────────────────────────────────────
-  Future<File?> _pickPhoto() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked != null) return File(picked.path);
-    return null;
-  }
-
-  // ─── Add/Edit Bottom Sheet ──────────────────────────
-  void _showAddEditBottomSheet({Guard? guard}) {
-    final bool isEdit = guard != null;
-
-    final nameCtrl = TextEditingController(text: guard?.name ?? '');
-    final emailCtrl = TextEditingController(text: guard?.email ?? '');
-    final phoneCtrl = TextEditingController(text: guard?.phone ?? '');
-    final addressCtrl = TextEditingController(text: guard?.address ?? '');
-    final shiftCtrl = TextEditingController(text: guard?.shiftId ?? '');
-    final statusCtrl = TextEditingController(text: guard?.status ?? '');
-    File? _tempPhoto;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      backgroundColor: Colors.white,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateModal) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-                left: 24,
-                right: 24,
-                top: 20,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Text(
-                        isEdit ? 'Edit Guard' : 'Add Guard',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Center(
-                      child: Column(
-                        children: [
-                          CircleAvatar(
-                            radius: 44,
-                            backgroundColor: AppColors.textHint.withOpacity(0.15),
-                            backgroundImage: _tempPhoto != null
-                                ? FileImage(_tempPhoto!) as ImageProvider
-                                : null,
-                            child: _tempPhoto == null
-                                ? Icon(Icons.person, size: 44, color: AppColors.textHint)
-                                : null,
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: () async {
-                              final file = await _pickPhoto();
-                              if (file != null) setStateModal(() => _tempPhoto = file);
-                            },
-                            style: TextButton.styleFrom(
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Add Photo',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildTextField(nameCtrl, 'Full Name *'),
-                    _buildTextField(emailCtrl, 'Email *'),
-                    _buildTextField(phoneCtrl, 'Phone *'),
-                    _buildTextField(addressCtrl, 'Address *'),
-                    _buildTextField(shiftCtrl, 'Shift ID (optional)'),
-                    _buildTextField(statusCtrl, 'Status (active/inactive)'),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.textSecondary,
-                          ),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: _isSaving
-                              ? null
-                              : () async {
-                            final now = DateTime.now().toIso8601String();
-                            if (isEdit) {
-                              final updatedGuard = Guard(
-                                id: guard!.id,
-                                name: nameCtrl.text.trim(),
-                                email: emailCtrl.text.trim(),
-                                phone: phoneCtrl.text.trim(),
-                                address: addressCtrl.text.trim(),
-                                shiftId: shiftCtrl.text.trim(),
-                                status: statusCtrl.text.trim().isNotEmpty
-                                    ? statusCtrl.text.trim()
-                                    : 'active',
-                                guardId: guard.guardId,
-                                societyId: guard.societyId,
-                                createdAt: guard.createdAt,
-                                updatedAt: now,
-                                photo: _tempPhoto?.path ?? guard.photo,
-                              );
-                              await _updateGuard(updatedGuard, photoFile: _tempPhoto);
-                            } else {
-                              final newGuard = Guard(
-                                id: DateTime.now().millisecondsSinceEpoch,
-                                name: nameCtrl.text.trim(),
-                                email: emailCtrl.text.trim(),
-                                phone: phoneCtrl.text.trim(),
-                                address: addressCtrl.text.trim(),
-                                shiftId: shiftCtrl.text.trim(),
-                                status: statusCtrl.text.trim().isNotEmpty
-                                    ? statusCtrl.text.trim()
-                                    : 'active',
-                                guardId: 'Auto-generated by server',
-                                societyId: 'Auto-generated by server',
-                                createdAt: now,
-                                updatedAt: now,
-                                photo: _tempPhoto?.path,
-                              );
-                              await _addGuard(newGuard, photoFile: _tempPhoto);
-                            }
-                            Navigator.pop(context);
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 12,
-                            ),
-                          ),
-                          child: _isSaving
-                              ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                              : Text(isEdit ? 'Update' : 'Add'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildTextField(TextEditingController controller, String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        decoration: InputDecoration(
-          labelText: label,
-          labelStyle: const TextStyle(color: AppColors.textSecondary),
-          filled: true,
-          fillColor: AppColors.background,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        ),
-      ),
-    );
-  }
-
-  // ─── Delete Confirmation Dialog ─────────────────────
-  void _confirmDeactivate(int id) {
+  void _confirmDelete(int id) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Deactivate Guard'),
-        content: const Text('Are you sure you want to deactivate this guard? Its status will become inactive.'),
+        title: const Text('Delete Guard'),
+        content: const Text('Are you sure you want to permanently delete this guard? This action cannot be undone.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -778,13 +623,195 @@ class _GuardScreenState extends State<GuardScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              _deactivateGuard(id);
+              _deleteGuard(id);
             },
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Deactivate'),
+            style: TextButton.styleFrom(foregroundColor: GuardColors.error),
+            child: const Text('Delete'),
           ),
         ],
       ),
     );
   }
+
+  // ─── Form view ──────────────────────────────────────────────────
+  Widget _buildForm() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Form(
+        key: _formKey,
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: GuardColors.cardGradient,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: GuardColors.textHint.withOpacity(0.15),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ─── Photo ──────────────────────────────────────────
+              Center(
+                child: Column(
+                  children: [
+                    CircleAvatar(
+                      radius: 50,
+                      backgroundColor: GuardColors.textHint.withOpacity(0.15),
+                      backgroundImage: _photoFile != null
+                          ? FileImage(_photoFile!) as ImageProvider
+                          : (_editingGuard?.photo != null && _editingGuard!.photo!.isNotEmpty
+                          ? NetworkImage(_editingGuard!.photo!)
+                          : null),
+                      child: _photoFile == null && (_editingGuard?.photo == null || _editingGuard!.photo!.isEmpty)
+                          ? Icon(Icons.person, size: 50, color: GuardColors.textHint)
+                          : null,
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _pickPhoto,
+                      style: TextButton.styleFrom(
+                        foregroundColor: GuardColors.primary,
+                      ),
+                      child: const Text('Choose Photo'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // ─── Name ──────────────────────────────────────────
+              _buildTextField(_nameCtrl, 'Full Name *', true),
+              _buildTextField(_emailCtrl, 'Email *', true),
+              _buildTextField(_phoneCtrl, 'Phone *', true),
+              _buildTextField(_addressCtrl, 'Address *', true),
+              _buildTextField(_shiftCtrl, 'Shift ID (optional)', false),
+
+              // ─── Status ────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: DropdownButtonFormField<String>(
+                  value: _status,
+                  decoration: InputDecoration(
+                    labelText: 'Status',
+                    filled: true,
+                    fillColor: GuardColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'active', child: Text('Active')),
+                    DropdownMenuItem(value: 'inactive', child: Text('Inactive')),
+                  ],
+                  onChanged: (val) => setState(() => _status = val!),
+                ),
+              ),
+
+              // ─── Password ──────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: TextFormField(
+                  controller: _passwordCtrl,
+                  obscureText: _obscureText,
+                  decoration: InputDecoration(
+                    labelText: _isEdit
+                        ? 'New Password (leave blank to keep)'
+                        : 'Password *',
+                    hintText: _isEdit ? 'Enter new password' : 'Enter password',
+                    filled: true,
+                    fillColor: GuardColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureText ? Icons.visibility_off : Icons.visibility,
+                        color: GuardColors.textHint,
+                      ),
+                      onPressed: () => setState(() => _obscureText = !_obscureText),
+                    ),
+                  ),
+                  validator: (v) {
+                    if (!_isEdit && (v == null || v.isEmpty)) {
+                      return 'Password is required';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: _isSaving ? null : _submitForm,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: GuardColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      : Text(_isEdit ? 'Update Guard' : 'Add Guard'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTextField(TextEditingController ctrl, String label, bool required) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: ctrl,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: GuardColors.background,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        ),
+        validator: (v) {
+          if (required && (v == null || v.isEmpty)) {
+            return 'This field is required';
+          }
+          return null;
+        },
+      ),
+    );
+  }
 }
+
+
+
+
+
+
+
+

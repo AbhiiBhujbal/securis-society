@@ -4,6 +4,30 @@ import '../../api/api_client.dart';
 import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
 
+// ─── Local colour palette (extends AppColors) ──────────────────
+class ResidentColors {
+  static const Color primary = Color(0xFF6C2BD9);
+  static const Color secondary = Color(0xFFE94057);
+  static const Color accent = Color(0xFF00D2FF);
+  static const Color background = Color(0xFFF8F9FE);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color textPrimary = Color(0xFF1A1A2E);
+  static const Color textSecondary = Color(0xFF6B7280);
+  static const Color textHint = Color(0xFF9CA3AF);
+  static const Color divider = Color(0xFFE5E7EB);
+
+  static const LinearGradient headerGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+  );
+  static const LinearGradient cardGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Colors.white, Color(0xFFF8F9FE)],
+  );
+}
+
 String capitalize(String? str) {
   if (str == null || str.isEmpty) return '';
   return str[0].toUpperCase() + str.substring(1);
@@ -25,10 +49,16 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
   String? _towerFilter;
   final _searchController = TextEditingController();
 
+  // ─── Animation ──────────────────────────────────────────────────
+  bool _visible = false;
+
   @override
   void initState() {
     super.initState();
     _loadResidents();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
   }
 
   @override
@@ -37,6 +67,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
     super.dispose();
   }
 
+  // ─── Data loading (unchanged) ──────────────────────────────────
   Future<void> _loadResidents() async {
     setState(() => _isLoading = true);
     try {
@@ -82,46 +113,56 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
     }).toList();
   }
 
+  // ─── UI ──────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: ResidentColors.background,
       appBar: AppBar(
         title: const Text('All Residents'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: ResidentColors.headerGradient,
+          ),
+        ),
+        foregroundColor: Colors.white,
         actions: [
-
           IconButton(
             icon: const Icon(Icons.pending_actions),
-            onPressed: () {
-              debugPrint('debug');
-              Get.toNamed('/residents/pending');
-            },
+            onPressed: () => Get.toNamed('/residents/pending'),
             tooltip: 'Pending Approvals',
           ),
-
         ],
       ),
       body: Column(
         children: [
-          // Search & Filters
+          // ─── Search & Filters ──────────────────────────────────
           Container(
             padding: const EdgeInsets.all(16),
-            color: AppColors.surface,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: ResidentColors.textHint.withOpacity(0.1),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
             child: Column(
               children: [
                 TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText: 'Search by name, flat, phone...',
-                    hintStyle: const TextStyle(color: AppColors.textHint),
-                    prefixIcon: const Icon(Icons.search, color: AppColors.textHint),
+                    hintStyle: const TextStyle(color: ResidentColors.textHint),
+                    prefixIcon: const Icon(Icons.search, color: ResidentColors.textHint),
                     filled: true,
-                    fillColor: AppColors.background,
+                    fillColor: ResidentColors.background,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
                     ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -129,7 +170,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
                   onChanged: (_) => setState(() => _applyFilters()),
                 ),
                 const SizedBox(height: 12),
-                // ─── FIX: Horizontal scrollable filter chips ───
+                // ─── Status filter chips ──────────────────────────
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -172,8 +213,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
                       scrollDirection: Axis.horizontal,
                       children: [
                         _buildTowerChip(null, 'All Towers'),
-                        ..._towers.map((t) =>
-                            _buildTowerChip(t, t)), // ✅ fixed
+                        ..._towers.map((t) => _buildTowerChip(t, t)),
                       ],
                     ),
                   ),
@@ -181,7 +221,7 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
               ],
             ),
           ),
-          // List
+          // ─── Resident list ──────────────────────────────────────
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -190,21 +230,27 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.people_outline,
-                      size: 56, color: AppColors.textHint),
+                  Icon(Icons.people_outline,
+                      size: 56, color: ResidentColors.textHint),
                   const SizedBox(height: 12),
                   const Text('No residents found',
-                      style: TextStyle(color: AppColors.textSecondary)),
+                      style: TextStyle(color: ResidentColors.textSecondary)),
                 ],
               ),
             )
                 : RefreshIndicator(
               onRefresh: _loadResidents,
-              child: ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: _filtered.length,
-                itemBuilder: (_, i) =>
-                    _buildResidentTile(_filtered[i]),
+              color: ResidentColors.primary,
+              child: AnimatedOpacity(
+                opacity: _visible ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _filtered.length,
+                  itemBuilder: (_, i) =>
+                      _buildResidentTile(_filtered[i], i),
+                ),
               ),
             ),
           ),
@@ -213,16 +259,27 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
     );
   }
 
+  // ─── Filter chip (animated) ─────────────────────────────────────
   Widget _buildFilterChip(String label, bool selected, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), // added horizontal padding
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.background,
+          gradient: selected
+              ? const LinearGradient(
+            colors: [ResidentColors.primary, ResidentColors.secondary],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+              : const LinearGradient(
+            colors: [ResidentColors.background, ResidentColors.background],
+          ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.divider,
+            color: selected ? ResidentColors.primary : ResidentColors.divider,
+            width: 1.5,
           ),
         ),
         child: Text(
@@ -230,13 +287,14 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : ResidentColors.textSecondary,
           ),
         ),
       ),
     );
   }
 
+  // ─── Tower chip ──────────────────────────────────────────────────
   Widget _buildTowerChip(String? tower, String label) {
     final selected = _towerFilter == tower;
     return GestureDetector(
@@ -244,14 +302,24 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
         _towerFilter = tower;
         _applyFilters();
       }),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
         margin: const EdgeInsets.only(right: 8),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? AppColors.accent : AppColors.background,
+          gradient: selected
+              ? const LinearGradient(
+            colors: [ResidentColors.accent, ResidentColors.primary],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+              : const LinearGradient(
+            colors: [ResidentColors.background, ResidentColors.background],
+          ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? AppColors.accent : AppColors.divider,
+            color: selected ? ResidentColors.accent : ResidentColors.divider,
+            width: 1.5,
           ),
         ),
         child: Text(
@@ -259,113 +327,110 @@ class _ResidentListScreenState extends State<ResidentListScreen> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : ResidentColors.textSecondary,
           ),
         ),
       ),
     );
   }
 
-  // Widget _buildResidentTile(Map<String, dynamic> resident) {
-  //   final status = resident['status'] ?? 'pending';
-
-  Widget _buildResidentTile(Map<String, dynamic> resident) {
+  // ─── Resident tile (glass‑morphic + spring scale) ──────────────
+  Widget _buildResidentTile(Map<String, dynamic> resident, int index) {
     final status = resident['status'] ?? 'pending';
     final profileImage = resident['avatar'];
 
-    print(resident);
-
-    // return GestureDetector(
-
-    // print(resident); ////
-
-
-    return GestureDetector(
-      onTap: () => Get.toNamed('/residents/detail', arguments: resident),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
-        ),
-        child: Row(
-          children: [
-
-        // final profileImage = resident['profile_image']; //
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: AppColors.primary.withOpacity(0.1),
-              backgroundImage: (profileImage != null &&
-                  profileImage.toString().isNotEmpty)
-                  ? NetworkImage(profileImage.toString())
-                  : null,
-              child: (profileImage == null || profileImage.toString().isEmpty)
-                  ? Text(
-                (resident['name'] ?? 'R')[0].toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              )
-                  : null,
-            ),
-
-        // final profileImage = resident['profile_image'];/////
-        //
-        //     CircleAvatar(
-        //       radius: 22,
-        //       backgroundColor: AppColors.primary.withOpacity(0.1),
-        //     backgroundImage: profileImage != null &&//////
-        //       child: Text(
-        //         (resident['name'] ?? 'R')[0].toUpperCase(),
-        //         style: const TextStyle(
-        //           color: AppColors.primary,
-        //           fontWeight: FontWeight.w700,
-        //         ),
-        //       ),
-        //     ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: GestureDetector(
+            onTap: () => Get.toNamed('/residents/detail', arguments: resident),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: ResidentColors.cardGradient,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: ResidentColors.textHint.withOpacity(0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
                 children: [
-                  Text(
-                    resident['name'] ?? 'Unknown',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: ResidentColors.primary.withOpacity(0.1),
+                    backgroundImage: (profileImage != null &&
+                        profileImage.toString().isNotEmpty)
+                        ? NetworkImage(profileImage.toString())
+                        : null,
+                    child: (profileImage == null || profileImage.toString().isEmpty)
+                        ? Text(
+                      (resident['name'] ?? 'R')[0].toUpperCase(),
+                      style: const TextStyle(
+                        color: ResidentColors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          resident['name'] ?? 'Unknown',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: ResidentColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${resident['tower_name'] ?? ''} - ${resident['flat_number'] ?? ''}',
+                          style: const TextStyle(
+                              fontSize: 12, color: ResidentColors.textSecondary),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${resident['tower_name'] ?? ''} - ${resident['flat_number'] ?? ''}',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppHelpers.getStatusBgColor(status),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      capitalize(status),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppHelpers.getStatusColor(status),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppHelpers.getStatusBgColor(status),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                capitalize(status),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppHelpers.getStatusColor(status),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
+
+
+
+
+
+
+

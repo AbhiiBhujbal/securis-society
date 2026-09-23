@@ -16,11 +16,15 @@ class _VendorListScreenState extends State<VendorListScreen> {
   List<dynamic> _vendors = [];
   final _searchController = TextEditingController();
   List<dynamic> _filtered = [];
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
     _loadVendors();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
   }
 
   @override
@@ -62,12 +66,13 @@ class _VendorListScreenState extends State<VendorListScreen> {
     final nameCtrl = TextEditingController(text: vendor?['name'] ?? '');
     final phoneCtrl = TextEditingController(text: vendor?['phone'] ?? '');
     final serviceCtrl =
-        TextEditingController(text: vendor?['service_type'] ?? '');
+    TextEditingController(text: vendor?['service_type'] ?? '');
     final companyCtrl = TextEditingController(text: vendor?['company'] ?? '');
     final formKey = GlobalKey<FormState>();
 
     Get.dialog(
       AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(vendor == null ? 'Add Vendor' : 'Edit Vendor'),
         content: Form(
           key: formKey,
@@ -79,8 +84,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   controller: nameCtrl,
                   decoration: const InputDecoration(
                       labelText: 'Name', border: OutlineInputBorder()),
-                  validator: (v) =>
-                      v == null || v.isEmpty ? 'Required' : null,
+                  validator: (v) => v == null || v.isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 10),
                 TextFormField(
@@ -106,7 +110,10 @@ class _VendorListScreenState extends State<VendorListScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Get.back(), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+          ),
           ElevatedButton(
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
@@ -120,7 +127,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 };
                 final response = vendor != null
                     ? await ApiClient.post(
-                        'committee/vendors/${vendor['id']}', body: body)
+                    'committee/vendors/${vendor['id']}', body: body)
                     : await ApiClient.post('committee/vendors', body: body);
                 if (response['success'] == true) {
                   AppHelpers.showSuccess('Vendor saved');
@@ -130,8 +137,14 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 AppHelpers.showError('Failed to save vendor');
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent),
-            child: const Text('Save', style: TextStyle(color: Colors.white)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+            ),
+            child: const Text('Save'),
           ),
         ],
       ),
@@ -144,31 +157,61 @@ class _VendorListScreenState extends State<VendorListScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Vendors'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+            ),
+          ),
+        ),
+        foregroundColor: Colors.white,
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddVendorDialog(),
-        backgroundColor: AppColors.accent,
-        child: const Icon(Icons.add, color: Colors.white),
+      floatingActionButton: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.8, end: 1.0),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.elasticOut,
+        builder: (context, scale, child) {
+          return Transform.scale(
+            scale: scale,
+            child: FloatingActionButton(
+              onPressed: () => _showAddVendorDialog(),
+              backgroundColor: AppColors.accent,
+              child: const Icon(Icons.add, color: Colors.white),
+            ),
+          );
+        },
       ),
       body: Column(
         children: [
+          // ─── Search Bar ──────────────────────────────────────────
           Container(
             padding: const EdgeInsets.all(16),
-            color: AppColors.surface,
+            margin: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.textHint.withOpacity(0.12),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Search vendors...',
                 hintStyle: const TextStyle(color: AppColors.textHint),
-                prefixIcon:
-                    const Icon(Icons.search, color: AppColors.textHint),
+                prefixIcon: const Icon(Icons.search, color: AppColors.textHint),
                 filled: true,
                 fillColor: AppColors.background,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
                 ),
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -176,90 +219,132 @@ class _VendorListScreenState extends State<VendorListScreen> {
               onChanged: _filterVendors,
             ),
           ),
+          // ─── Vendor List ──────────────────────────────────────────
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _filtered.isEmpty
-                    ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.storefront,
-                                size: 56, color: AppColors.textHint),
-                            SizedBox(height: 12),
-                            Text('No vendors found',
-                                style:
-                                    TextStyle(color: AppColors.textSecondary)),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadVendors,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _filtered.length,
-                          itemBuilder: (_, i) =>
-                              _buildVendorTile(_filtered[i]),
-                        ),
-                      ),
+                ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.storefront,
+                      size: 56, color: AppColors.textHint),
+                  SizedBox(height: 12),
+                  Text('No vendors found',
+                      style:
+                      TextStyle(color: AppColors.textSecondary)),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _loadVendors,
+              color: AppColors.primary,
+              child: AnimatedOpacity(
+                opacity: _visible ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _filtered.length,
+                  itemBuilder: (_, i) =>
+                      _buildVendorTile(_filtered[i], i),
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildVendorTile(Map<String, dynamic> vendor) {
-    return GestureDetector(
-      onTap: () => Get.toNamed('/vendors/detail', arguments: vendor),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: AppColors.accent.withOpacity(0.12),
-              child: Text(
-                (vendor['name'] ?? 'V')[0].toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.accent,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
+  Widget _buildVendorTile(Map<String, dynamic> vendor, int index) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: GestureDetector(
+            onTap: () => Get.toNamed('/vendors/detail', arguments: vendor),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.textHint.withOpacity(0.08),
+                    blurRadius: 6,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+                border: Border(
+                  left: BorderSide(color: AppColors.accent, width: 4),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(vendor['name'] ?? '',
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: AppColors.accent.withOpacity(0.12),
+                    child: Text(
+                      (vendor['name'] ?? 'V')[0].toUpperCase(),
                       style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary)),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${vendor['service_type'] ?? ''} ${vendor['company'] != null ? '- ${vendor['company']}' : ''}',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vendor['name'] ?? '',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${vendor['service_type'] ?? ''} ${vendor['company'] != null ? '- ${vendor['company']}' : ''}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    color: AppColors.textSecondary,
+                    onPressed: () => _showAddVendorDialog(vendor: vendor),
                   ),
                 ],
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined, size: 20),
-              color: AppColors.textSecondary,
-              onPressed: () => _showAddVendorDialog(vendor: vendor),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+

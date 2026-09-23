@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/setting_controller.dart';
-
+import '../../utils/colors.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -13,10 +13,16 @@ class SettingsScreen extends StatelessWidget {
     final AuthController authController = Get.find<AuthController>();
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Settings'),
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        backgroundColor: Colors.blue.shade700,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: AppColors.headerGradient, // Purple → Pink
+          ),
+        ),
         foregroundColor: Colors.white,
       ),
       body: ListView(
@@ -26,17 +32,23 @@ class SettingsScreen extends StatelessWidget {
           _buildCard(
             children: [
               ListTile(
-                leading: const Icon(Icons.person_outline, color: Colors.blue),
+                leading: Icon(Icons.person_outline, color: AppColors.primary),
                 title: const Text('Profile'),
-                trailing: const Icon(Icons.chevron_right, size: 20),
+                trailing: Icon(Icons.chevron_right, color: AppColors.textHint, size: 20),
                 onTap: () => Get.toNamed('/profile'),
               ),
-              const Divider(height: 1, indent: 60),
+              Divider(height: 1, indent: 60, color: AppColors.divider),
               ListTile(
-                leading: const Icon(Icons.lock_outline, color: Colors.orange),
+                leading: Icon(Icons.lock_outline, color: AppColors.secondary),
                 title: const Text('Change Password'),
-                trailing: const Icon(Icons.chevron_right, size: 20),
-                onTap: () => Get.snackbar('Coming Soon', 'Change Password is under development'),
+                trailing: Icon(Icons.chevron_right, color: AppColors.textHint, size: 20),
+                onTap: () => Get.snackbar(
+                  'Coming Soon',
+                  'Change Password is under development',
+                  snackPosition: SnackPosition.BOTTOM,
+                  backgroundColor: AppColors.info,
+                  colorText: Colors.white,
+                ),
               ),
             ],
           ),
@@ -46,26 +58,33 @@ class SettingsScreen extends StatelessWidget {
             children: [
               Obx(
                     () => SwitchListTile(
-                  secondary: const Icon(Icons.dark_mode, color: Colors.purple),
+                  secondary: Icon(Icons.dark_mode, color: AppColors.primary),
                   title: const Text('Dark Mode'),
                   value: settingsController.isDarkMode.value,
                   onChanged: (_) => settingsController.toggleTheme(),
-                  activeThumbColor: Colors.blue,
-                  activeTrackColor: Colors.blue.shade100,
+                  activeColor: AppColors.primary,
+                  activeTrackColor: AppColors.primary.withOpacity(0.3),
+                  inactiveThumbColor: AppColors.textHint,
                 ),
               ),
-              const Divider(height: 1, indent: 60),
+              Divider(height: 1, indent: 60, color: AppColors.divider),
               ListTile(
-                leading: const Icon(Icons.language, color: Colors.green),
+                leading: Icon(Icons.language, color: AppColors.accent),
                 title: const Text('Language'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Text('English', style: TextStyle(color: Colors.grey)),
-                    Icon(Icons.chevron_right, size: 20),
+                  children: [
+                    Text('English', style: TextStyle(color: AppColors.textSecondary)),
+                    Icon(Icons.chevron_right, color: AppColors.textHint, size: 20),
                   ],
                 ),
-                onTap: () => Get.snackbar('Coming Soon', 'Language settings is under development'),
+                onTap: () => Get.snackbar(
+                  'Coming Soon',
+                  'Language settings is under development',
+                  snackPosition: SnackPosition.BOTTOM,
+                  backgroundColor: AppColors.info,
+                  colorText: Colors.white,
+                ),
               ),
             ],
           ),
@@ -74,69 +93,85 @@ class SettingsScreen extends StatelessWidget {
           _buildCard(
             children: [
               ListTile(
-                leading: const Icon(Icons.info_outline, color: Colors.teal),
+                leading: Icon(Icons.info_outline, color: AppColors.info),
                 title: const Text('About'),
-                trailing: const Icon(Icons.chevron_right, size: 20),
+                trailing: Icon(Icons.chevron_right, color: AppColors.textHint, size: 20),
                 onTap: () {
                   Get.defaultDialog(
                     title: 'About App',
                     middleText: 'Securis Committee App\nVersion 1.0.0\n\nDeveloped with Flutter ❤️',
                     textConfirm: 'OK',
                     confirmTextColor: Colors.white,
+                    buttonColor: AppColors.primary,
                     onConfirm: () => Get.back(),
                   );
                 },
               ),
-              const Divider(height: 1, indent: 60),
+              Divider(height: 1, indent: 60, color: AppColors.divider),
               ListTile(
-                leading: const Icon(Icons.privacy_tip_outlined, color: Colors.indigo),
+                leading: Icon(Icons.privacy_tip_outlined, color: AppColors.secondary),
                 title: const Text('Privacy Policy'),
-                trailing: const Icon(Icons.chevron_right, size: 20),
-                onTap: () => Get.snackbar('Privacy', 'Privacy policy page coming soon'),
+                trailing: Icon(Icons.chevron_right, color: AppColors.textHint, size: 20),
+                onTap: () => Get.snackbar(
+                  'Privacy',
+                  'Privacy policy page coming soon',
+                  snackPosition: SnackPosition.BOTTOM,
+                  backgroundColor: AppColors.info,
+                  colorText: Colors.white,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 40),
-
-          // ✅ COMPLETE FIX: Logout Button - TextStyle error resolved
-          // Wrap with Theme to fix TextStyle interpolation issue
-          Theme(
-            data: Theme.of(context).copyWith(
-              textTheme: Theme.of(context).textTheme.copyWith(
-                labelLarge: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
+          // ─── LOGOUT BUTTON – Purple‑Pink Gradient ────────────────
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () {
+                Get.defaultDialog(
+                  title: 'Logout',
+                  middleText: 'Are you sure you want to logout?',
+                  textConfirm: 'Yes, Logout',
+                  textCancel: 'Cancel',
+                  confirmTextColor: Colors.white,
+                  buttonColor: AppColors.primary,
+                  onConfirm: () {
+                    authController.logout();
+                    Get.offAllNamed('/login');
+                  },
+                  onCancel: () => Get.back(),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30),
                 ),
+                elevation: 0,
               ),
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {
-                  Get.defaultDialog(
-                    title: 'Logout',
-                    middleText: 'Are you sure you want to logout?',
-                    textConfirm: 'Yes, Logout',
-                    textCancel: 'Cancel',
-                    confirmTextColor: Colors.white,
-                    buttonColor: Colors.red,
-                    onConfirm: () {
-                      authController.logout();
-                      Get.offAllNamed('/login');
-                    },
-                    onCancel: () => Get.back(),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red.shade700,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: Ink(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.primary, AppColors.secondary],
                   ),
-                  elevation: 2,
+                  borderRadius: BorderRadius.circular(30),
                 ),
-                child: const Text('LOGOUT'),
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: const Text(
+                    'LOGOUT',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -154,7 +189,7 @@ class SettingsScreen extends StatelessWidget {
         style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.bold,
-          color: Colors.grey.shade600,
+          color: AppColors.primary, // Purple header
           letterSpacing: 0.5,
         ),
       ),
@@ -163,9 +198,19 @@ class SettingsScreen extends StatelessWidget {
 
   Widget _buildCard({required List<Widget> children}) {
     return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      color: AppColors.surface,
+      shadowColor: AppColors.textHint.withOpacity(0.08),
       child: Column(children: children),
     );
   }
 }
+
+
+
+
+
+
+
+

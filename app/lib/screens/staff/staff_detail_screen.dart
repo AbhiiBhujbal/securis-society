@@ -27,7 +27,8 @@ class StaffDetailScreen extends StatelessWidget {
     final thirtyDaysAgo = now.subtract(const Duration(days: 30));
     final dateStr =
         '${thirtyDaysAgo.year}-${thirtyDaysAgo.month.toString().padLeft(2, '0')}-${thirtyDaysAgo.day.toString().padLeft(2, '0')}';
-    controller.fetchAttendance(staff.id, date: dateStr);
+    // controller.fetchAttendance(staff.id, date: dateStr);
+
 
     return Scaffold(
       backgroundColor: AppColors.background,

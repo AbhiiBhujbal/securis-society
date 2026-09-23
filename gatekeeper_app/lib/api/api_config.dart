@@ -37,7 +37,7 @@ class ApiConfig {
   static const String maintenance = 'maintenance';
   static const String notices = 'notices';
   static const String polls = 'polls';
-  static const String complaints = 'complaints';
+  static const String complainxts = 'complaints';
   static const String facilities = 'facilities';
   static const String access = 'access';
   static const String visitors = 'visitors';

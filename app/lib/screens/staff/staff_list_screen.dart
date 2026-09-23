@@ -184,7 +184,8 @@ class _AllStaffTab extends StatelessWidget {
         return const ShimmerLoading();
       }
 
-      final staff = controller.staffList;
+      // final staff = controller.staffList;
+      final staff = controller.filteredStaff;
 
       if (staff.isEmpty) {
         return const EmptyStateWidget(

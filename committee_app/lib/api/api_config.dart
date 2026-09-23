@@ -10,7 +10,9 @@ class ApiConfig {
   // static const String baseUrl = 'http://192.168.1.46/society_backend/api/v1';
 
   // ✅ Temporary fix – added index.php to bypass nginx routing issue
-  static const String baseUrl = 'https://securisglobal.com/community/api/v1';
+  // static const String baseUrl = 'https://securisglobal.com/community/api/v1';
+
+  static const String baseUrl = 'http://187.127.104.207/community/api/v1';
   // static const String baseUrl = 'https://securisglobal.com/community/api/v1/router.php?route=';
   // API Key for server authentication
   static const String apiKey = '105d370dbc82acf35db6f0374a8b2b9c';

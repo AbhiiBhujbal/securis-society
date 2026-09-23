@@ -5,6 +5,7 @@ import '../models/staff_model.dart';
 import '../utils/helpers.dart';
 
 class StaffController extends GetxController {
+  final RxList<StaffModel> filteredStaff = <StaffModel>[].obs;
   final RxBool isLoading = false.obs;
   final RxBool isSubmitting = false.obs;
   final RxBool isAttendanceLoading = false.obs;
@@ -46,30 +47,55 @@ class StaffController extends GetxController {
         final newStaff = data
             .map((e) => StaffModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
+        // if (page == 1) {
+        //   staffList.value = newStaff;
+        // } else {
+        //   staffList.addAll(newStaff);
+        // }
+
         if (page == 1) {
           staffList.value = newStaff;
+          filteredStaff.assignAll(newStaff);
         } else {
           staffList.addAll(newStaff);
+          filteredStaff.addAll(newStaff);
         }
         hasMore.value = newStaff.length >= 15;
       } else if (data is Map && data['staff'] is List) { // ✅ FIX: Handle nested response
         final newStaff = (data['staff'] as List)
             .map((e) => StaffModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
+        // if (page == 1) {
+        //   staffList.value = newStaff;
+        // } else {
+        //   staffList.addAll(newStaff);
+        // }
+
         if (page == 1) {
           staffList.value = newStaff;
+          filteredStaff.assignAll(newStaff);
         } else {
           staffList.addAll(newStaff);
+          filteredStaff.addAll(newStaff);
         }
         hasMore.value = newStaff.length >= 15;
       } else if (data is Map && data['items'] is List) {
         final newStaff = (data['items'] as List)
             .map((e) => StaffModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
+        // if (page == 1) {
+        //   staffList.value = newStaff;
+        // } else {
+        //   staffList.addAll(newStaff);
+        //
+        // }
+
         if (page == 1) {
           staffList.value = newStaff;
+          filteredStaff.assignAll(newStaff);
         } else {
           staffList.addAll(newStaff);
+          filteredStaff.addAll(newStaff);
         }
         hasMore.value = newStaff.length >= 15;
       }
@@ -384,9 +410,24 @@ class StaffController extends GetxController {
     }
   }
 
+  // void applyFilter(String filter) {
+  //   selectedFilter.value = filter;
+  //   fetchStaffList(status: filter);
+  // }
+
   void applyFilter(String filter) {
     selectedFilter.value = filter;
-    fetchStaffList(status: filter);
+
+    if (filter == 'all') {
+      filteredStaff.assignAll(staffList);
+    } else {
+      filteredStaff.assignAll(
+        staffList.where(
+              (staff) =>
+          (staff.staffType ?? '').toLowerCase() == filter.toLowerCase(),
+        ),
+      );
+    }
   }
 
   Future<void> loadMore() async {

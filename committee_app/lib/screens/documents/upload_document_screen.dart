@@ -23,6 +23,7 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
   String _category = 'circular';
   bool _isLoading = false;
   PlatformFile? _selectedFile;
+  bool _visible = false;
 
   final List<Map<String, dynamic>> _categories = [
     {'value': 'rules', 'label': 'Rules & Regulations', 'icon': Icons.gavel},
@@ -32,6 +33,14 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
     {'value': 'financial', 'label': 'Financial', 'icon': Icons.account_balance},
     {'value': 'other', 'label': 'Other', 'icon': Icons.folder},
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
 
   @override
   void dispose() {
@@ -66,10 +75,6 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
       final request = http.MultipartRequest('POST', uri);
 
       final token = ApiClient.token;
-      // 🔥 DEBUG: check token
-      print("========== TOKEN ==========");
-      print(token);
-      print("===========================");
       if (token == null || token.isEmpty) {
         AppHelpers.showError('Please login again');
         Get.offAllNamed('/login');
@@ -97,39 +102,26 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
 
-      print('Response status: ${response.statusCode}');
-      print('Response body: ${response.body}');
-
-      // if (response.statusCode == 200 || response.statusCode == 201) {
-      //   AppHelpers.showSuccess('Document uploaded successfully');
-      //   if (mounted) Get.back(result: true);
-      // }
-
       if (response.statusCode == 200 || response.statusCode == 201) {
-        // Show snackbar
         Get.snackbar(
           'Success',
           'Document uploaded successfully',
           snackPosition: SnackPosition.BOTTOM,
           duration: const Duration(seconds: 2),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.success,
           colorText: Colors.white,
           margin: const EdgeInsets.all(12),
         );
-        // Wait a moment so the snackbar is visible, then pop
         await Future.delayed(const Duration(milliseconds: 500));
         if (mounted) {
-          //  Navigate to list and pass a refresh flag
           Get.offAllNamed('/documents', arguments: {'refresh': true});
         }
-      }
-      else {
+      } else {
         final body = jsonDecode(response.body);
         AppHelpers.showError(body['message'] ?? 'Upload failed');
         if (mounted) setState(() => _isLoading = false);
       }
     } catch (e) {
-      print('Upload error: $e');
       AppHelpers.showError('Failed to upload: $e');
       if (mounted) setState(() => _isLoading = false);
     } finally {
@@ -143,164 +135,250 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Upload Document'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+            ),
+          ),
+        ),
+        foregroundColor: Colors.white,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 8)],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextFormField(
-                  controller: _titleController,
-                  decoration: InputDecoration(
-                    labelText: 'Document Title',
-                    filled: true,
-                    fillColor: AppColors.background,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  validator: (v) =>
-                  v == null || v.isEmpty ? 'Title is required' : null,
-                ),
-                const SizedBox(height: 14),
-                const Text('Category',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _categories.map((c) {
-                    final selected = _category == c['value'];
-                    return GestureDetector(
-                      onTap: () =>
-                          setState(() => _category = c['value'] as String),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppColors.primary
-                              : AppColors.background,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.divider,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(c['icon'] as IconData,
-                                size: 16,
-                                color: selected
-                                    ? Colors.white
-                                    : AppColors.textSecondary),
-                            const SizedBox(width: 6),
-                            Text(
-                              c['label'] as String,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: selected
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 20),
-                GestureDetector(
-                  onTap: _pickFile,
+        child: AnimatedOpacity(
+          opacity: _visible ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeOut,
+          child: Form(
+            key: _formKey,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.9, end: 1.0),
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.elasticOut,
+              builder: (context, scale, child) {
+                return Transform.scale(
+                  scale: scale,
                   child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 30, horizontal: 16),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.divider),
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.textHint.withOpacity(0.15),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          _selectedFile != null
-                              ? Icons.check_circle
-                              : Icons.cloud_upload_outlined,
-                          size: 40,
-                          color: _selectedFile != null
-                              ? AppColors.success
-                              : AppColors.textHint,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          _selectedFile != null
-                              ? _selectedFile!.name
-                              : 'Tap to select a file',
-                          style: TextStyle(
+                        // ─── Title field ──────────────────────────────
+                        TextFormField(
+                          controller: _titleController,
+                          decoration: InputDecoration(
+                            labelText: 'Document Title',
+                            filled: true,
+                            fillColor: AppColors.background,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                          ),
+                          validator: (v) =>
+                          v == null || v.isEmpty ? 'Title is required' : null,
+                          style: const TextStyle(
                             fontSize: 14,
-                            fontWeight: _selectedFile != null
-                                ? FontWeight.w600
-                                : FontWeight.normal,
-                            color: _selectedFile != null
-                                ? AppColors.textPrimary
-                                : AppColors.textHint,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 14),
+
+                        // ─── Category chips (animated) ────────────────
                         const Text(
-                          'PDF, DOC, XLS, IMG supported',
+                          'Category',
                           style: TextStyle(
-                              fontSize: 12, color: AppColors.textHint),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _categories.map((c) {
+                            final selected = _category == c['value'];
+                            return GestureDetector(
+                              onTap: () =>
+                                  setState(() => _category = c['value'] as String),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 250),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 8),
+                                decoration: BoxDecoration(
+                                  gradient: selected
+                                      ? const LinearGradient(
+                                    colors: [AppColors.primary, AppColors.secondary],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  )
+                                      : const LinearGradient(
+                                    colors: [AppColors.background, AppColors.background],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.primary
+                                        : AppColors.divider,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(c['icon'] as IconData,
+                                        size: 16,
+                                        color: selected
+                                            ? Colors.white
+                                            : AppColors.textSecondary),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      c['label'] as String,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: selected
+                                            ? Colors.white
+                                            : AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 20),
+
+                        // ─── File picker area ─────────────────────────
+                        GestureDetector(
+                          onTap: _pickFile,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 30, horizontal: 16),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppColors.background,
+                                  AppColors.background.withOpacity(0.5),
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: _selectedFile != null
+                                    ? AppColors.accent
+                                    : AppColors.divider,
+                                width: _selectedFile != null ? 2.0 : 1.5,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  _selectedFile != null
+                                      ? Icons.check_circle
+                                      : Icons.cloud_upload_outlined,
+                                  size: 40,
+                                  color: _selectedFile != null
+                                      ? AppColors.success
+                                      : AppColors.textHint,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  _selectedFile != null
+                                      ? _selectedFile!.name
+                                      : 'Tap to select a file',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: _selectedFile != null
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                    color: _selectedFile != null
+                                        ? AppColors.textPrimary
+                                        : AppColors.textHint,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'PDF, DOC, XLS, IMG supported',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.textHint),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // ─── Upload Button (Blue - Circular) ──────────
+                        Center(
+                          child: SizedBox(
+                            width: 200,
+                            height: 52,
+                            child: ElevatedButton(
+                              onPressed: _isLoading ? null : _uploadDocument,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.info, // ✅ ब्लू कलर
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(30),
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                elevation: 2,
+                              ),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                ),
+                              )
+                                  : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.upload, color: Colors.white, size: 20),
+                                  SizedBox(width: 10),
+                                  Text(
+                                    'Upload',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: _isLoading ? null : _uploadDocument,
-                    icon: _isLoading
-                        ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.upload),
-                    label: Text(_isLoading ? 'Uploading...' : 'Upload'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.accent,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      elevation: 0,
-                    ),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ),
@@ -308,3 +386,13 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
     );
   }
 }
+
+
+
+
+
+
+
+
+
+

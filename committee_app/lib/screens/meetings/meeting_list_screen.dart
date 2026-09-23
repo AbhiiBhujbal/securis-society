@@ -17,6 +17,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   List<dynamic> _filtered = [];
   String _typeFilter = 'all';
   String _statusFilter = 'all';
+  bool _visible = false;
 
   String _capitalize(String text) {
     if (text.isEmpty) return text;
@@ -27,6 +28,9 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   void initState() {
     super.initState();
     _loadMeetings();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
   }
 
   Future<void> _loadMeetings() async {
@@ -58,52 +62,99 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     }).toList();
   }
 
+  // ─── Helpers for colours ──────────────────────────────────────
+  Color _getTypeColor(String type) {
+    switch (type.toLowerCase()) {
+      case 'agm':
+        return AppColors.primary;
+      case 'sgm':
+        return AppColors.secondary;
+      case 'emergency':
+        return AppColors.error;
+      case 'committee':
+        return AppColors.info;
+      default:
+        return AppColors.textHint;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Meetings'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+            ),
+          ),
+        ),
+        foregroundColor: Colors.white,
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          await Get.toNamed('/meetings/schedule'); // ✅ FIXED ROUTE
-          if (mounted) _loadMeetings();
+      floatingActionButton: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.8, end: 1.0),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.elasticOut,
+        builder: (context, scale, child) {
+          return Transform.scale(
+            scale: scale,
+            child: FloatingActionButton(
+              onPressed: () async {
+                await Get.toNamed('/meetings/schedule');
+                if (mounted) _loadMeetings();
+              },
+              backgroundColor: AppColors.accent,
+              child: const Icon(Icons.add, color: Colors.white),
+            ),
+          );
         },
-        backgroundColor: AppColors.accent,
-        child: const Icon(Icons.add, color: Colors.white),
       ),
       body: Column(
         children: [
+          // ─── Filter bar (glass‑morphic) ──────────────────────────
           Container(
             padding: const EdgeInsets.all(16),
-            color: AppColors.surface,
+            margin: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.textHint.withOpacity(0.12),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
             child: Column(
               children: [
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _buildChip('All', _typeFilter == 'all', () {
+                      _buildFilterChip('All', _typeFilter == 'all', () {
                         setState(() { _typeFilter = 'all'; _applyFilters(); });
                       }),
                       const SizedBox(width: 8),
-                      _buildChip('AGM', _typeFilter == 'agm', () {
+                      _buildFilterChip('AGM', _typeFilter == 'agm', () {
                         setState(() { _typeFilter = 'agm'; _applyFilters(); });
                       }),
                       const SizedBox(width: 8),
-                      _buildChip('SGM', _typeFilter == 'sgm', () {
+                      _buildFilterChip('SGM', _typeFilter == 'sgm', () {
                         setState(() { _typeFilter = 'sgm'; _applyFilters(); });
                       }),
                       const SizedBox(width: 8),
-                      _buildChip('Emergency', _typeFilter == 'emergency', () {
+                      _buildFilterChip('Emergency', _typeFilter == 'emergency', () {
                         setState(() { _typeFilter = 'emergency'; _applyFilters(); });
                       }),
                       const SizedBox(width: 8),
-                      _buildChip('Committee', _typeFilter == 'committee', () {
+                      _buildFilterChip('Committee', _typeFilter == 'committee', () {
                         setState(() { _typeFilter = 'committee'; _applyFilters(); });
                       }),
                     ],
@@ -129,6 +180,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
               ],
             ),
           ),
+          // ─── Meeting list ──────────────────────────────────────────
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -141,18 +193,23 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                       size: 56, color: AppColors.textHint),
                   SizedBox(height: 12),
                   Text('No meetings found',
-                      style:
-                      TextStyle(color: AppColors.textSecondary)),
+                      style: TextStyle(color: AppColors.textSecondary)),
                 ],
               ),
             )
                 : RefreshIndicator(
               onRefresh: _loadMeetings,
-              child: ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: _filtered.length,
-                itemBuilder: (_, i) =>
-                    _buildMeetingTile(_filtered[i]),
+              color: AppColors.primary,
+              child: AnimatedOpacity(
+                opacity: _visible ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _filtered.length,
+                  itemBuilder: (_, i) =>
+                      _buildMeetingTile(_filtered[i], i),
+                ),
               ),
             ),
           ),
@@ -161,14 +218,28 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     );
   }
 
-  Widget _buildChip(String label, bool selected, VoidCallback onTap) {
+  // ─── Type filter chip (animated) ──────────────────────────────
+  Widget _buildFilterChip(String label, bool selected, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.background,
+          gradient: selected
+              ? const LinearGradient(
+            colors: [AppColors.primary, AppColors.secondary],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+              : const LinearGradient(
+            colors: [AppColors.background, AppColors.background],
+          ),
           borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.divider,
+            width: 1.5,
+          ),
         ),
         child: Text(
           label,
@@ -182,6 +253,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     );
   }
 
+  // ─── Status filter chip (animated) ─────────────────────────────
   Widget _buildStatusChip(String label, String value) {
     final selected = _statusFilter == value;
     return GestureDetector(
@@ -189,149 +261,178 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
         _statusFilter = value;
         _applyFilters();
       }),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.secondary.withOpacity(0.15)
-              : AppColors.background,
+          gradient: selected
+              ? LinearGradient(
+            colors: [AppColors.secondary.withOpacity(0.2), AppColors.secondary.withOpacity(0.05)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+              : const LinearGradient(
+            colors: [AppColors.background, AppColors.background],
+          ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-              color: selected ? AppColors.secondary : AppColors.divider),
+            color: selected ? AppColors.secondary : AppColors.divider,
+            width: 1.5,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color:
-            selected ? AppColors.secondary : AppColors.textSecondary,
+            color: selected ? AppColors.secondary : AppColors.textSecondary,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildMeetingTile(Map<String, dynamic> meeting) {
+  // ─── Meeting tile (glass‑morphic) ──────────────────────────────
+  Widget _buildMeetingTile(Map<String, dynamic> meeting, int index) {
     final type = (meeting['meeting_type'] ?? meeting['type'] ?? 'committee').toString();
     final status = (meeting['status'] ?? 'scheduled').toString();
+    final typeColor = _getTypeColor(type);
     String displayStatus = _capitalize(status.replaceAll('_', ' '));
 
-    return GestureDetector(
-
-      // onTap: () => Get.toNamed('/meeting-detail', arguments: meeting),
-      onTap: () {
-        print("Meeting clicked");
-        print(meeting);
-
-        Get.toNamed(
-          '/meetings/detail',
-          arguments: meeting,
-        );
-      },
-
-      // onTap: () => Get.toNamed('/meetings/detail', arguments: meeting),
-
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 6)],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: GestureDetector(
+            onTap: () {
+              print("Meeting clicked: ${meeting['id']}");
+              Get.toNamed('/meetings/detail', arguments: meeting);
+            },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: typeColor.withOpacity(0.1),
+                    blurRadius: 6,
+                    offset: const Offset(0, 4),
                   ),
-                  child: const Icon(Icons.event,
-                      color: AppColors.secondary, size: 22),
+                ],
+                border: Border(
+                  left: BorderSide(color: typeColor, width: 4),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        meeting['title'] ?? 'Meeting',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: typeColor.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(Icons.event, color: typeColor, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              meeting['title'] ?? 'Meeting',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              AppHelpers.formatDateTime(meeting['meeting_date'] ?? meeting['date']),
+                              style: const TextStyle(
+                                  fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        AppHelpers.formatDateTime(meeting['meeting_date'] ?? meeting['date']),
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.textSecondary),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: typeColor.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              type.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: typeColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppHelpers.getStatusBgColor(status),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              displayStatus,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: AppHelpers.getStatusColor(status),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondary.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        type.toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppHelpers.getStatusBgColor(status),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        displayStatus,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppHelpers.getStatusColor(status),
-                        ),
-                      ),
+                  if (meeting['venue'] != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 14, color: AppColors.textHint),
+                        const SizedBox(width: 4),
+                        Text(meeting['venue'],
+                            style: const TextStyle(
+                                fontSize: 12, color: AppColors.textSecondary)),
+                      ],
                     ),
                   ],
-                ),
-              ],
-            ),
-            if (meeting['venue'] != null) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.location_on_outlined,
-                      size: 14, color: AppColors.textHint),
-                  const SizedBox(width: 4),
-                  Text(meeting['venue'],
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.textSecondary)),
                 ],
               ),
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+

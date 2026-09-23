@@ -238,7 +238,7 @@ class AuthController extends GetxController {
       if (response['success'] == true && response['data'] != null) {
         final data = response['data'];
 
-        ApiClient.saveToken(data['api_token']);
+        ApiClient.saveToken(data['token']);
 
         userName.value = data['name'] ?? '';
         userPhone.value = data['email'] ?? '';

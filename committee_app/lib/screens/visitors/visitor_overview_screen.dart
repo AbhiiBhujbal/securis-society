@@ -17,8 +17,8 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
   List<dynamic> _pendingVisitors = [];
   List<dynamic> _blacklist = [];
   Map<String, dynamic> _stats = {};
+  bool _visible = false;
 
-  // 🔥 Helper to safely convert any numeric value to int
   int _toInt(dynamic value) {
     if (value == null) return 0;
     if (value is int) return value;
@@ -31,6 +31,9 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
   void initState() {
     super.initState();
     _loadData();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _visible = true);
+    });
   }
 
   Future<void> _loadData() async {
@@ -72,7 +75,6 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
 
     final statusBreakdown = data['status_breakdown'];
     if (statusBreakdown is List) {
-      // If it's a list, look for entries with status 'expected' or 'pending'
       for (var item in statusBreakdown) {
         final status = item['status'] as String?;
         if (status == 'expected' || status == 'pending') {
@@ -80,7 +82,6 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
         }
       }
     } else if (statusBreakdown is Map) {
-      // Original map handling
       if (statusBreakdown.containsKey('expected')) {
         pending = _toInt(statusBreakdown['expected']);
       } else if (statusBreakdown.containsKey('pending')) {
@@ -111,42 +112,6 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
       'pending': pending,
     };
   }
-  // Map<String, dynamic> _computeStats(Map<String, dynamic> data) {
-  //   // Use _toInt() everywhere – no num/int errors
-  //   final total = _toInt(data['total_visitors']);
-  //
-  //   final statusBreakdown = data['status_breakdown'] ?? {};
-  //   int pending = 0;
-  //   if (statusBreakdown.containsKey('expected')) {
-  //     pending = _toInt(statusBreakdown['expected']);
-  //   } else if (statusBreakdown.containsKey('pending')) {
-  //     pending = _toInt(statusBreakdown['pending']);
-  //   }
-  //
-  //   final dailyTrend = data['daily_trend'] as List? ?? [];
-  //
-  //   final todayStr = DateTime.now().toIso8601String().split('T').first;
-  //   int today = 0;
-  //   for (var entry in dailyTrend) {
-  //     if (entry['date'] == todayStr) {
-  //       today = _toInt(entry['count']);
-  //       break;
-  //     }
-  //   }
-  //
-  //   int thisWeek = 0;
-  //   final last7Days = dailyTrend.reversed.take(7).toList();
-  //   for (var entry in last7Days) {
-  //     thisWeek += _toInt(entry['count']);
-  //   }
-  //
-  //   return {
-  //     'today': today,
-  //     'this_week': thisWeek,
-  //     'total': total,
-  //     'pending': pending,
-  //   };
-  // }
 
   @override
   Widget build(BuildContext context) {
@@ -160,15 +125,24 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Visitors Overview'),
-          backgroundColor: Colors.blue.shade700,
-          foregroundColor: Colors.white,
+          backgroundColor: Colors.transparent,
           elevation: 0,
+          flexibleSpace: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+              ),
+            ),
+          ),
+          foregroundColor: Colors.white,
         ),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.error_outline, size: 56, color: Colors.grey.shade400),
+              Icon(Icons.error_outline, size: 56, color: AppColors.textHint),
               const SizedBox(height: 16),
               const Text(
                 'Unable to load visitor data',
@@ -177,11 +151,18 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
               const SizedBox(height: 8),
               Text(
                 'Please try again later',
-                style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                style: TextStyle(color: AppColors.textSecondary),
               ),
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: _loadData,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                ),
                 child: const Text('Retry'),
               ),
             ],
@@ -191,12 +172,21 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Visitors Overview'),
-        backgroundColor: Colors.blue.shade700,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF6C2BD9), Color(0xFFE94057)],
+            ),
+          ),
+        ),
+        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -206,170 +196,294 @@ class _VisitorOverviewScreenState extends State<VisitorOverviewScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadData,
+        color: AppColors.primary,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _buildStatCard('Today', _stats['today']?.toString() ?? '0', Colors.blue),
-                  const SizedBox(width: 10),
-                  _buildStatCard('This Week', _stats['this_week']?.toString() ?? '0', Colors.green),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  _buildStatCard('Total', _stats['total']?.toString() ?? '0', Colors.orange),
-                  const SizedBox(width: 10),
-                  _buildStatCard('Pending', _stats['pending']?.toString() ?? '0', Colors.red),
-                ],
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'Pending Visitors',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              if (_pendingVisitors.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('No pending visitors'),
-                  ),
-                )
-              else
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _pendingVisitors.length,
-                  itemBuilder: (ctx, i) => _buildVisitorItem(_pendingVisitors[i]),
+          child: AnimatedOpacity(
+            opacity: _visible ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeOut,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _buildStatCard('Today', _stats['today']?.toString() ?? '0', AppColors.primary, 0),
+                    const SizedBox(width: 10),
+                    _buildStatCard('This Week', _stats['this_week']?.toString() ?? '0', AppColors.success, 1),
+                  ],
                 ),
-              const SizedBox(height: 24),
-              if (_blacklist.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _buildStatCard('Total', _stats['total']?.toString() ?? '0', AppColors.warning, 2),
+                    const SizedBox(width: 10),
+                    _buildStatCard('Pending', _stats['pending']?.toString() ?? '0', AppColors.error, 3),
+                  ],
+                ),
+                const SizedBox(height: 24),
                 const Text(
-                  'Blacklisted',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  'Pending Visitors',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _blacklist.length,
-                  itemBuilder: (ctx, i) => _buildBlacklistItem(_blacklist[i]),
-                ),
+                if (_pendingVisitors.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.textHint.withOpacity(0.08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                      child: Text(
+                        'No pending visitors',
+                        style: TextStyle(color: AppColors.textHint),
+                      ),
+                    ),
+                  )
+                else
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _pendingVisitors.length,
+                    itemBuilder: (ctx, i) => _buildVisitorItem(_pendingVisitors[i], i),
+                  ),
+                const SizedBox(height: 24),
+                if (_blacklist.isNotEmpty) ...[
+                  const Text(
+                    'Blacklisted',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _blacklist.length,
+                    itemBuilder: (ctx, i) => _buildBlacklistItem(_blacklist[i], i),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildStatCard(String label, String value, Color color) {
+  Widget _buildStatCard(String label, String value, Color color, int index) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: Colors.grey.shade200, blurRadius: 4)],
-        ),
-        child: Column(
-          children: [
-            Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
-            const SizedBox(height: 4),
-            Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildVisitorItem(Map<String, dynamic> visitor) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: [BoxShadow(color: Colors.grey.shade100, blurRadius: 4)],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: Colors.blue.shade100,
-            child: Text(
-              (visitor['name'] ?? 'V')[0].toUpperCase(),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(visitor['name'] ?? 'Unknown',
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(visitor['phone'] ?? '',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                if (visitor['flat_number'] != null)
-                  Text('Flat: ${visitor['flat_number']}',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: visitor['status'] == 'approved'
-                  ? Colors.green.shade100
-                  : Colors.orange.shade100,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              visitor['status'] ?? 'pending',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: visitor['status'] == 'approved'
-                    ? Colors.green.shade700
-                    : Colors.orange.shade700,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.8, end: 1.0),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.elasticOut,
+        builder: (context, scale, child) {
+          return Transform.scale(
+            scale: scale,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withOpacity(0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildBlacklistItem(Map<String, dynamic> entry) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.red.shade50,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.block, color: Colors.red, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildVisitorItem(Map<String, dynamic> visitor, int index) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.textHint.withOpacity(0.08),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
               children: [
-                Text(entry['name'] ?? 'Unknown',
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(entry['reason'] ?? '',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                CircleAvatar(
+                  backgroundColor: AppColors.primary.withOpacity(0.12),
+                  child: Text(
+                    (visitor['name'] ?? 'V')[0].toUpperCase(),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        visitor['name'] ?? 'Unknown',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        visitor['phone'] ?? '',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      if (visitor['flat_number'] != null)
+                        Text(
+                          'Flat: ${visitor['flat_number']}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: visitor['status'] == 'approved'
+                        ? AppColors.success.withOpacity(0.12)
+                        : AppColors.warning.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    visitor['status'] ?? 'pending',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: visitor['status'] == 'approved'
+                          ? AppColors.success
+                          : AppColors.warning,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBlacklistItem(Map<String, dynamic> entry, int index) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1.0),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      builder: (context, scale, child) {
+        return Transform.scale(
+          scale: scale,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.error.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.error.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.block, color: AppColors.error, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry['name'] ?? 'Unknown',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        entry['reason'] ?? '',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
+
+
+
+
+
+
+
+
+
