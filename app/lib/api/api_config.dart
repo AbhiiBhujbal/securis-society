@@ -11,7 +11,8 @@ class ApiConfig {
   // static const String baseUrl = 'https://xrda3-society-backend.onrender.com/api/v1';
   // static const String baseUrl = 'http://localhost/society_backend/api/v1';
   // static const String baseUrl = 'http://10.200.159.128/society_backend/api/v1';
- static const String baseUrl = 'https://securisglobal.com/community/api/v1';
+ // static const String baseUrl = 'https://securisglobal.com/community/api/v1';
+  static const String baseUrl ="http://187.127.104.207/community/api/v1";
  static const String imageBaseUrl ="https://securisglobal.com/community/";
   // static const String baseUrl =
   //     'https://shrushtiapi.kesug.com/xrda3_society-backend/api/v1';

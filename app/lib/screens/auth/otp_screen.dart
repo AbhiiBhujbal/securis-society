@@ -59,7 +59,7 @@ class _OtpScreenState extends State<OtpScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    otpController.dispose();
+    // otpController.dispose();
     otpFocusNode.dispose();
     super.dispose();
   }

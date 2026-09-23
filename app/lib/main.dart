@@ -245,7 +245,6 @@ class SecurisApp extends StatelessWidget {
             devId: args['tuya_device_id'] ?? '',
             deviceName: args['name'] ?? 'Smart Lock',
             homeId: args['tuya_home_id'] as int?,
-            accessPointId: (args['access_point_id'] as num?)?.toInt() ?? 0,
           );
         }),
         GetPage(name: '/pair-device', page: () {

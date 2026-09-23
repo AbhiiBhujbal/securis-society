@@ -35,22 +35,39 @@ class AuthController extends GetxController {
       return;
     }
 
-    isLoading.value = true;
-    phone.value = phoneNumber;
+    try {
+      isLoading.value = true;
+      phone.value = phoneNumber;
+      final response = await ApiClient.post(
+        'auth/send-otp',
+        body: {
+          'phone': '+91$phoneNumber',
+        },
+      );
 
-    final response = await ApiClient.post('auth/send-otp', body: {
-      'phone': '+91$phoneNumber',
-    });
+      print('OTP API RESPONSE: $response');
 
-    isLoading.value = false;
+      if (response['success'] == true) {
+        AppHelpers.showSuccess(
+          response['message'] ?? 'OTP sent successfully',
+        );
 
-    if (response['success'] == true) {
-      AppHelpers.showSuccess(response['message'] ?? 'OTP sent successfully');
-      Get.toNamed('/otp');
-    } else {
-      AppHelpers.showError(response['message'] ?? 'Failed to send OTP');
+        Get.toNamed('/otp');
+      } else {
+        AppHelpers.showError(
+          response['message'] ?? 'Failed to send OTP',
+        );
+      }
+    } catch (e, stackTrace) {
+      print('SEND OTP ERROR: $e');
+      print(stackTrace);
+
+      AppHelpers.showError('Unable to send OTP. Please try again.');
+    } finally {
+      isLoading.value = false;
     }
   }
+
   Future<void> pickImage() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -62,8 +79,7 @@ class AuthController extends GetxController {
     }
   }
 
-  // ─── Verify OTP ───────────────────────────────────────────
-  // MVP: Simulate Firebase — call API with dev credentials
+
   Future<void> verifyOtp(String otp) async {
     if (otp.length != 6) {
       AppHelpers.showError('Please enter the 6-digit OTP');
