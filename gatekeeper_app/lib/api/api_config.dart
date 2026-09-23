@@ -18,7 +18,9 @@ class ApiConfig {
 //
 //   // API Key for server authentication88855555555
 // =======
-  static const String baseUrl = 'https://securisglobal.com/community/api/v1';
+
+  static const String baseUrl = 'http://187.127.104.207/community/api/v1';
+//   static const String baseUrl = 'https://securisglobal.com/community/api/v1';
   //'https://securisglobal.com/community/api/v1';
 
   // API Key for server authentication

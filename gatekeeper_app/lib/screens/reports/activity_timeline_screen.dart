@@ -1,8 +1,27 @@
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+
+// ========== Consistent color palette (sunset theme) ==========
+class NewColors {
+  static const Color primary = Color(0xFF2C3E7A);
+  static const Color primaryDark = Color(0xFF1A235A);
+  static const Color accent = Color(0xFFFF6B35);
+  static const Color accent2 = Color(0xFF38B2AC);
+  static const Color background = Color(0xFFF9FAFB);
+  static const Color surface = Colors.white;
+  static const Color textPrimary = Color(0xFF1A202C);
+  static const Color textSecondary = Color(0xFF4A5568);
+  static const Color textHint = Color(0xFFA0AEC0);
+  static const Color divider = Color(0xFFE2E8F0);
+  static const Color error = Color(0xFFE53E3E);
+  static const Color success = Color(0xFF38A169);
+  static const Color info = Color(0xFF3182CE);
+  static const Color warning = Color(0xFFD69E2E);
+  static const Color shadow = Color(0x1A000000);
+}
 
 class ActivityTimelineScreen extends StatefulWidget {
   const ActivityTimelineScreen({super.key});
@@ -30,6 +49,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     super.dispose();
   }
 
+  // ---------- ALL ORIGINAL LOGIC (unchanged) ----------
   Future<void> _loadActivities() async {
     try {
       final params = <String, String>{'limit': '50'};
@@ -82,102 +102,50 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
   Color _typeColor(String type) {
     switch (type) {
       case 'visitor_in':
-        return AppColors.success;
+        return NewColors.success;
       case 'visitor_out':
-        return AppColors.info;
+        return NewColors.info;
       case 'visitor_approved':
-        return AppColors.accent;
+        return NewColors.accent;
       case 'visitor_expected':
-        return AppColors.warning;
+        return NewColors.warning;
       case 'staff_in':
       case 'staff_out':
-        return AppColors.secondary;
+        return NewColors.accent2;
       case 'package':
-        return AppColors.warning;
+        return NewColors.warning;
       case 'vehicle_in':
       case 'vehicle_out':
-        return AppColors.primary;
+        return NewColors.primary;
       case 'alert':
-        return AppColors.error;
+        return NewColors.error;
       case 'emergency':
         return Colors.red;
       default:
-        return AppColors.textSecondary;
+        return NewColors.textSecondary;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Activity Timeline', style: TextStyle(fontWeight: FontWeight.w700)),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
+      backgroundColor: NewColors.background,
+      appBar: _buildAppBar(),
       body: Column(
         children: [
-          // Filter chips
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _filterChip('All', 'all'),
-                  _filterChip('Visitors', 'visitor'),
-                  _filterChip('Staff', 'staff'),
-                  _filterChip('Packages', 'package'),
-                  _filterChip('Vehicles', 'vehicle'),
-                  _filterChip('Alerts', 'alert'),
-                ],
-              ),
-            ),
-          ),
-
-          // Live indicator
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: AppColors.success,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'Live  -  Auto-refreshing every 30s',
-                  style: TextStyle(fontSize: 11, color: AppColors.textHint),
-                ),
-              ],
-            ),
-          ),
-
+          // Filter chips (modern)
+          _buildFilterRow(),
+          // Live indicator (refined)
+          _buildLiveIndicator(),
           // Timeline
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
+                ? const Center(child: CircularProgressIndicator(color: NewColors.accent))
                 : _activities.isEmpty
-                ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.timeline, size: 56, color: AppColors.textHint),
-                  const SizedBox(height: 12),
-                  Text('No activities yet', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-                ],
-              ),
-            )
+                ? _buildEmptyState()
                 : RefreshIndicator(
               onRefresh: _loadActivities,
-              color: AppColors.accent,
+              color: NewColors.accent,
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 itemCount: _activities.length,
@@ -194,6 +162,53 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     );
   }
 
+  // ---------- APP BAR (gradient) ----------
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [NewColors.primary, NewColors.primaryDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+      ),
+      title: const Text(
+        'Activity Timeline',
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 20,
+          color: Colors.white,
+        ),
+      ),
+      foregroundColor: Colors.white,
+    );
+  }
+
+  // ---------- FILTER ROW (refined chips) ----------
+  Widget _buildFilterRow() {
+    return Container(
+      color: NewColors.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _filterChip('All', 'all'),
+            _filterChip('Visitors', 'visitor'),
+            _filterChip('Staff', 'staff'),
+            _filterChip('Packages', 'package'),
+            _filterChip('Vehicles', 'vehicle'),
+            _filterChip('Alerts', 'alert'),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _filterChip(String label, String value) {
     final isActive = _filterType == value;
     return Padding(
@@ -206,16 +221,19 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
-            color: isActive ? AppColors.accent : AppColors.background,
+            color: isActive ? NewColors.accent : NewColors.background,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: isActive ? AppColors.accent : AppColors.divider),
+            border: Border.all(
+              color: isActive ? NewColors.accent : NewColors.divider,
+              width: 1.2,
+            ),
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: isActive ? Colors.white : AppColors.textSecondary,
+              color: isActive ? Colors.white : NewColors.textSecondary,
             ),
           ),
         ),
@@ -223,6 +241,49 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     );
   }
 
+  // ---------- LIVE INDICATOR (refined) ----------
+  Widget _buildLiveIndicator() {
+    return Container(
+      color: NewColors.surface,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: NewColors.success,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Text(
+            'Live  -  Auto-refreshing every 30s',
+            style: TextStyle(fontSize: 11, color: NewColors.textHint),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- EMPTY STATE ----------
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.timeline, size: 56, color: NewColors.textHint),
+          const SizedBox(height: 12),
+          Text(
+            'No activities yet',
+            style: TextStyle(fontSize: 15, color: NewColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- TIMELINE ITEM (glass‑morphism) ----------
   Widget _buildTimelineItem(Map<String, dynamic> activity, bool isLast) {
     final type = activity['type'] ?? 'other';
     final description = activity['description'] ?? '';
@@ -236,7 +297,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Timeline line + dot
+          // Timeline vertical line + icon
           SizedBox(
             width: 44,
             child: Column(
@@ -245,7 +306,7 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.1),
+                    color: color.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(icon, size: 18, color: color),
@@ -254,22 +315,29 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
                   Expanded(
                     child: Container(
                       width: 2,
-                      color: AppColors.divider,
+                      color: NewColors.divider,
                     ),
                   ),
               ],
             ),
           ),
           const SizedBox(width: 12),
-          // Content
+          // Content card (glass)
           Expanded(
             child: Container(
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
+                color: Colors.white.withOpacity(0.8),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withOpacity(0.4)),
+                boxShadow: [
+                  BoxShadow(
+                    color: NewColors.shadow,
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,33 +348,43 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
                       Expanded(
                         child: Text(
                           description.isNotEmpty ? description : person,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: NewColors.textPrimary,
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       Text(
                         AppHelpers.timeAgo(time),
-                        style: const TextStyle(fontSize: 11, color: AppColors.textHint),
+                        style: const TextStyle(fontSize: 11, color: NewColors.textHint),
                       ),
                     ],
                   ),
                   if (person.isNotEmpty && description.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(person, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      child: Text(
+                        person,
+                        style: const TextStyle(fontSize: 12, color: NewColors.textSecondary),
+                      ),
                     ),
                   if (details.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(details, style: const TextStyle(fontSize: 12, color: AppColors.textHint)),
+                      child: Text(
+                        details,
+                        style: const TextStyle(fontSize: 12, color: NewColors.textHint),
+                      ),
                     ),
                   if (time.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         AppHelpers.formatDateTime(time),
-                        style: const TextStyle(fontSize: 11, color: AppColors.textHint),
+                        style: const TextStyle(fontSize: 11, color: NewColors.textHint),
                       ),
                     ),
                 ],
@@ -318,3 +396,18 @@ class _ActivityTimelineScreenState extends State<ActivityTimelineScreen> {
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

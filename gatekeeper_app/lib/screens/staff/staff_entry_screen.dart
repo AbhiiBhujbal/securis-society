@@ -1,8 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+
+// ========== Consistent color palette (sunset theme) ==========
+class NewColors {
+  static const Color primary = Color(0xFF2C3E7A);
+  static const Color primaryDark = Color(0xFF1A235A);
+  static const Color accent = Color(0xFFFF6B35);
+  static const Color accent2 = Color(0xFF38B2AC);
+  static const Color background = Color(0xFFF9FAFB);
+  static const Color surface = Colors.white;
+  static const Color textPrimary = Color(0xFF1A202C);
+  static const Color textSecondary = Color(0xFF4A5568);
+  static const Color textHint = Color(0xFFA0AEC0);
+  static const Color divider = Color(0xFFE2E8F0);
+  static const Color error = Color(0xFFE53E3E);
+  static const Color success = Color(0xFF38A169);
+  static const Color info = Color(0xFF3182CE);
+  static const Color warning = Color(0xFFD69E2E);
+  static const Color shadow = Color(0x1A000000);
+}
 
 class StaffEntryScreen extends StatefulWidget {
   const StaffEntryScreen({super.key});
@@ -24,6 +42,7 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
     _loadStaff();
   }
 
+  // ---------- ALL ORIGINAL LOGIC (unchanged) ----------
   Future<void> _loadStaff() async {
     setState(() => _isLoading = true);
     try {
@@ -75,6 +94,7 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
     }
   }
 
+  // ---------- FIXED: MODERN ADD STAFF DIALOG (with scroll & dark text) ----------
   Future<void> _showAddStaffDialog() async {
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
@@ -94,163 +114,281 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
 
     await showDialog(
       context: context,
+      barrierDismissible: true,
       builder: (context) {
-        return AlertDialog(
-          title: const Text('Add Staff Entry'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Staff Name *'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneController,
-                  decoration: const InputDecoration(labelText: 'Phone Number'),
-                  keyboardType: TextInputType.phone,
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: selectedType,
-                  decoration: const InputDecoration(labelText: 'Staff Type'),
-                  items: const [
-                    DropdownMenuItem(value: 'maid', child: Text('Maid')),
-                    DropdownMenuItem(value: 'driver', child: Text('Driver')),
-                    DropdownMenuItem(value: 'cook', child: Text('Cook')),
-                    DropdownMenuItem(value: 'gardener', child: Text('Gardener')),
-                    DropdownMenuItem(value: 'vendor', child: Text('Vendor')),
-                    DropdownMenuItem(value: 'other', child: Text('Other')),
-                  ],
-                  onChanged: (v) => selectedType = v!,
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: selectedFlat,
-                  decoration: const InputDecoration(labelText: 'Select Flat'),
-                  items: flats.map((flat) {
-                    return DropdownMenuItem(
-                      value: flat['id'].toString(),
-                      child: Text(flat['flat_number'].toString()),
-                    );
-                  }).toList(),
-                  onChanged: (v) => selectedFlat = v!,
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Container(
+            width: double.infinity,
+            constraints: BoxConstraints(
+              maxWidth: 400,
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.95),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: NewColors.shadow,
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // ---------- GRADIENT HEADER ----------
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [NewColors.primary, NewColors.primaryDark],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Add Staff Entry',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Register a new staff member',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white.withOpacity(0.7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(context),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ---------- FORM BODY (scrollable) ----------
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Name – dark text
+                          TextField(
+                            controller: nameController,
+                            decoration: _dialogInputDecoration('Staff Name *'),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: NewColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Phone – dark text
+                          TextField(
+                            controller: phoneController,
+                            decoration: _dialogInputDecoration('Phone Number'),
+                            keyboardType: TextInputType.phone,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: NewColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Staff Type – dark text
+                          DropdownButtonFormField<String>(
+                            value: selectedType,
+                            decoration: _dialogInputDecoration('Staff Type'),
+                            items: const [
+                              DropdownMenuItem(value: 'maid', child: Text('Maid')),
+                              DropdownMenuItem(value: 'driver', child: Text('Driver')),
+                              DropdownMenuItem(value: 'cook', child: Text('Cook')),
+                              DropdownMenuItem(value: 'gardener', child: Text('Gardener')),
+                              DropdownMenuItem(value: 'vendor', child: Text('Vendor')),
+                              DropdownMenuItem(value: 'other', child: Text('Other')),
+                            ],
+                            onChanged: (v) => selectedType = v!,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: NewColors.textPrimary,
+                            ),
+                            dropdownColor: Colors.white,
+                            icon: Icon(Icons.arrow_drop_down, color: NewColors.textHint),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Flat – dark text
+                          DropdownButtonFormField<String>(
+                            value: selectedFlat,
+                            decoration: _dialogInputDecoration('Select Flat'),
+                            items: flats.map((flat) {
+                              return DropdownMenuItem(
+                                value: flat['id'].toString(),
+                                child: Text(
+                                  flat['flat_number'].toString(),
+                                  style: const TextStyle(color: NewColors.textPrimary),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (v) => selectedFlat = v!,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: NewColors.textPrimary,
+                            ),
+                            dropdownColor: Colors.white,
+                            icon: Icon(Icons.arrow_drop_down, color: NewColors.textHint),
+                          ),
+                          const SizedBox(height: 20),
+
+                          // ---------- ACTION BUTTONS ----------
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: NewColors.divider),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                  child: const Text(
+                                    'Cancel',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: NewColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () async {
+                                    if (nameController.text.trim().isEmpty) {
+                                      AppHelpers.showError('Staff name is required');
+                                      return;
+                                    }
+                                    Navigator.pop(context);
+
+                                    try {
+                                      final response = await ApiClient.post('guard/staff-entry', body: {
+                                        'staff_name': nameController.text.trim(),
+                                        'staff_type': selectedType,
+                                        'phone': phoneController.text.trim(),
+                                        'flat_id': selectedFlat ?? '1',
+                                      });
+
+                                      if (response['success'] == true) {
+                                        AppHelpers.showSuccess('Staff entry added successfully');
+                                        _loadStaff();
+                                      } else {
+                                        AppHelpers.showError(response['message'] ?? 'Failed to add staff');
+                                      }
+                                    } catch (e) {
+                                      AppHelpers.showError('Failed to add staff');
+                                    }
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: NewColors.accent,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    elevation: 0,
+                                  ),
+                                  child: const Text(
+                                    'Add Staff',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (nameController.text.trim().isEmpty) {
-                  AppHelpers.showError('Staff name is required');
-                  return;
-                }
-                Navigator.pop(context);
-
-                try {
-                  final response = await ApiClient.post('guard/staff-entry', body: {
-                    'staff_name': nameController.text.trim(),
-                    'staff_type': selectedType,
-                    'phone': phoneController.text.trim(),
-                    'flat_id': selectedFlat ?? '1',
-                  });
-
-                  if (response['success'] == true) {
-                    // ✅ Success Snackbar
-                    AppHelpers.showSuccess('Staff entry added successfully');
-                    _loadStaff();
-                  } else {
-                    AppHelpers.showError(response['message'] ?? 'Failed to add staff');
-                  }
-                } catch (e) {
-                  AppHelpers.showError('Failed to add staff');
-                }
-              },
-              child: const Text('Add'),
-            ),
-          ],
         );
       },
+    );
+  }
+
+  // ---------- INPUT DECORATION (with dark hint text) ----------
+  InputDecoration _dialogInputDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(
+        color: NewColors.textHint,
+        fontSize: 13,
+      ),
+      filled: true,
+      fillColor: NewColors.background,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: NewColors.accent, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      isDense: true,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Staff Entry', style: TextStyle(fontWeight: FontWeight.w700)),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: _showAddStaffDialog,
-          ),
-        ],
-      ),
+      backgroundColor: NewColors.background,
+      appBar: _buildAppBar(),
       body: Column(
         children: [
-          // Summary cards
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: AppColors.surface,
-            child: Row(
-              children: [
-                _summaryCard('Total Staff', '${_staffList.length}', AppColors.primary),
-                const SizedBox(width: 10),
-                _summaryCard('Checked In', '$_totalIn', AppColors.success),
-                const SizedBox(width: 10),
-                _summaryCard('Not In', '$_totalOut', AppColors.warning),
-              ],
-            ),
-          ),
-          // Search
-          Container(
-            color: AppColors.surface,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: TextField(
-              onChanged: (v) => setState(() => _searchQuery = v),
-              decoration: InputDecoration(
-                hintText: 'Search staff by name or type...',
-                hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 14),
-                prefixIcon: const Icon(Icons.search, color: AppColors.textHint),
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                isDense: true,
-              ),
-            ),
-          ),
+          // Summary cards (glass)
+          _buildSummaryCards(),
+          // Search bar (refined)
+          _buildSearchBar(),
           // List
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
+                ? const Center(child: CircularProgressIndicator(color: NewColors.accent))
                 : _filtered.isEmpty
-                ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.badge_outlined, size: 56, color: AppColors.textHint),
-                  const SizedBox(height: 12),
-                  Text('No staff found', style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
-                ],
-              ),
-            )
+                ? _buildEmptyState()
                 : RefreshIndicator(
               onRefresh: _loadStaff,
-              color: AppColors.accent,
+              color: NewColors.accent,
               child: ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: _filtered.length,
@@ -266,28 +404,135 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
     );
   }
 
+  // ---------- APP BAR (gradient) ----------
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [NewColors.primary, NewColors.primaryDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+      ),
+      title: const Text(
+        'Staff Entry',
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 20,
+          color: Colors.white,
+        ),
+      ),
+      foregroundColor: Colors.white,
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.add, color: Colors.white),
+          onPressed: _showAddStaffDialog,
+        ),
+      ],
+    );
+  }
+
+  // ---------- SUMMARY CARDS (glass) ----------
+  Widget _buildSummaryCards() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      color: NewColors.surface,
+      child: Row(
+        children: [
+          _summaryCard('Total Staff', '${_staffList.length}', NewColors.primary),
+          const SizedBox(width: 10),
+          _summaryCard('Checked In', '$_totalIn', NewColors.success),
+          const SizedBox(width: 10),
+          _summaryCard('Not In', '$_totalOut', NewColors.warning),
+        ],
+      ),
+    );
+  }
+
   Widget _summaryCard(String label, String value, Color color) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.15)),
         ),
         child: Column(
           children: [
             Text(
               value,
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
             const SizedBox(height: 4),
-            Text(label, style: TextStyle(fontSize: 11, color: color.withOpacity(0.8))),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color.withOpacity(0.8),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
+  // ---------- SEARCH BAR ----------
+  Widget _buildSearchBar() {
+    return Container(
+      color: NewColors.surface,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: TextField(
+        onChanged: (v) => setState(() => _searchQuery = v),
+        decoration: InputDecoration(
+          hintText: 'Search staff by name or type...',
+          hintStyle: TextStyle(color: NewColors.textHint, fontSize: 14),
+          prefixIcon: Icon(Icons.search, color: NewColors.textHint),
+          filled: true,
+          fillColor: NewColors.background,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: NewColors.accent, width: 1.5),
+          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          isDense: true,
+        ),
+      ),
+    );
+  }
+
+  // ---------- EMPTY STATE ----------
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.badge_outlined, size: 56, color: NewColors.textHint),
+          const SizedBox(height: 12),
+          Text(
+            'No staff found',
+            style: TextStyle(fontSize: 15, color: NewColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- STAFF CARD (glass) ----------
   Widget _buildStaffCard(Map<String, dynamic> staff) {
     final name = staff['staff_name'] ?? 'Unknown';
     final type = staff['staff_type'] ?? '';
@@ -301,20 +546,27 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 6, offset: const Offset(0, 2))],
+        color: Colors.white.withOpacity(0.8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.4)),
+        boxShadow: [
+          BoxShadow(
+            color: NewColors.shadow,
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 22,
             backgroundColor: isCheckedIn
-                ? AppColors.success.withOpacity(0.1)
-                : AppColors.warning.withOpacity(0.1),
+                ? NewColors.success.withOpacity(0.12)
+                : NewColors.warning.withOpacity(0.12),
             child: Icon(
               Icons.badge,
-              color: isCheckedIn ? AppColors.success : AppColors.warning,
+              color: isCheckedIn ? NewColors.success : NewColors.warning,
               size: 22,
             ),
           ),
@@ -323,7 +575,14 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: NewColors.textPrimary,
+                  ),
+                ),
                 const SizedBox(height: 3),
                 Wrap(
                   spacing: 8,
@@ -332,18 +591,28 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppColors.secondary.withOpacity(0.1),
+                        color: NewColors.accent2.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         type.isNotEmpty ? type[0].toUpperCase() + type.substring(1) : 'Staff',
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.secondary),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: NewColors.accent2,
+                        ),
                       ),
                     ),
                     if (flat.isNotEmpty)
-                      Text('Flat $flat', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      Text(
+                        'Flat $flat',
+                        style: const TextStyle(fontSize: 12, color: NewColors.textSecondary),
+                      ),
                     if (phone.isNotEmpty)
-                      Text(phone, style: const TextStyle(fontSize: 11, color: AppColors.textHint)),
+                      Text(
+                        phone,
+                        style: const TextStyle(fontSize: 11, color: NewColors.textHint),
+                      ),
                   ],
                 ),
                 if (isCheckedIn && checkIn.isNotEmpty)
@@ -351,7 +620,7 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       'In at ${AppHelpers.formatTime(checkIn)}',
-                      style: const TextStyle(fontSize: 11, color: AppColors.success),
+                      style: const TextStyle(fontSize: 11, color: NewColors.success),
                     ),
                   ),
                 if (!isCheckedIn && checkOut.isNotEmpty)
@@ -359,7 +628,7 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       'Out at ${AppHelpers.formatTime(checkOut)}',
-                      style: const TextStyle(fontSize: 11, color: AppColors.warning),
+                      style: const TextStyle(fontSize: 11, color: NewColors.warning),
                     ),
                   ),
               ],
@@ -370,7 +639,7 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
             child: ElevatedButton(
               onPressed: () => _toggleCheckIn(staff),
               style: ElevatedButton.styleFrom(
-                backgroundColor: isCheckedIn ? AppColors.warning : AppColors.success,
+                backgroundColor: isCheckedIn ? NewColors.warning : NewColors.success,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -387,3 +656,14 @@ class _StaffEntryScreenState extends State<StaffEntryScreen> {
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+

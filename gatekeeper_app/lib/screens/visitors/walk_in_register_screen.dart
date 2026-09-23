@@ -4,9 +4,24 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/constants.dart';
 import '../../utils/helpers.dart';
+
+// ========== Consistent color palette (sunset theme) ==========
+class NewColors {
+  static const Color primary = Color(0xFF2C3E7A);      // Deep indigo-blue
+  static const Color primaryDark = Color(0xFF1A235A);   // Darker navy
+  static const Color accent = Color(0xFFFF6B35);        // Warm coral-orange
+  static const Color accent2 = Color(0xFF38B2AC);       // Soft teal
+  static const Color background = Color(0xFFF9FAFB);    // Light cream
+  static const Color surface = Colors.white;
+  static const Color textPrimary = Color(0xFF1A202C);
+  static const Color textSecondary = Color(0xFF4A5568);
+  static const Color textHint = Color(0xFFA0AEC0);
+  static const Color divider = Color(0xFFE2E8F0);
+  static const Color error = Color(0xFFE53E3E);
+  static const Color success = Color(0xFF38A169);
+}
 
 class WalkInRegisterScreen extends StatefulWidget {
   const WalkInRegisterScreen({super.key});
@@ -22,7 +37,7 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
   final _vehicleController = TextEditingController();
 
   String _purpose = 'guest';
-  int? _selectedFlatId; // ✅ stores the flat ID (integer)
+  int? _selectedFlatId;
   File? _photo;
   bool _isLoading = false;
   bool _loadingFlats = true;
@@ -42,6 +57,7 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
     super.dispose();
   }
 
+  // ---------- ALL ORIGINAL LOGIC (unchanged) ----------
   Future<void> _loadFlats() async {
     if (!mounted) return;
     setState(() => _loadingFlats = true);
@@ -71,7 +87,6 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
     }
   }
 
-  // Fallback flats – generates fake IDs for demo
   void _setHardcodedFlats() {
     if (!mounted) return;
     setState(() {
@@ -113,21 +128,17 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-
     if (_selectedFlatId == null) {
       AppHelpers.showError('Please select a flat');
       return;
     }
-
     if (!mounted) return;
     setState(() => _isLoading = true);
 
     try {
-      // Clean phone number
       String phone = _phoneController.text.trim();
       if (phone.startsWith('+91')) phone = phone.substring(3);
 
-      // Build request data
       final Map<String, String> requestData = {
         'name': _nameController.text.trim(),
         'phone': phone,
@@ -143,14 +154,12 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
       Map<String, dynamic> response;
 
       if (_photo != null) {
-        // Upload with photo
         response = await ApiClient.uploadFiles(
           'guard/walk-in',
           fields: requestData,
           files: {'photo': _photo!},
         );
       } else {
-        // No photo – pass fields only
         response = await ApiClient.uploadFiles(
           'guard/walk-in',
           fields: requestData,
@@ -207,16 +216,12 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
     }
   }
 
+  // ---------- MODERN UI BUILD (styling only) ----------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Register Walk-in', style: TextStyle(fontWeight: FontWeight.w700)),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
+      backgroundColor: NewColors.background,
+      appBar: _buildAppBar(),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Form(
@@ -224,35 +229,55 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Photo capture
+              // Photo capture (modernized)
               Center(
                 child: GestureDetector(
                   onTap: _pickPhoto,
                   child: Container(
-                    width: 100,
-                    height: 100,
+                    width: 110,
+                    height: 110,
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.divider, width: 1.5),
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                       image: _photo != null
-                          ? DecorationImage(image: FileImage(_photo!), fit: BoxFit.cover)
+                          ? DecorationImage(
+                        image: FileImage(_photo!),
+                        fit: BoxFit.cover,
+                      )
                           : null,
                     ),
                     child: _photo == null
                         ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.camera_alt_outlined, size: 32, color: AppColors.textHint),
+                        Icon(
+                          Icons.camera_alt_outlined,
+                          size: 34,
+                          color: NewColors.accent,
+                        ),
                         const SizedBox(height: 4),
-                        Text('Photo', style: TextStyle(fontSize: 11, color: AppColors.textHint)),
+                        Text(
+                          'Add Photo',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: NewColors.textHint,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ],
                     )
                         : null,
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 28),
 
               // Name
               _buildLabel('Visitor Name *'),
@@ -284,7 +309,7 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Purpose / Visitor type – now using String type
+              // Purpose / Visitor type
               _buildLabel('Visitor Type *'),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
@@ -304,44 +329,54 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
               ),
               const SizedBox(height: 18),
 
-              // Flat Selection – stores integer ID
+              // Flat Selection
               _buildLabel('Flat *'),
               const SizedBox(height: 6),
               _loadingFlats
-                  ? const LinearProgressIndicator(color: AppColors.accent)
+                  ? const LinearProgressIndicator(color: NewColors.accent)
                   : _flats.isEmpty
                   ? Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.error),
+                  border: Border.all(color: NewColors.error),
                 ),
                 child: const Text(
                   'No flats available. Please contact admin.',
-                  style: TextStyle(color: AppColors.error, fontSize: 12),
+                  style: TextStyle(color: NewColors.error, fontSize: 13),
                 ),
               )
                   : Container(
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.divider),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButtonFormField<int>(
                     value: _selectedFlatId,
                     decoration: const InputDecoration(
                       border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      contentPadding:
+                      EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     ),
-                    hint: const Text('Select a flat', style: TextStyle(color: AppColors.textHint)),
+                    hint: const Text(
+                      'Select a flat',
+                      style: TextStyle(color: NewColors.textHint),
+                    ),
                     isExpanded: true,
                     items: _flats.map((f) {
                       final tower = f['tower_name'] ?? '';
                       final flatNum = f['flat_number'] ?? '';
                       final label = tower.isNotEmpty ? '$tower - $flatNum' : flatNum;
-                      final id = f['id'] as int? ?? 0; // get ID
+                      final id = f['id'] as int? ?? 0;
                       return DropdownMenuItem<int>(
                         value: id,
                         child: Text(
@@ -371,25 +406,38 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
               ),
               const SizedBox(height: 32),
 
-              // Submit Button
+              // Submit Button (modern)
               SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 54,
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _submit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
+                    backgroundColor: NewColors.accent,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     elevation: 0,
+                    shadowColor: NewColors.accent.withOpacity(0.3),
                   ),
                   child: _isLoading
                       ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
                   )
-                      : const Text('Register Visitor', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      : const Text(
+                    'Register Visitor',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -399,10 +447,15 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
     );
   }
 
+  // ---------- HELPER WIDGETS ----------
   Widget _buildLabel(String text) {
     return Text(
       text,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: NewColors.textPrimary,
+      ),
     );
   }
 
@@ -410,22 +463,57 @@ class _WalkInRegisterScreenState extends State<WalkInRegisterScreen> {
     return InputDecoration(
       hintText: hint,
       prefixText: prefix,
-      hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 14),
+      hintStyle: TextStyle(color: NewColors.textHint, fontSize: 14),
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.divider),
+        borderSide: const BorderSide(color: NewColors.divider),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.divider),
+        borderSide: const BorderSide(color: NewColors.divider),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        borderSide: const BorderSide(color: NewColors.accent, width: 1.8),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: NewColors.error, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     );
   }
+
+  // ---------- APP BAR (gradient, consistent) ----------
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [NewColors.primary, NewColors.primaryDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+      ),
+      title: const Text(
+        'Register Walk‑in',
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 20,
+          color: Colors.white,
+        ),
+      ),
+      foregroundColor: Colors.white,
+    );
+  }
 }
+
+
+
+
+

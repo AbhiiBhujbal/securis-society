@@ -1,9 +1,28 @@
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../api/api_client.dart';
-import '../../utils/colors.dart';
 import '../../utils/helpers.dart';
+
+// ========== Consistent color palette (sunset theme) ==========
+class NewColors {
+  static const Color primary = Color(0xFF2C3E7A);
+  static const Color primaryDark = Color(0xFF1A235A);
+  static const Color accent = Color(0xFFFF6B35);
+  static const Color accent2 = Color(0xFF38B2AC);
+  static const Color background = Color(0xFFF9FAFB);
+  static const Color surface = Colors.white;
+  static const Color textPrimary = Color(0xFF1A202C);
+  static const Color textSecondary = Color(0xFF4A5568);
+  static const Color textHint = Color(0xFFA0AEC0);
+  static const Color divider = Color(0xFFE2E8F0);
+  static const Color error = Color(0xFFE53E3E);
+  static const Color success = Color(0xFF38A169);
+  static const Color info = Color(0xFF3182CE);
+  static const Color warning = Color(0xFFD69E2E);
+  static const Color shadow = Color(0x1A000000);
+}
 
 class EmergencyScreen extends StatefulWidget {
   const EmergencyScreen({super.key});
@@ -22,7 +41,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     _EmergencyContact('Fire', '101', Icons.local_fire_department, const Color(0xFFD84315)),
     _EmergencyContact('Ambulance', '102', Icons.local_hospital, const Color(0xFF2E7D32)),
     _EmergencyContact('Women Helpline', '1091', Icons.support_agent, const Color(0xFF6A1B9A)),
-    _EmergencyContact('Security Office', '', Icons.security, AppColors.primary),
+    _EmergencyContact('Security Office', '', Icons.security, NewColors.primary),
   ];
 
   @override
@@ -31,6 +50,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
     _loadAlerts();
   }
 
+  // ---------- ALL ORIGINAL LOGIC (unchanged) ----------
   Future<void> _loadAlerts() async {
     setState(() => _isLoading = true);
     try {
@@ -60,7 +80,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
       AlertDialog(
         title: const Row(
           children: [
-            Icon(Icons.warning_amber, color: AppColors.error),
+            Icon(Icons.warning_amber, color: NewColors.error),
             SizedBox(width: 8),
             Text('Broadcast Alert'),
           ],
@@ -69,11 +89,17 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
           'This will send an emergency alert to ALL residents in the society. Are you sure?',
         ),
         actions: [
-          TextButton(onPressed: () => Get.back(result: false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () => Get.back(result: true),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            child: const Text('Send Alert', style: TextStyle(color: Colors.white)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: NewColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Send Alert'),
           ),
         ],
       ),
@@ -103,197 +129,301 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Emergency', style: TextStyle(fontWeight: FontWeight.w700)),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
+      backgroundColor: NewColors.background,
+      appBar: _buildAppBar(),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // SOS Button
-            GestureDetector(
-              onTap: _broadcastAlert,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF4757), Color(0xFFCC2936)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.error.withOpacity(0.4),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
+            // SOS Button (modern with pulse animation)
+            _buildSOSButton(),
+
+            const SizedBox(height: 28),
+
+            // Emergency Contacts
+            _buildSectionTitle('Emergency Contacts'),
+            const SizedBox(height: 12),
+            ..._contacts.map((c) => _buildContactTile(c)).toList(),
+
+            const SizedBox(height: 28),
+
+            // Recent alerts
+            _buildSectionTitle('Recent Alerts'),
+            const SizedBox(height: 12),
+            _buildRecentAlertsSection(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- APP BAR (gradient) ----------
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [NewColors.primary, NewColors.primaryDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+      ),
+      title: const Text(
+        'Emergency',
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 20,
+          color: Colors.white,
+        ),
+      ),
+      foregroundColor: Colors.white,
+    );
+  }
+
+  // ---------- SECTION TITLE ----------
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: NewColors.textPrimary,
+      ),
+    );
+  }
+
+  // ---------- SOS BUTTON (with animated pulse indicator) ----------
+  Widget _buildSOSButton() {
+    return GestureDetector(
+      onTap: _broadcastAlert,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFF4757), Color(0xFFCC2936)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: NewColors.error.withOpacity(0.4),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            if (_isBroadcasting)
+              const CircularProgressIndicator(color: Colors.white)
+            else
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Outer ring pulse (optional animation not implemented for simplicity)
+                  Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.15),
+                      shape: BoxShape.circle,
                     ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    if (_isBroadcasting)
-                      const CircularProgressIndicator(color: Colors.white)
-                    else
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.emergency, size: 44, color: Colors.white),
-                      ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'SOS',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w900,
+                    child: Container(
+                      width: 70,
+                      height: 70,
+                      margin: const EdgeInsets.all(10),
+                      decoration: const BoxDecoration(
                         color: Colors.white,
-                        letterSpacing: 4,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.emergency,
+                        size: 44,
+                        color: Color(0xFFFF4757),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                  ),
+                ],
+              ),
+            const SizedBox(height: 16),
+            const Text(
+              'SOS',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+                letterSpacing: 4,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Tap to broadcast emergency alert',
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.white.withOpacity(0.8),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- CONTACT TILE (glass‑morphism) ----------
+  Widget _buildContactTile(_EmergencyContact c) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.4)),
+        boxShadow: [
+          BoxShadow(
+            color: NewColors.shadow,
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: c.color.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(c.icon, color: c.color, size: 22),
+        ),
+        title: Text(
+          c.name,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            color: NewColors.textPrimary,
+          ),
+        ),
+        subtitle: c.number.isNotEmpty
+            ? Text(
+          c.number,
+          style: const TextStyle(fontSize: 12, color: NewColors.textSecondary),
+        )
+            : null,
+        trailing: IconButton(
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: NewColors.success.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.call, color: NewColors.success, size: 20),
+          ),
+          onPressed: () => _makeCall(c.number),
+        ),
+      ),
+    );
+  }
+
+  // ---------- RECENT ALERTS SECTION ----------
+  Widget _buildRecentAlertsSection() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator(color: NewColors.accent));
+    }
+
+    if (_recentAlerts.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(32),
+        decoration: BoxDecoration(
+          color: NewColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: NewColors.shadow,
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Column(
+            children: [
+              Icon(Icons.check_circle_outline, size: 40, color: NewColors.success),
+              const SizedBox(height: 8),
+              Text(
+                'No recent alerts',
+                style: TextStyle(color: NewColors.textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: _recentAlerts.map((alert) {
+        final data = Map<String, dynamic>.from(alert);
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: NewColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: NewColors.error.withOpacity(0.15)),
+            boxShadow: [
+              BoxShadow(
+                color: NewColors.shadow,
+                blurRadius: 4,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: NewColors.error.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.warning_amber, size: 18, color: NewColors.error),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      'Tap to broadcast emergency alert',
-                      style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.8)),
+                      data['message'] ?? 'Emergency Alert',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: NewColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      data['triggered_by'] ?? '',
+                      style: const TextStyle(fontSize: 11, color: NewColors.textSecondary),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 28),
-
-            // Emergency Contacts
-            const Text(
-              'Emergency Contacts',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-            ),
-            const SizedBox(height: 12),
-
-            ...List.generate(_contacts.length, (i) {
-              final c = _contacts[i];
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [BoxShadow(color: AppColors.shadow, blurRadius: 4)],
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  leading: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: c.color.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(c.icon, color: c.color, size: 22),
-                  ),
-                  title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  subtitle: c.number.isNotEmpty
-                      ? Text(c.number, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))
-                      : null,
-                  trailing: IconButton(
-                    icon: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.success.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.call, color: AppColors.success, size: 20),
-                    ),
-                    onPressed: () => _makeCall(c.number),
-                  ),
-                ),
-              );
-            }),
-            const SizedBox(height: 28),
-
-            // Recent alerts
-            const Text(
-              'Recent Alerts',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-            ),
-            const SizedBox(height: 12),
-
-            if (_isLoading)
-              const Center(child: CircularProgressIndicator(color: AppColors.accent))
-            else if (_recentAlerts.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(32),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Center(
-                  child: Column(
-                    children: [
-                      Icon(Icons.check_circle_outline, size: 40, color: AppColors.success),
-                      const SizedBox(height: 8),
-                      Text('No recent alerts', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-                    ],
-                  ),
-                ),
-              )
-            else
-              ...List.generate(_recentAlerts.length, (i) {
-                final alert = Map<String, dynamic>.from(_recentAlerts[i]);
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.error.withOpacity(0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.error.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.warning_amber, size: 18, color: AppColors.error),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              alert['message'] ?? 'Emergency Alert',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              alert['triggered_by'] ?? '',
-                              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        AppHelpers.timeAgo(alert['created_at'] ?? ''),
-                        style: const TextStyle(fontSize: 11, color: AppColors.textHint),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-          ],
-        ),
-      ),
+              Text(
+                AppHelpers.timeAgo(data['created_at'] ?? ''),
+                style: const TextStyle(fontSize: 11, color: NewColors.textHint),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 }
@@ -305,3 +435,13 @@ class _EmergencyContact {
   final Color color;
   const _EmergencyContact(this.name, this.number, this.icon, this.color);
 }
+
+
+
+
+
+
+
+
+
+
