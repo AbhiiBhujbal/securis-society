@@ -74,14 +74,9 @@ class _ResidentDetailScreenState extends State<ResidentDetailScreen> {
         }
       }
 
-      // If backend returns a MAP (future/fixed API)
       else if (residentData is Map) {
         resident = Map<String, dynamic>.from(residentData);
       }
-
-      print("Resident = $resident");
-      print("Avatar = ${resident['avatar']}");
-
       setState(() {
         _resident = resident;
 

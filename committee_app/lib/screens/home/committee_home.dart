@@ -6,6 +6,8 @@ import '../../utils/colors.dart';
 import '../../utils/constants.dart';
 import '../../utils/helpers.dart';
 import 'more_screen.dart';
+import '../../screens/guard/guard_screen.dart';
+
 
 // Helper for safe capitalize (if needed)
 String capitalizeStr(String? str) {
@@ -309,7 +311,7 @@ class _CommitteeHomeState extends State<CommitteeHome> {
             ],
           ),
           const SizedBox(height: 24),
-          // Quick Actions – with corrected routes
+          // Quick Actions – with the new "Guard" action added
           const Text(
             'Quick Actions',
             style: TextStyle(
@@ -329,15 +331,20 @@ class _CommitteeHomeState extends State<CommitteeHome> {
                 }),
                 _buildQuickAction(
                     'Create\nNotice', Icons.campaign, AppColors.info, () {
-                  Get.toNamed('/notices/create');   // ✅ FIXED
+                  Get.toNamed('/notices/create');
                 }),
                 _buildQuickAction(
                     'Schedule\nMeeting', Icons.event_available, AppColors.secondary, () {
-                  Get.toNamed('/meetings/schedule'); // ✅ FIXED
+                  Get.toNamed('/meetings/schedule');
                 }),
                 _buildQuickAction(
                     'View\nReports', Icons.bar_chart, AppColors.warning, () {
-                  Get.toNamed('/reports');          // ✅ FIXED
+                  Get.toNamed('/reports');
+                }),
+                // ─── NEW GUARD QUICK ACTION ────────────────────────────
+                _buildQuickAction(
+                    'Committee\nGuard', Icons.security, AppColors.primary, () {
+                  Get.to(() => const GuardScreen()); // ✅ Direct navigation
                 }),
               ],
             ),
