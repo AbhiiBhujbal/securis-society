@@ -40,53 +40,112 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFECE5DD),
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: InkWell(
-          onTap: () => _showGroupInfo(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.group.name,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-              Text(
-                '${widget.group.memberCount} members',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.white70,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'mute') {
-                controller.toggleMute(widget.group.id);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'mute',
-                child: Text(
-                    widget.group.isMuted ? 'Unmute Group' : 'Mute Group'),
-              ),
-            ],
-          ),
-        ],
-      ),
+      backgroundColor: Colors.grey.shade100,
       body: Column(
         children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        InkWell(
+                          onTap: () => _showGroupInfo(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.group.name,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                '${widget.group.memberCount} members',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Spacer(),
+                        PopupMenuButton<String>(
+                          onSelected: (value) {
+                            if (value == 'mute') {
+                              controller.toggleMute(widget.group.id);
+                            }
+                          },
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'mute',
+                              child: Text(
+                                widget.group.isMuted ? 'Unmute Group' : 'Mute Group',
+                                style: const TextStyle(color: AppColors.textPrimary),
+                              ),
+                            ),
+                          ],
+                          child: const Icon(Icons.more_vert, color: Colors.white),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      '💬 Chat with your community',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Message List ----
           Expanded(
             child: Obx(() {
               if (controller.isMessagesLoading.value &&
@@ -106,8 +165,7 @@ class _ChatScreenState extends State<ChatScreen> {
               return ListView.builder(
                 controller: scrollController,
                 reverse: true,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 itemCount: controller.messages.length,
                 itemBuilder: (context, index) {
                   final message = controller.messages[index];
@@ -117,13 +175,18 @@ class _ChatScreenState extends State<ChatScreen> {
               );
             }),
           ),
+
+          // ---- Reply Bar ----
           _buildReplyBar(),
+
+          // ---- Input Bar ----
           _buildInputBar(),
         ],
       ),
     );
   }
 
+  // ---- Message Bubble ----
   Widget _buildMessageBubble(ChatMessageModel message, bool isOwn) {
     if (message.isDeleted) {
       return Align(
@@ -148,35 +211,35 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     final senderColor =
-        _getSenderColor(message.senderName ?? 'Unknown');
+    _getSenderColor(message.senderName ?? 'Unknown');
 
     return GestureDetector(
       onLongPress: isOwn ? () => _showDeleteDialog(message) : null,
       child: Align(
         alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
+          margin: const EdgeInsets.only(bottom: 6),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.75,
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
           ),
           decoration: BoxDecoration(
             color: isOwn ? const Color(0xFFDCF8C6) : Colors.white,
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(14),
-              topRight: const Radius.circular(14),
-              bottomLeft: Radius.circular(isOwn ? 14 : 4),
-              bottomRight: Radius.circular(isOwn ? 4 : 14),
+              topLeft: const Radius.circular(16),
+              topRight: const Radius.circular(16),
+              bottomLeft: Radius.circular(isOwn ? 16 : 4),
+              bottomRight: Radius.circular(isOwn ? 4 : 16),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 2,
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 4,
                 offset: const Offset(0, 1),
               ),
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -242,6 +305,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  // ---- Reply Bar ----
   Widget _buildReplyBar() {
     return Obx(() {
       final reply = controller.replyingTo.value;
@@ -253,9 +317,12 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Row(
           children: [
             Container(
-              width: 3,
+              width: 4,
               height: 36,
-              color: AppColors.primary,
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -293,6 +360,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  // ---- Input Bar ----
   Widget _buildInputBar() {
     return Container(
       color: Colors.white,
@@ -303,14 +371,13 @@ class _ChatScreenState extends State<ChatScreen> {
             IconButton(
               icon: const Icon(Icons.image, color: AppColors.textSecondary),
               onPressed: () {
-                // Image attachment placeholder
                 AppHelpers.showInfo('Image upload coming soon');
               },
             ),
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: Colors.grey.shade100,
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: TextField(
@@ -322,7 +389,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     hintText: 'Type a message...',
                     hintStyle: TextStyle(color: AppColors.textHint),
                     contentPadding:
-                        EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     border: InputBorder.none,
                   ),
                 ),
@@ -330,29 +397,30 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             const SizedBox(width: 6),
             Obx(() => CircleAvatar(
-                  radius: 22,
-                  backgroundColor: AppColors.primary,
-                  child: controller.isSending.value
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.send,
-                              color: Colors.white, size: 20),
-                          onPressed: _sendMessage,
-                        ),
-                )),
+              radius: 22,
+              backgroundColor: const Color(0xFFFF8F00),
+              child: controller.isSending.value
+                  ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
+                  : IconButton(
+                icon: const Icon(Icons.send,
+                    color: Colors.white, size: 20),
+                onPressed: _sendMessage,
+              ),
+            )),
           ],
         ),
       ),
     );
   }
 
+  // ---- Send Message ----
   void _sendMessage() {
     final text = textController.text.trim();
     if (text.isEmpty) return;
@@ -366,9 +434,11 @@ class _ChatScreenState extends State<ChatScreen> {
     textController.clear();
   }
 
+  // ---- Delete Dialog ----
   void _showDeleteDialog(ChatMessageModel message) {
     Get.dialog(
       AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Message'),
         content: const Text('Delete this message?'),
         actions: [
@@ -384,6 +454,9 @@ class _ChatScreenState extends State<ChatScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: const Text('Delete'),
           ),
@@ -392,6 +465,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  // ---- Group Info Bottom Sheet ----
   void _showGroupInfo() {
     controller.fetchMembers(widget.group.id);
 
@@ -459,46 +533,46 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             Expanded(
               child: Obx(() => ListView.builder(
-                    padding: const EdgeInsets.all(8),
-                    itemCount: controller.members.length,
-                    itemBuilder: (_, index) {
-                      final member = controller.members[index];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: AppColors.primaryLight,
-                          child: Text(
-                            (member.userName ?? 'U')[0].toUpperCase(),
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                padding: const EdgeInsets.all(8),
+                itemCount: controller.members.length,
+                itemBuilder: (_, index) {
+                  final member = controller.members[index];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: AppColors.primaryLight,
+                      child: Text(
+                        (member.userName ?? 'U')[0].toUpperCase(),
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
                         ),
-                        title: Text(
-                          member.userName ?? 'Unknown',
-                          style: const TextStyle(fontSize: 14),
+                      ),
+                    ),
+                    title: Text(
+                      member.userName ?? 'Unknown',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    trailing: member.role == 'admin'
+                        ? Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Admin',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
                         ),
-                        trailing: member.role == 'admin'
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryLight,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Text(
-                                  'Admin',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              )
-                            : null,
-                      );
-                    },
-                  )),
+                      ),
+                    )
+                        : null,
+                  );
+                },
+              )),
             ),
           ],
         ),
@@ -506,6 +580,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  // ---- Helpers ----
   String _formatMessageTime(String? dateStr) {
     if (dateStr == null) return '';
     try {
@@ -533,3 +608,31 @@ class _ChatScreenState extends State<ChatScreen> {
     return colors[index];
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+

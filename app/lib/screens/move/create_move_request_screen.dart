@@ -176,8 +176,8 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
 
     final body = <String, dynamic>{
       'flat_id': selectedFlat!.id,
-      'flat_number': selectedFlat!.flatNumber,   // added for success screen
-      'tower_name': selectedFlat!.towerName,     // added for success screen
+      'flat_number': selectedFlat!.flatNumber,
+      'tower_name': selectedFlat!.towerName,
       'resident_type': residentType,
       'is_primary': isPrimary ? 1 : 0,
       'type': selectedType,
@@ -198,7 +198,6 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
     isSubmitting.value = false;
 
     if (response['success'] == true) {
-      // ✅ Navigate to the success screen
       Get.off(() => MoveRequestSuccessScreen(data: body));
     } else {
       AppHelpers.showError(response['message'] ?? 'Failed to submit request');
@@ -209,381 +208,555 @@ class _CreateMoveRequestScreenState extends State<CreateMoveRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Create Move Request'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildTypeToggle(),
-              const SizedBox(height: 20),
-              _buildFlatDropdown(),
-              const SizedBox(height: 16),
-              _buildResidentTypeToggle(),
-              const SizedBox(height: 16),
-              _buildIsPrimaryToggle(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Scheduled Date',
-                hint: 'Select date',
-                controller: dateController,
-                readOnly: true,
-                onTap: _pickDate,
-                suffixIcon: const Icon(Icons.calendar_today,
-                    color: AppColors.textSecondary, size: 20),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please select a date';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Scheduled Time',
-                hint: 'Select time (optional)',
-                controller: timeController,
-                readOnly: true,
-                onTap: _pickTime,
-                suffixIcon: const Icon(Icons.access_time,
-                    color: AppColors.textSecondary, size: 20),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Create Move Request',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🚚 Schedule a move in/out',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              _buildElevatorToggle(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Moving Company',
-                hint: 'Company name (optional)',
-                controller: companyController,
-                prefixIcon: const Icon(Icons.local_shipping_outlined,
-                    color: AppColors.textSecondary, size: 20),
-              ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Vehicle Number',
-                hint: 'e.g., MH-01-AB-1234',
-                controller: vehicleController,
-                prefixIcon: const Icon(Icons.directions_car_outlined,
-                    color: AppColors.textSecondary, size: 20),
-              ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Notes',
-                hint: 'Any additional information...',
-                controller: notesController,
-                maxLines: 3,
-              ),
-              const SizedBox(height: 24),
-              Obx(() => CustomButton(
-                text: 'Submit Request',
-                onPressed: _submit,
-                isLoading: isSubmitting.value,
-                icon: Icons.send,
-              )),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Form Content (scrollable) ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildTypeToggle(),
+                      const SizedBox(height: 20),
+                      _buildFlatDropdown(),
+                      const SizedBox(height: 16),
+                      _buildResidentTypeToggle(),
+                      const SizedBox(height: 16),
+                      _buildIsPrimaryToggle(),
+                      const SizedBox(height: 16),
+                      CustomTextField(
+                        label: '📅 Scheduled Date *',
+                        hint: 'Select date',
+                        controller: dateController,
+                        readOnly: true,
+                        onTap: _pickDate,
+                        suffixIcon: const Icon(Icons.calendar_today,
+                            color: AppColors.textSecondary, size: 20),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please select a date';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      CustomTextField(
+                        label: '⏰ Scheduled Time',
+                        hint: 'Select time (optional)',
+                        controller: timeController,
+                        readOnly: true,
+                        onTap: _pickTime,
+                        suffixIcon: const Icon(Icons.access_time,
+                            color: AppColors.textSecondary, size: 20),
+                      ),
+                      const SizedBox(height: 16),
+                      _buildElevatorToggle(),
+                      const SizedBox(height: 16),
+                      CustomTextField(
+                        label: '🚚 Moving Company',
+                        hint: 'Company name (optional)',
+                        controller: companyController,
+                        prefixIcon: const Icon(Icons.local_shipping_outlined,
+                            color: AppColors.textSecondary, size: 20),
+                      ),
+                      const SizedBox(height: 16),
+                      CustomTextField(
+                        label: '🚗 Vehicle Number',
+                        hint: 'e.g., MH-01-AB-1234',
+                        controller: vehicleController,
+                        prefixIcon: const Icon(Icons.directions_car_outlined,
+                            color: AppColors.textSecondary, size: 20),
+                      ),
+                      const SizedBox(height: 16),
+                      CustomTextField(
+                        label: '📝 Notes',
+                        hint: 'Any additional information...',
+                        controller: notesController,
+                        maxLines: 3,
+                      ),
+                      const SizedBox(height: 24),
+                      Obx(() => CustomButton(
+                        text: '✅ Submit Request',
+                        onPressed: _submit,
+                        isLoading: isSubmitting.value,
+                        icon: Icons.send,
+                        color: const Color(0xFFFF8F00),
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  // ─── Type Toggle (Move In / Move Out) ──────────────────
+  // ─── Type Toggle (Move In / Move Out) with left border card ──
   Widget _buildTypeToggle() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Move Type',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => selectedType = 'move_in'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  decoration: BoxDecoration(
-                    color: selectedType == 'move_in'
-                        ? AppColors.primary
-                        : AppColors.surface,
-                    borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(12)),
-                    border: Border.all(
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            ' Move Type',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => selectedType = 'move_in'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
                       color: selectedType == 'move_in'
                           ? AppColors.primary
-                          : AppColors.divider,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.login,
-                        size: 18,
+                          : Colors.grey.shade50,
+                      borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(12)),
+                      border: Border.all(
                         color: selectedType == 'move_in'
-                            ? Colors.white
-                            : AppColors.textSecondary,
+                            ? AppColors.primary
+                            : AppColors.divider,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Move In',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.login,
+                          size: 18,
                           color: selectedType == 'move_in'
                               ? Colors.white
                               : AppColors.textSecondary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          'Move In',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: selectedType == 'move_in'
+                                ? Colors.white
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => selectedType = 'move_out'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  decoration: BoxDecoration(
-                    color: selectedType == 'move_out'
-                        ? AppColors.primary
-                        : AppColors.surface,
-                    borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(12)),
-                    border: Border.all(
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => selectedType = 'move_out'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
                       color: selectedType == 'move_out'
                           ? AppColors.primary
-                          : AppColors.divider,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.logout,
-                        size: 18,
+                          : Colors.grey.shade50,
+                      borderRadius: const BorderRadius.horizontal(
+                          right: Radius.circular(12)),
+                      border: Border.all(
                         color: selectedType == 'move_out'
-                            ? Colors.white
-                            : AppColors.textSecondary,
+                            ? AppColors.primary
+                            : AppColors.divider,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Move Out',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.logout,
+                          size: 18,
                           color: selectedType == 'move_out'
                               ? Colors.white
                               : AppColors.textSecondary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          'Move Out',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: selectedType == 'move_out'
+                                ? Colors.white
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
-  // ─── Flat Dropdown ──────────────────────────────────────
+  // ─── Flat Dropdown (with left border) ──────────────────────
   Widget _buildFlatDropdown() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Select Flat',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.info, width: 6),
         ),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.divider),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
-          child: isLoadingFlats
-              ? const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Center(child: CircularProgressIndicator()),
-          )
-              : DropdownButtonHideUnderline(
-            child: DropdownButton<Flat>(
-              value: selectedFlat,
-              isExpanded: true,
-              hint: const Text('Select a flat'),
-              items: flats.map((flat) {
-                return DropdownMenuItem(
-                  value: flat,
-                  child: Text('${flat.flatNumber} - ${flat.towerName}'),
-                );
-              }).toList(),
-              onChanged: (flat) => setState(() => selectedFlat = flat),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '🏠 Select Flat',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: isLoadingFlats
+                ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Center(child: CircularProgressIndicator()),
+            )
+                : DropdownButtonHideUnderline(
+              child: DropdownButton<Flat>(
+                value: selectedFlat,
+                isExpanded: true,
+                hint: const Text('Select a flat'),
+                items: flats.map((flat) {
+                  return DropdownMenuItem(
+                    value: flat,
+                    child: Text('${flat.flatNumber} - ${flat.towerName}'),
+                  );
+                }).toList(),
+                onChanged: (flat) => setState(() => selectedFlat = flat),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  // ─── Resident Type Toggle ──────────────────────────────
+  // ─── Resident Type Toggle (with left border) ──────────────
   Widget _buildResidentTypeToggle() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Resident Type',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.warning, width: 6),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => residentType = 'owner'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: residentType == 'owner'
-                        ? AppColors.primary
-                        : AppColors.surface,
-                    borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(12)),
-                    border: Border.all(
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '👤 Resident Type',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => residentType = 'owner'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
                       color: residentType == 'owner'
                           ? AppColors.primary
-                          : AppColors.divider,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      'Owner',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                          : Colors.grey.shade50,
+                      borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(12)),
+                      border: Border.all(
                         color: residentType == 'owner'
-                            ? Colors.white
-                            : AppColors.textSecondary,
+                            ? AppColors.primary
+                            : AppColors.divider,
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        'Owner',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: residentType == 'owner'
+                              ? Colors.white
+                              : AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => residentType = 'tenant'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: residentType == 'tenant'
-                        ? AppColors.primary
-                        : AppColors.surface,
-                    borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(12)),
-                    border: Border.all(
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => residentType = 'tenant'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
                       color: residentType == 'tenant'
                           ? AppColors.primary
-                          : AppColors.divider,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      'Tenant',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                          : Colors.grey.shade50,
+                      borderRadius: const BorderRadius.horizontal(
+                          right: Radius.circular(12)),
+                      border: Border.all(
                         color: residentType == 'tenant'
-                            ? Colors.white
-                            : AppColors.textSecondary,
+                            ? AppColors.primary
+                            : AppColors.divider,
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        'Tenant',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: residentType == 'tenant'
+                              ? Colors.white
+                              : AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   // ─── Is Primary Toggle ──────────────────────────────────
   Widget _buildIsPrimaryToggle() {
-    return Row(
-      children: [
-        const Icon(Icons.person_outline,
-            size: 20, color: AppColors.textSecondary),
-        const SizedBox(width: 10),
-        const Expanded(
-          child: Text(
-            'Primary Resident',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.success, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.person_outline,
+              size: 20, color: AppColors.textSecondary),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Primary Resident',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
-        ),
-        Switch(
-          value: isPrimary,
-          onChanged: (val) => setState(() => isPrimary = val),
-          activeColor: AppColors.primary,
-        ),
-      ],
+          Switch(
+            value: isPrimary,
+            onChanged: (val) => setState(() => isPrimary = val),
+            activeColor: AppColors.primary,
+          ),
+        ],
+      ),
     );
   }
 
   // ─── Elevator Toggle ────────────────────────────────────
   Widget _buildElevatorToggle() {
-    return Row(
-      children: [
-        const Icon(Icons.elevator_outlined,
-            size: 20, color: AppColors.textSecondary),
-        const SizedBox(width: 10),
-        const Expanded(
-          child: Text(
-            'Elevator Required',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.warning, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.elevator_outlined,
+              size: 20, color: AppColors.textSecondary),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Elevator Required',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
-        ),
-        Switch(
-          value: elevatorRequired,
-          onChanged: (val) => setState(() => elevatorRequired = val),
-          activeColor: AppColors.primary,
-        ),
-      ],
+          Switch(
+            value: elevatorRequired,
+            onChanged: (val) => setState(() => elevatorRequired = val),
+            activeColor: AppColors.primary,
+          ),
+        ],
+      ),
     );
   }
 }
 
 // =====================================================================
-// SUCCESS SCREEN (with scrolling to prevent overflow)
+// SUCCESS SCREEN (with modern UI)
 // =====================================================================
 class MoveRequestSuccessScreen extends StatelessWidget {
   final Map<String, dynamic> data;
@@ -614,111 +787,174 @@ class MoveRequestSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(
-        title: 'Request Submitted!',
-        // automaticallyImplyLeading: false,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Success icon
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    // ✅ Fixed deprecation: use withValues(alpha:)
-                    color: AppColors.success.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.check_circle,
-                    color: AppColors.success,
-                    size: 80,
-                  ),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 24),
-              Center(
-                child: Text(
-                  'Your move request has been submitted successfully!',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // Details card
-              Card(
-                elevation: 2,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildDetailRow(
-                          'Move Type', _formatType(data['type'])),
-                      const Divider(),
-                      _buildDetailRow(
-                          'Flat',
-                          '${data['flat_number'] ?? ''} - ${data['tower_name'] ?? ''}'),
-                      const Divider(),
-                      _buildDetailRow('Resident Type',
-                          _formatResidentType(data['resident_type'])),
-                      const Divider(),
-                      _buildDetailRow('Primary Resident',
-                          _formatBool(data['is_primary'])),
-                      const Divider(),
-                      _buildDetailRow('Scheduled Date',
-                          _formatDate(data['scheduled_date'])),
-                      const Divider(),
-                      _buildDetailRow('Scheduled Time',
-                          data['scheduled_time'] ?? 'Not specified'),
-                      const Divider(),
-                      _buildDetailRow('Elevator Required',
-                          _formatBool(data['elevator_required'])),
-                      const Divider(),
-                      _buildDetailRow('Moving Company',
-                          data['moving_company']?.isNotEmpty == true
-                              ? data['moving_company']
-                              : 'Not specified'),
-                      const Divider(),
-                      _buildDetailRow('Vehicle Number',
-                          data['vehicle_number']?.isNotEmpty == true
-                              ? data['vehicle_number']
-                              : 'Not specified'),
-                      if (data['notes'] != null && data['notes'].isNotEmpty) ...[
-                        const Divider(),
-                        _buildDetailRow('Notes', data['notes']),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 12),
+                        const Text(
+                          'Request Submitted!',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
                       ],
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '✅ Move request sent',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // Done button
-              CustomButton(
-                text: 'Done',
-                onPressed: () {
-                  Get.back();
-                },
-                icon: Icons.check,
-              ),
-              const SizedBox(height: 8),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: AppColors.success.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check_circle,
+                        color: AppColors.success,
+                        size: 80,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Center(
+                    child: Text(
+                      'Your move request has been submitted successfully!',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // ---- Details Card ----
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border(
+                        left: BorderSide(color: AppColors.success, width: 6),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildDetailRow('Move Type', _formatType(data['type'])),
+                        const Divider(),
+                        _buildDetailRow('Flat',
+                            '${data['flat_number'] ?? ''} - ${data['tower_name'] ?? ''}'),
+                        const Divider(),
+                        _buildDetailRow('Resident Type',
+                            _formatResidentType(data['resident_type'])),
+                        const Divider(),
+                        _buildDetailRow('Primary Resident',
+                            _formatBool(data['is_primary'])),
+                        const Divider(),
+                        _buildDetailRow('Scheduled Date',
+                            _formatDate(data['scheduled_date'])),
+                        const Divider(),
+                        _buildDetailRow('Scheduled Time',
+                            data['scheduled_time'] ?? 'Not specified'),
+                        const Divider(),
+                        _buildDetailRow('Elevator Required',
+                            _formatBool(data['elevator_required'])),
+                        const Divider(),
+                        _buildDetailRow('Moving Company',
+                            data['moving_company']?.isNotEmpty == true
+                                ? data['moving_company']
+                                : 'Not specified'),
+                        const Divider(),
+                        _buildDetailRow('Vehicle Number',
+                            data['vehicle_number']?.isNotEmpty == true
+                                ? data['vehicle_number']
+                                : 'Not specified'),
+                        if (data['notes'] != null && data['notes'].isNotEmpty) ...[
+                          const Divider(),
+                          _buildDetailRow('Notes', data['notes']),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Done button (orange)
+                  CustomButton(
+                    text: '✅ Done',
+                    onPressed: () => Get.back(),
+                    icon: Icons.check,
+                    color: const Color(0xFFFF8F00),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -755,3 +991,31 @@ class MoveRequestSuccessScreen extends StatelessWidget {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+

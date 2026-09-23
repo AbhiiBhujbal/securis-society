@@ -110,127 +110,313 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Register Pet'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildPhotoPicker(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Pet Name',
-                hint: 'Enter pet name',
-                controller: nameController,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter pet name';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              _buildSpeciesDropdown(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Breed',
-                hint: 'e.g. Labrador, Persian, Budgie',
-                controller: breedController,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Register Pet',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🐾 Add a new furry friend',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Age',
-                hint: 'e.g. 2 years',
-                controller: ageController,
-              ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Color',
-                hint: 'e.g. Golden, White, Black & White',
-                controller: colorController,
-              ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Registration Number (Optional)',
-                hint: 'Municipal registration number',
-                controller: registrationNumberController,
-              ),
-              const SizedBox(height: 16),
-              _buildNeuteredToggle(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Notes (Optional)',
-                hint: 'Any additional information...',
-                controller: notesController,
-                maxLines: 3,
-              ),
+            ),
+          ),
 
-              // Phase 2: Health & Vet Details
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-              const Text('Health & Vet Details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 12),
-              CustomTextField(
-                label: 'Weight (kg)',
-                hint: 'e.g. 12.5',
-                controller: weightController,
-                keyboardType: TextInputType.number,
-                prefixIcon: const Icon(Icons.monitor_weight_outlined, color: AppColors.textHint),
+          // ---- Form Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Photo picker
+                      _buildPhotoPicker(),
+                      const SizedBox(height: 16),
+
+                      // Name
+                      CustomTextField(
+                        label: '📛 Pet Name *',
+                        hint: 'Enter pet name',
+                        controller: nameController,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter pet name';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Species dropdown
+                      _buildSpeciesDropdown(),
+                      const SizedBox(height: 16),
+
+                      // Breed
+                      CustomTextField(
+                        label: '🐕 Breed',
+                        hint: 'e.g. Labrador, Persian, Budgie',
+                        controller: breedController,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Age
+                      CustomTextField(
+                        label: '📅 Age',
+                        hint: 'e.g. 2 years',
+                        controller: ageController,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Color
+                      CustomTextField(
+                        label: '🎨 Color',
+                        hint: 'e.g. Golden, White, Black & White',
+                        controller: colorController,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Registration number
+                      CustomTextField(
+                        label: '🪪 Registration Number (Optional)',
+                        hint: 'Municipal registration number',
+                        controller: registrationNumberController,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Neutered toggle
+                      _buildNeuteredToggle(),
+                      const SizedBox(height: 16),
+
+                      // Notes
+                      CustomTextField(
+                        label: '📝 Notes (Optional)',
+                        hint: 'Any additional information...',
+                        controller: notesController,
+                        maxLines: 3,
+                      ),
+
+                      // ---- Health & Vet Details ----
+                      const SizedBox(height: 20),
+                      const Divider(),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '🏥 Health & Vet Details',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Weight
+                      _buildTextFieldWithIcon(
+                        label: '⚖️ Weight (kg)',
+                        hint: 'e.g. 12.5',
+                        controller: weightController,
+                        icon: Icons.monitor_weight_outlined,
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Vet Name
+                      _buildTextFieldWithIcon(
+                        label: '👨‍⚕️ Vet Name',
+                        hint: 'Dr. Name',
+                        controller: vetNameController,
+                        icon: Icons.medical_services_outlined,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Vet Phone
+                      _buildTextFieldWithIcon(
+                        label: '📞 Vet Phone',
+                        hint: 'Vet contact number',
+                        controller: vetPhoneController,
+                        icon: Icons.phone_outlined,
+                        keyboardType: TextInputType.phone,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Last Vaccination Date
+                      _buildDatePickerTile(
+                        label: '💉 Last Vaccination Date',
+                        date: lastVaccinationDate,
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: DateTime.now(),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) setState(() => lastVaccinationDate = picked);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Last Vet Visit
+                      _buildDatePickerTile(
+                        label: '🩺 Last Vet Visit',
+                        date: lastVetVisit,
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: DateTime.now(),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) setState(() => lastVetVisit = picked);
+                        },
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Register button (orange)
+                      Obx(() => CustomButton(
+                        text: '✅ Register Pet',
+                        onPressed: _submitPet,
+                        isLoading: controller.isSubmitting.value,
+                        icon: Icons.pets,
+                        color: const Color(0xFFFF8F00),
+                      )),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                label: 'Vet Name',
-                hint: 'Dr. Name',
-                controller: vetNameController,
-                prefixIcon: const Icon(Icons.medical_services_outlined, color: AppColors.textHint),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Photo Picker (avatar style) ----
+  Widget _buildPhotoPicker() {
+    return Center(
+      child: GestureDetector(
+        onTap: _pickPhoto,
+        child: selectedPhoto != null
+            ? Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(60),
+              child: Image.file(
+                selectedPhoto!,
+                width: 120,
+                height: 120,
+                fit: BoxFit.cover,
               ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                label: 'Vet Phone',
-                hint: 'Vet contact number',
-                controller: vetPhoneController,
-                keyboardType: TextInputType.phone,
-                prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.textHint),
+            ),
+            Positioned(
+              bottom: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: const BoxDecoration(
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.edit,
+                    size: 16, color: Colors.white),
               ),
-              const SizedBox(height: 12),
-              _buildDatePickerTile(
-                label: 'Last Vaccination Date',
-                date: lastVaccinationDate,
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) setState(() => lastVaccinationDate = picked);
-                },
+            ),
+          ],
+        )
+            : Container(
+          width: 120,
+          height: 120,
+          decoration: BoxDecoration(
+            color: AppColors.primaryLight.withOpacity(0.3),
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.primary, width: 2),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_a_photo_outlined,
+                  color: AppColors.primary, size: 32),
+              SizedBox(height: 4),
+              Text(
+                'Add Photo',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-              const SizedBox(height: 8),
-              _buildDatePickerTile(
-                label: 'Last Vet Visit',
-                date: lastVetVisit,
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) setState(() => lastVetVisit = picked);
-                },
-              ),
-              const SizedBox(height: 24),
-              Obx(() => CustomButton(
-                    text: 'Register Pet',
-                    onPressed: _submitPet,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.pets,
-                  )),
             ],
           ),
         ),
@@ -238,16 +424,17 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
     );
   }
 
+  // ---- Species Dropdown ----
   Widget _buildSpeciesDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Species',
+          '🐾 Species',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
@@ -259,7 +446,7 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
             filled: true,
             fillColor: Colors.grey.shade50,
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.divider),
@@ -271,14 +458,14 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.5),
+              const BorderSide(color: AppColors.primary, width: 1.5),
             ),
           ),
           items: speciesOptions
               .map((s) => DropdownMenuItem<String>(
-                    value: s['value'],
-                    child: Text(s['label']!),
-                  ))
+            value: s['value'],
+            child: Text(s['label']!),
+          ))
               .toList(),
           onChanged: (value) {
             setState(() {
@@ -290,65 +477,7 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
     );
   }
 
-  Widget _buildPhotoPicker() {
-    return Center(
-      child: GestureDetector(
-        onTap: _pickPhoto,
-        child: selectedPhoto != null
-            ? Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(60),
-                    child: Image.file(
-                      selectedPhoto!,
-                      width: 120,
-                      height: 120,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.edit,
-                          size: 16, color: Colors.white),
-                    ),
-                  ),
-                ],
-              )
-            : Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight.withOpacity(0.5),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.divider, width: 2),
-                ),
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.add_a_photo_outlined,
-                        color: AppColors.primary, size: 32),
-                    SizedBox(height: 4),
-                    Text(
-                      'Add Photo',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-      ),
-    );
-  }
-
+  // ---- Neutered Toggle ----
   Widget _buildNeuteredToggle() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -357,11 +486,11 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Neutered / Spayed',
+              '✂️ Neutered / Spayed',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+                color: AppColors.textPrimary,
               ),
             ),
             SizedBox(height: 2),
@@ -383,23 +512,85 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
     );
   }
 
-  Widget _buildDatePickerTile({required String label, DateTime? date, required VoidCallback onTap}) {
+  // ---- Text Field with Icon (for health section) ----
+  Widget _buildTextFieldWithIcon({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    IconData? icon,
+    TextInputType? keyboardType,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          keyboardType: keyboardType,
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 15),
+            prefixIcon: icon != null ? Icon(icon, color: AppColors.textSecondary) : null,
+            filled: true,
+            fillColor: Colors.grey.shade50,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---- Date Picker Tile ----
+  Widget _buildDatePickerTile({
+    required String label,
+    DateTime? date,
+    required VoidCallback onTap,
+  }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
+          color: Colors.grey.shade50,
           border: Border.all(color: AppColors.divider),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
-            Icon(Icons.calendar_today, size: 20, color: date != null ? AppColors.primary : AppColors.textHint),
+            Icon(
+              Icons.calendar_today,
+              size: 20,
+              color: date != null ? AppColors.primary : AppColors.textHint,
+            ),
             const SizedBox(width: 12),
             Text(
               date != null ? '$label: ${date.toString().split(' ').first}' : label,
-              style: TextStyle(fontSize: 14, color: date != null ? AppColors.textPrimary : AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: 14,
+                color: date != null ? AppColors.textPrimary : AppColors.textSecondary,
+              ),
             ),
           ],
         ),
@@ -407,3 +598,41 @@ class _RegisterPetScreenState extends State<RegisterPetScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+

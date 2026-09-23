@@ -46,19 +46,16 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
   void _showMemberDialog({Map<String, dynamic>? member}) {
     final nameCtrl = TextEditingController(text: member?['name'] ?? '');
-    final relationCtrl =
-    TextEditingController(text: member?['relation'] ?? '');
+    final relationCtrl = TextEditingController(text: member?['relation'] ?? '');
     final phoneCtrl = TextEditingController(text: member?['phone'] ?? '');
-    final ageCtrl =
-    TextEditingController(text: member?['age']?.toString() ?? '');
+    final ageCtrl = TextEditingController(text: member?['age']?.toString() ?? '');
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
     Get.dialog(
       StatefulBuilder(builder: (context, setDialogState) {
         return AlertDialog(
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             member == null ? 'Add Family Member' : 'Edit Family Member',
             style: const TextStyle(
@@ -74,7 +71,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   CustomTextField(
-                    label: 'Name',
+                    label: '👤 Name',
                     hint: 'Full name',
                     controller: nameCtrl,
                     validator: (v) =>
@@ -82,7 +79,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
-                    label: 'Relation',
+                    label: '🔗 Relation',
                     hint: 'e.g. Spouse, Child, Parent',
                     controller: relationCtrl,
                     validator: (v) =>
@@ -90,14 +87,14 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
-                    label: 'Phone',
+                    label: '📞 Phone',
                     hint: '10-digit phone number',
                     controller: phoneCtrl,
                     keyboardType: TextInputType.phone,
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
-                    label: 'Age',
+                    label: '🎂 Age',
                     hint: 'Age',
                     controller: ageCtrl,
                     keyboardType: TextInputType.number,
@@ -113,10 +110,11 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   style: TextStyle(color: AppColors.textSecondary)),
             ),
             CustomButton(
-              text: member == null ? 'Add' : 'Save',
+              text: member == null ? '✅ Add' : '✅ Save',
               width: 100,
               height: 50,
               isLoading: isSaving,
+              color: const Color(0xFFFF8F00),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
@@ -163,11 +161,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
   Future<void> _deleteMember(int id) async {
     final confirmed = await Get.dialog<bool>(
       AlertDialog(
-        shape:
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Member'),
-        content:
-        const Text('Are you sure you want to remove this family member?'),
+        content: const Text('Are you sure you want to remove this family member?'),
         actions: [
           TextButton(
             onPressed: () => Get.back(result: false),
@@ -197,47 +193,136 @@ class _FamilyScreenState extends State<FamilyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Family Members'),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Family Members',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '👨‍👩‍👧‍👦 Manage your family',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Main Content ----
+          Expanded(
+            child: isLoading
+                ? const LoadingWidget(message: 'Loading family members...')
+                : members.isEmpty
+                ? EmptyStateWidget(
+              icon: Icons.family_restroom,
+              title: 'No Family Members',
+              subtitle: 'Add your family members here',
+              buttonText: 'Add Member',
+              onButtonPressed: () => _showMemberDialog(),
+            )
+                : RefreshIndicator(
+              onRefresh: () => _fetchMembers(),
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: members.length,
+                itemBuilder: (context, index) {
+                  final member = members[index];
+                  return _buildMemberCard(member);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showMemberDialog(),
-        backgroundColor: AppColors.primary,
+        backgroundColor: const Color(0xFFFF8F00),
         child: const Icon(Icons.add, color: Colors.white),
-      ),
-      body: isLoading
-          ? const LoadingWidget(message: 'Loading family members...')
-          : members.isEmpty
-          ? EmptyStateWidget(
-        icon: Icons.family_restroom,
-        title: 'No Family Members',
-        subtitle: 'Add your family members here',
-        buttonText: 'Add Member',
-        onButtonPressed: () => _showMemberDialog(),
-      )
-          : RefreshIndicator(
-        onRefresh: () => _fetchMembers(),
-        child: ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: members.length,
-          itemBuilder: (context, index) {
-            final member = members[index];
-            return _buildMemberCard(member);
-          },
-        ),
       ),
     );
   }
 
+  // ---- Modern Member Card with left border ----
   Widget _buildMemberCard(Map<String, dynamic> member) {
     final name = member['name'] ?? '';
     final relation = member['relation'] ?? '';
     final phone = member['phone'] ?? '';
     final age = member['age'];
 
-    return Card(
+    // Determine a color based on relation (for the left border)
+    Color borderColor = AppColors.primary;
+    if (relation.toLowerCase().contains('spouse')) {
+      borderColor = const Color(0xFF6A1B9A); // Purple
+    } else if (relation.toLowerCase().contains('child')) {
+      borderColor = const Color(0xFF2E7D32); // Green
+    } else if (relation.toLowerCase().contains('parent')) {
+      borderColor = const Color(0xFFE65100); // Orange
+    }
+
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -286,8 +371,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         ),
                         if (age != null || phone.isNotEmpty)
                           const Text(' | ',
-                              style:
-                              TextStyle(color: AppColors.textSecondary)),
+                              style: TextStyle(color: AppColors.textSecondary)),
                       ],
                       if (age != null)
                         Text(
@@ -361,3 +445,45 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

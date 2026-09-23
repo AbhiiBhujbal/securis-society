@@ -128,7 +128,6 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       return;
     }
 
-    // Build data map
     final data = <String, String>{
       'name': nameController.text.trim(),
       'phone': phoneController.text.trim(),
@@ -155,25 +154,14 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       data['service_categories'] = categoriesController.text.trim();
     }
 
-    debugPrint('Request Data: $data');
-    debugPrint('Photo: ${selectedPhoto?.path}');
-    debugPrint('ID Proof: ${selectedIdProofImage?.path}');
-
     final success = await controller.registerStaff(
       data,
       photo: selectedPhoto,
       idProofImage: selectedIdProofImage,
     );
 
-    debugPrint('API Success = $success');
-
     if (success && mounted) {
-      debugPrint('Staff registered successfully');
-
-      // ✅ Reset the form – clears all validation error messages
       formKey.currentState?.reset();
-
-      // ✅ Clear all text controllers
       nameController.clear();
       phoneController.clear();
       addressController.clear();
@@ -183,7 +171,6 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       scheduleController.clear();
       categoriesController.clear();
 
-      // ✅ Reset all selections and file picks
       setState(() {
         selectedPhoto = null;
         selectedIdProofImage = null;
@@ -200,11 +187,8 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         Get.back(result: true);
       }
     } else if (mounted) {
-      // Show a generic error message (or you can use controller.errorMessage if available)
       AppHelpers.showError('Registration failed. Please try again.');
     }
-
-    debugPrint('========== STAFF REGISTRATION END ==========');
   }
 
   // ==================== UI Builders ====================
@@ -215,17 +199,23 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         children: [
           GestureDetector(
             onTap: () => _showPhotoOptions(isProfile: true),
-            child: CircleAvatar(
-              radius: 50,
-              backgroundColor: AppColors.primaryLight,
-              backgroundImage: selectedPhoto != null ? FileImage(selectedPhoto!) : null,
-              child: selectedPhoto == null
-                  ? const Icon(Icons.camera_alt_outlined, size: 36, color: AppColors.primary)
-                  : null,
+            child: Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.primary, width: 2),
+              ),
+              child: CircleAvatar(
+                radius: 50,
+                backgroundColor: AppColors.primaryLight,
+                backgroundImage: selectedPhoto != null ? FileImage(selectedPhoto!) : null,
+                child: selectedPhoto == null
+                    ? const Icon(Icons.camera_alt_outlined, size: 36, color: AppColors.primary)
+                    : null,
+              ),
             ),
           ),
           const SizedBox(height: 8),
-          const Text('Tap to add photo', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          const Text('📷 Tap to add photo', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
         ],
       ),
     );
@@ -304,31 +294,13 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Staff Type *',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+          '🧑‍💼 Staff Type *',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: selectedStaffType, // fixed deprecated 'value'
-          decoration: InputDecoration(
-            hintText: 'Select staff type',
-            hintStyle: const TextStyle(color: AppColors.textHint),
-            filled: true,
-            fillColor: Colors.grey.shade50,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.divider),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.divider),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-            ),
-          ),
+          value: selectedStaffType,
+          decoration: _inputDecoration(),
           items: AppConstants.staffTypes.map((type) {
             return DropdownMenuItem(
               value: type,
@@ -352,31 +324,13 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'ID Proof Type',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+          '🪪 ID Proof Type',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: selectedIdProofType, // fixed deprecated 'value'
-          decoration: InputDecoration(
-            hintText: 'Select ID proof type',
-            hintStyle: const TextStyle(color: AppColors.textHint),
-            filled: true,
-            fillColor: Colors.grey.shade50,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.divider),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.divider),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-            ),
-          ),
+          value: selectedIdProofType,
+          decoration: _inputDecoration(),
           items: idProofTypes.map((type) {
             return DropdownMenuItem(
               value: type,
@@ -398,8 +352,8 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'ID Proof Image',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+          '📄 ID Proof Image',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
         ),
         const SizedBox(height: 8),
         GestureDetector(
@@ -408,15 +362,15 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
             width: double.infinity,
             height: selectedIdProofImage != null ? 180 : 100,
             decoration: BoxDecoration(
-              color: Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(12),
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(color: AppColors.divider),
             ),
             child: selectedIdProofImage != null
                 ? Stack(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: Image.file(
                     selectedIdProofImage!,
                     width: double.infinity,
@@ -474,10 +428,10 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           border: Border.all(color: AppColors.divider),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           color: file != null
-              ? AppColors.success.withAlpha((0.05 * 255).round()) // fixed deprecated withOpacity
-              : null,
+              ? AppColors.success.withOpacity(0.05)
+              : Colors.grey.shade50,
         ),
         child: Row(
           children: [
@@ -516,173 +470,380 @@ class _RegisterStaffScreenState extends State<RegisterStaffScreen> {
     );
   }
 
+  InputDecoration _inputDecoration() {
+    return InputDecoration(
+      hintText: 'Select option',
+      hintStyle: const TextStyle(color: AppColors.textHint),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.divider),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.divider),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    TextInputType? keyboardType,
+    int maxLines = 1,
+    String? Function(String?)? validator,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          keyboardType: keyboardType,
+          maxLines: maxLines,
+          validator: validator,
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 15),
+            filled: true,
+            fillColor: Colors.grey.shade50,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.redAccent),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   // ==================== Main Build ====================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Register Staff'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          autovalidateMode: AutovalidateMode.onUserInteraction, // <- prevents showing errors on load
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildPhotoPicker(),
-              const SizedBox(height: 20),
-
-              CustomTextField(
-                label: 'Name *',
-                hint: 'Enter staff name',
-                controller: nameController,
-                prefixIcon: const Icon(Icons.person_outline, color: AppColors.textHint),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter staff name';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              CustomTextField(
-                label: 'Phone *',
-                hint: 'Enter phone number',
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.textHint),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter phone number';
-                  }
-                  if (value.trim().length < 10) {
-                    return 'Enter a valid phone number';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              _buildStaffTypeDropdown(),
-              const SizedBox(height: 16),
-
-              _buildIdProofTypeDropdown(),
-              const SizedBox(height: 16),
-
-              CustomTextField(
-                label: 'ID Proof Number',
-                hint: 'Enter ID proof number',
-                controller: idProofNumberController,
-                prefixIcon: const Icon(Icons.numbers, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 16),
-
-              _buildIdProofImagePicker(),
-              const SizedBox(height: 16),
-
-              CustomTextField(
-                label: 'Address',
-                hint: 'Enter address',
-                controller: addressController,
-                maxLines: 3,
-                prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 16),
-
-              const Divider(),
-              const SizedBox(height: 8),
-              const Text('Professional Details',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Years of Experience',
-                hint: 'e.g. 5',
-                controller: experienceController,
-                keyboardType: TextInputType.number,
-                prefixIcon: const Icon(Icons.work_history_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Monthly Cost (INR)',
-                hint: 'e.g. 5000',
-                controller: monthlyCostController,
-                keyboardType: TextInputType.number,
-                prefixIcon: const Icon(Icons.currency_rupee, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Available Schedule',
-                hint: 'e.g. Mon-Sat, 8AM-6PM',
-                controller: scheduleController,
-                prefixIcon: const Icon(Icons.schedule_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 12),
-
-              CustomTextField(
-                label: 'Service Categories',
-                hint: 'e.g. cleaning, cooking, laundry',
-                controller: categoriesController,
-                prefixIcon: const Icon(Icons.category_outlined, color: AppColors.textHint),
-              ),
-              const SizedBox(height: 16),
-
-              const Text('Verification Documents',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 12),
-              _buildDocUploadTile(
-                label: 'Police Verification',
-                file: policeVerDoc,
-                onTap: () async {
-                  final img = await _picker.pickImage(
-                    source: ImageSource.gallery,
-                    maxWidth: 1024,
-                    imageQuality: 80,
-                  );
-                  if (img != null) {
-                    setState(() {
-                      policeVerDoc = File(img.path);
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 8),
-              _buildDocUploadTile(
-                label: 'Character Certificate',
-                file: characterCert,
-                onTap: () async {
-                  final img = await _picker.pickImage(
-                    source: ImageSource.gallery,
-                    maxWidth: 1024,
-                    imageQuality: 80,
-                  );
-                  if (img != null) {
-                    setState(() {
-                      characterCert = File(img.path);
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 24),
-
-              Obx(
-                    () => CustomButton(
-                  text: 'Register Staff',
-                  onPressed: _submit,
-                  isLoading: controller.isSubmitting.value,
-                  icon: Icons.person_add,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Register Staff',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '👤 Add new staff member',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Form Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildPhotoPicker(),
+                    const SizedBox(height: 20),
+
+                    // ---- Basic Details ----
+                    _buildTextField(
+                      label: '👤 Name *',
+                      hint: 'Enter staff name',
+                      controller: nameController,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter staff name';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    _buildTextField(
+                      label: '📞 Phone *',
+                      hint: 'Enter phone number',
+                      controller: phoneController,
+                      keyboardType: TextInputType.phone,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter phone number';
+                        }
+                        if (value.trim().length < 10) {
+                          return 'Enter a valid phone number';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    _buildStaffTypeDropdown(),
+                    const SizedBox(height: 16),
+
+                    _buildIdProofTypeDropdown(),
+                    const SizedBox(height: 16),
+
+                    _buildTextField(
+                      label: '🔢 ID Proof Number',
+                      hint: 'Enter ID proof number',
+                      controller: idProofNumberController,
+                    ),
+                    const SizedBox(height: 16),
+
+                    _buildIdProofImagePicker(),
+                    const SizedBox(height: 16),
+
+                    _buildTextField(
+                      label: '📍 Address',
+                      hint: 'Enter address',
+                      controller: addressController,
+                      maxLines: 3,
+                    ),
+                    const SizedBox(height: 20),
+
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '💼 Professional Details',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 12),
+
+                    _buildTextField(
+                      label: '⏳ Years of Experience',
+                      hint: 'e.g. 5',
+                      controller: experienceController,
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 12),
+
+                    _buildTextField(
+                      label: '💰 Monthly Cost (INR)',
+                      hint: 'e.g. 5000',
+                      controller: monthlyCostController,
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 12),
+
+                    _buildTextField(
+                      label: '📅 Available Schedule',
+                      hint: 'e.g. Mon-Sat, 8AM-6PM',
+                      controller: scheduleController,
+                    ),
+                    const SizedBox(height: 12),
+
+                    _buildTextField(
+                      label: '📂 Service Categories',
+                      hint: 'e.g. cleaning, cooking, laundry',
+                      controller: categoriesController,
+                    ),
+                    const SizedBox(height: 20),
+
+                    const Text(
+                      '📎 Verification Documents',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 12),
+
+                    _buildDocUploadTile(
+                      label: 'Police Verification',
+                      file: policeVerDoc,
+                      onTap: () async {
+                        final img = await _picker.pickImage(
+                          source: ImageSource.gallery,
+                          maxWidth: 1024,
+                          imageQuality: 80,
+                        );
+                        if (img != null) {
+                          setState(() {
+                            policeVerDoc = File(img.path);
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 8),
+
+                    _buildDocUploadTile(
+                      label: 'Character Certificate',
+                      file: characterCert,
+                      onTap: () async {
+                        final img = await _picker.pickImage(
+                          source: ImageSource.gallery,
+                          maxWidth: 1024,
+                          imageQuality: 80,
+                        );
+                        if (img != null) {
+                          setState(() {
+                            characterCert = File(img.path);
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 24),
+
+                    // ---- Register Button (now ORANGE) ----
+                    Obx(
+                          () => CustomButton(
+                        text: '✅ Register Staff',
+                        onPressed: _submit,
+                        isLoading: controller.isSubmitting.value,
+                        icon: Icons.person_add,
+                        color: const Color(0xFFFF8F00), // Orange shade
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
+
+// ========== CUSTOM CLIPPER FOR CURVED HEADER ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

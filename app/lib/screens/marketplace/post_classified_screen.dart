@@ -56,289 +56,347 @@ class _PostClassifiedScreenState extends State<PostClassifiedScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Post Classified'),
-      body: SingleChildScrollView(
-        child: Form(
-          key: formKey,
-          child: Column(
-            children: [
-              Container(
-                color: AppColors.surface,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Type dropdown
-                    const Text(
-                      'Type',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: selectedType,
-                      items: types
-                          .map((t) => DropdownMenuItem(
-                                value: t,
-                                child:
-                                    Text(t.capitalizeFirst ?? t),
-                              ))
-                          .toList(),
-                      onChanged: (val) {
-                        setState(
-                            () => selectedType = val ?? 'sell');
-                      },
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 14),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              const BorderSide(color: AppColors.divider),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              const BorderSide(color: AppColors.divider),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Category dropdown
-                    const Text(
-                      'Category',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: selectedCategory,
-                      items: categories
-                          .map((c) => DropdownMenuItem(
-                                value: c,
-                                child: Text(
-                                    c.capitalizeFirst ?? c),
-                              ))
-                          .toList(),
-                      onChanged: (val) {
-                        setState(() =>
-                            selectedCategory = val ?? 'general');
-                      },
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: Colors.grey.shade50,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 14),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              const BorderSide(color: AppColors.divider),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              const BorderSide(color: AppColors.divider),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Title
-                    CustomTextField(
-                      label: 'Title',
-                      hint: 'What are you listing?',
-                      controller: titleController,
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return 'Title is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Description
-                    CustomTextField(
-                      label: 'Description',
-                      hint: 'Describe your item...',
-                      controller: descriptionController,
-                      maxLines: 4,
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Price (conditional)
-                    if (showPrice) ...[
-                      CustomTextField(
-                        label: 'Price (INR)',
-                        hint: 'Enter price',
-                        controller: priceController,
-                        keyboardType: TextInputType.number,
-                        prefixIcon: const Icon(Icons.currency_rupee,
-                            size: 18),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    // Contact phone
-                    CustomTextField(
-                      label: 'Contact Phone',
-                      hint: 'Your contact number',
-                      controller: phoneController,
-                      keyboardType: TextInputType.number,
-                      prefixIcon: const Icon(Icons.phone, size: 18),
-
-                      // Allow only digits and limit to 10 characters
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(10),
-                      ],
-
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Phone number is required';
-                        }
-
-                        if (!RegExp(r'^\d{10}$').hasMatch(value.trim())) {
-                          return 'Enter a valid 10-digit phone number';
-                        }
-
-                        return null;
-                      },
-                    ),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
                   ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-
-              const SizedBox(height: 8),
-
-              // Image picker
-              Container(
-                color: AppColors.surface,
-                padding: const EdgeInsets.all(16),
+              child: SafeArea(
+                bottom: false,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Images',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 100,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          // Add button
-                          GestureDetector(
-                            onTap: _pickImages,
-                            child: Container(
-                              width: 100,
-                              height: 100,
-                              decoration: BoxDecoration(
-                                color: AppColors.background,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                    color: AppColors.divider,
-                                    style: BorderStyle.solid),
-                              ),
-                              child: const Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.add_a_photo,
-                                      color: AppColors.textSecondary),
-                                  SizedBox(height: 4),
-                                  Text(
-                                    'Add Photo',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Post Classified',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
                             ),
                           ),
-                          // Selected images
-                          ...selectedImages.asMap().entries.map((entry) {
-                            return Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: Stack(
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Image.file(
-                                      entry.value,
-                                      width: 100,
-                                      height: 100,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 4,
-                                    right: 4,
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        setState(() {
-                                          selectedImages
-                                              .removeAt(entry.key);
-                                        });
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.all(2),
-                                        decoration: const BoxDecoration(
-                                          color: AppColors.error,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(Icons.close,
-                                            size: 14,
-                                            color: Colors.white),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📦 List an item',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
                 ),
               ),
-
-              const SizedBox(height: 16),
-
-              // Submit button
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Obx(() => CustomButton(
-                      text: 'Post Classified',
-                      isLoading: controller.isSubmitting.value,
-                      onPressed: _submit,
-                    )),
-              ),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Form Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Type
+                      _buildDropdown(
+                        label: '📌 Type',
+                        value: selectedType,
+                        items: types,
+                        onChanged: (val) => setState(() => selectedType = val ?? 'sell'),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Category
+                      _buildDropdown(
+                        label: '📂 Category',
+                        value: selectedCategory,
+                        items: categories,
+                        onChanged: (val) => setState(() => selectedCategory = val ?? 'general'),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Title
+                      CustomTextField(
+                        label: '📝 Title',
+                        hint: 'What are you listing?',
+                        controller: titleController,
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Title is required';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Description
+                      CustomTextField(
+                        label: '📄 Description',
+                        hint: 'Describe your item...',
+                        controller: descriptionController,
+                        maxLines: 4,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Price (conditional)
+                      if (showPrice) ...[
+                        CustomTextField(
+                          label: '💰 Price (INR)',
+                          hint: 'Enter price',
+                          controller: priceController,
+                          keyboardType: TextInputType.number,
+                          prefixIcon: const Icon(Icons.currency_rupee,
+                              size: 18),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // Contact phone
+                      CustomTextField(
+                        label: '📞 Contact Phone',
+                        hint: 'Your contact number',
+                        controller: phoneController,
+                        keyboardType: TextInputType.number,
+                        prefixIcon: const Icon(Icons.phone, size: 18),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
+                        ],
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Phone number is required';
+                          }
+                          if (!RegExp(r'^\d{10}$').hasMatch(value.trim())) {
+                            return 'Enter a valid 10-digit phone number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Image picker
+                      _buildImagePicker(),
+                      const SizedBox(height: 24),
+
+                      // Submit button (orange)
+                      Obx(() => CustomButton(
+                        text: '✅ Post Classified',
+                        isLoading: controller.isSubmitting.value,
+                        onPressed: _submit,
+                        color: const Color(0xFFFF8F00),
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  // ---- Dropdown helper ----
+  Widget _buildDropdown({
+    required String label,
+    required String value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          value: value,
+          items: items
+              .map((t) => DropdownMenuItem(
+            value: t,
+            child: Text(t.capitalizeFirst ?? t),
+          ))
+              .toList(),
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.grey.shade50,
+            contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16, vertical: 14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---- Image Picker ----
+  Widget _buildImagePicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '🖼️ Images',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 100,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              // Add button
+              GestureDetector(
+                onTap: _pickImages,
+                child: Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: AppColors.divider,
+                        style: BorderStyle.solid),
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_a_photo,
+                          color: AppColors.textSecondary),
+                      SizedBox(height: 4),
+                      Text(
+                        'Add Photo',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Selected images
+              ...selectedImages.asMap().entries.map((entry) {
+                return Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(
+                          entry.value,
+                          width: 100,
+                          height: 100,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() {
+                              selectedImages
+                                  .removeAt(entry.key);
+                            });
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(
+                              color: AppColors.error,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.close,
+                                size: 14,
+                                color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---- Pick Images ----
   void _pickImages() async {
     final picker = ImagePicker();
     final picked = await picker.pickMultiImage(imageQuality: 75);
@@ -350,6 +408,7 @@ class _PostClassifiedScreenState extends State<PostClassifiedScreen> {
     }
   }
 
+  // ---- Submit ----
   void _submit() async {
     if (!formKey.currentState!.validate()) return;
 
@@ -374,9 +433,34 @@ class _PostClassifiedScreenState extends State<PostClassifiedScreen> {
 
     if (success) {
       selectedImages.clear();
-
       Navigator.pop(context);
     }
   }
+}
 
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }

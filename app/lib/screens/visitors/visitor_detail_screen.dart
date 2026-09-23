@@ -22,64 +22,143 @@ class VisitorDetailScreen extends StatelessWidget {
     final bool isGuard = ApiClient.isGuard;
 
     return Scaffold(
-      appBar: CustomAppBar(
-        title: 'Visitor Details',
-        actions: [
-          if (visitor.qrCode != null || visitor.pinCode != null)
-            IconButton(
-              icon: const Icon(Icons.share),
-              onPressed: () => _shareVisitorInfo(),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Visitor Details',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        if (visitor.qrCode != null || visitor.pinCode != null)
+                          IconButton(
+                            icon: const Icon(Icons.share, color: Colors.white),
+                            onPressed: () => _shareVisitorInfo(),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '👤 Visitor profile',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
+          ),
+
+          // ---- Content (scrollable) ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeaderCard(),
+                  const SizedBox(height: 20),
+
+                  if (visitor.qrCode != null && visitor.qrCode!.isNotEmpty)
+                    _buildQrSection(),
+
+                  if (visitor.pinCode != null && visitor.pinCode!.isNotEmpty)
+                    _buildPinSection(context),
+
+                  _buildInfoSection(),
+                  const SizedBox(height: 20),
+
+                  _buildTimeline(),
+                  const SizedBox(height: 24),
+
+                  Obx(() => _buildActions(controller, isGuard)),
+                ],
+              ),
+            ),
+          ),
         ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeaderCard(),
-            const SizedBox(height: 20),
-
-            if (visitor.qrCode != null && visitor.qrCode!.isNotEmpty)
-              _buildQrSection(),
-
-            if (visitor.pinCode != null && visitor.pinCode!.isNotEmpty)
-              _buildPinSection(context),
-
-            _buildInfoSection(),
-            const SizedBox(height: 20),
-
-            _buildTimeline(),
-            const SizedBox(height: 24),
-
-            Obx(() => _buildActions(controller, isGuard)),
-          ],
-        ),
       ),
     );
   }
 
+  // ========== Header Card (profile) ==========
   Widget _buildHeaderCard() {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.primaryDark],
+          colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
           CircleAvatar(
-            radius: 36,
+            radius: 40,
             backgroundColor: Colors.white.withOpacity(0.2),
             child: Text(
               visitor.name.isNotEmpty ? visitor.name[0].toUpperCase() : '?',
               style: const TextStyle(
-                fontSize: 28,
+                fontSize: 32,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
               ),
@@ -101,7 +180,7 @@ class VisitorDetailScreen extends StatelessWidget {
               visitor.phone!,
               style: TextStyle(
                 fontSize: 14,
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withOpacity(0.85),
               ),
             ),
           ],
@@ -133,19 +212,11 @@ class VisitorDetailScreen extends StatelessWidget {
     );
   }
 
+  // ========== QR Section ==========
   Widget _buildQrSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return _buildCard(
+      title: '📱 Entry QR Code',
       children: [
-        const Text(
-          'Entry QR Code',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 12),
         Center(
           child: Container(
             padding: const EdgeInsets.all(20),
@@ -170,24 +241,15 @@ class VisitorDetailScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 20),
       ],
     );
   }
 
+  // ========== PIN Section ==========
   Widget _buildPinSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return _buildCard(
+      title: '🔑 Entry PIN',
       children: [
-        const Text(
-          'Entry PIN',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 12),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
@@ -225,58 +287,41 @@ class VisitorDetailScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 20),
       ],
     );
   }
 
+  // ========== Info Section ==========
   Widget _buildInfoSection() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Visit Information',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
+    return _buildCard(
+      title: '📋 Visit Information',
+      children: [
+        if (visitor.purpose != null && visitor.purpose!.isNotEmpty)
+          _buildInfoRow(Icons.description_outlined, 'Purpose', visitor.purpose!),
+        if (visitor.vehicleNumber != null && visitor.vehicleNumber!.isNotEmpty)
+          _buildInfoRow(Icons.directions_car_outlined, 'Vehicle', visitor.vehicleNumber!),
+        if (visitor.flatNumber != null || visitor.towerName != null)
+          _buildInfoRow(
+            Icons.apartment,
+            'Flat',
+            [
+              if (visitor.towerName != null) visitor.towerName,
+              if (visitor.flatNumber != null) visitor.flatNumber,
+            ].join(' - '),
           ),
-          const SizedBox(height: 14),
-          if (visitor.purpose != null && visitor.purpose!.isNotEmpty)
-            _buildInfoRow(Icons.description_outlined, 'Purpose', visitor.purpose!),
-          if (visitor.vehicleNumber != null && visitor.vehicleNumber!.isNotEmpty)
-            _buildInfoRow(Icons.directions_car_outlined, 'Vehicle', visitor.vehicleNumber!),
-          if (visitor.flatNumber != null || visitor.towerName != null)
-            _buildInfoRow(
-              Icons.apartment,
-              'Flat',
-              [
-                if (visitor.towerName != null) visitor.towerName,
-                if (visitor.flatNumber != null) visitor.flatNumber,
-              ].join(' - '),
-            ),
-          if (visitor.validFrom != null)
-            _buildInfoRow(Icons.schedule_outlined, 'Valid From',
-                AppHelpers.formatDateTime(visitor.validFrom!)),
-          if (visitor.validUntil != null)
-            _buildInfoRow(Icons.event_outlined, 'Valid Until',
-                AppHelpers.formatDateTime(visitor.validUntil!)),
-          _buildInfoRow(Icons.fingerprint, 'Pre-Registered',
-              visitor.preRegistered ? 'Yes' : 'No'),
-        ],
-      ),
+        if (visitor.validFrom != null)
+          _buildInfoRow(Icons.schedule_outlined, 'Valid From',
+              AppHelpers.formatDateTime(visitor.validFrom!)),
+        if (visitor.validUntil != null)
+          _buildInfoRow(Icons.event_outlined, 'Valid Until',
+              AppHelpers.formatDateTime(visitor.validUntil!)),
+        _buildInfoRow(Icons.fingerprint, 'Pre-Registered',
+            visitor.preRegistered ? 'Yes' : 'No'),
+      ],
     );
   }
 
+  // ========== Info Row ==========
   Widget _buildInfoRow(IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -310,6 +355,7 @@ class VisitorDetailScreen extends StatelessWidget {
     );
   }
 
+  // ========== Timeline ==========
   Widget _buildTimeline() {
     final steps = <_TimelineStep>[];
 
@@ -360,33 +406,15 @@ class VisitorDetailScreen extends StatelessWidget {
       isActive: visitor.status == 'checked_out',
     ));
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Visit Timeline',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 16),
-          ...List.generate(steps.length, (index) {
-            final step = steps[index];
-            final isLast = index == steps.length - 1;
-            return _buildTimelineItem(step, isLast);
-          }),
-        ],
-      ),
+    return _buildCard(
+      title: '⏳ Visit Timeline',
+      children: [
+        ...List.generate(steps.length, (index) {
+          final step = steps[index];
+          final isLast = index == steps.length - 1;
+          return _buildTimelineItem(step, isLast);
+        }),
+      ],
     );
   }
 
@@ -471,6 +499,7 @@ class VisitorDetailScreen extends StatelessWidget {
     );
   }
 
+  // ========== Action Buttons ==========
   Widget _buildActions(VisitorController controller, bool isGuard) {
     final isSubmitting = controller.isSubmitting.value;
     final visitorId = visitor.id ?? 0;
@@ -620,6 +649,7 @@ class VisitorDetailScreen extends StatelessWidget {
     return const SizedBox.shrink();
   }
 
+  // ========== Share ==========
   void _shareVisitorInfo() {
     final shareText = StringBuffer();
     shareText.writeln('Visitor: ${visitor.name}');
@@ -634,11 +664,49 @@ class VisitorDetailScreen extends StatelessWidget {
           'Valid Until: ${AppHelpers.formatDateTime(visitor.validUntil!)}');
     }
     shareText.writeln('\nPlease show this to the security guard at the gate.');
-
     Share.share(shareText.toString());
+  }
+
+  // ========== Reusable Card Widget ==========
+  Widget _buildCard({
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.divider),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    );
   }
 }
 
+// ========== Timeline Step Model ==========
 class _TimelineStep {
   final String title;
   final String? subtitle;
@@ -656,3 +724,40 @@ class _TimelineStep {
     this.isError = false,
   });
 }
+
+// ========== Curved Header Clipper ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+

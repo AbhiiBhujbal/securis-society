@@ -30,7 +30,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final emailController = TextEditingController();
   final phoneController = TextEditingController();
 
-
   bool isLoading = true;
   bool isSaving = false;
   bool isEditing = false;
@@ -85,29 +84,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       });
     }
   }
-  // Future<void> _fetchProfile() async {
-  //   setState(() => isLoading = true);
-  //
-  //   print('debug: Fetching profile from auth/profile');
-  //   final response = await ApiClient.get('auth/profile');  // ✅ FIXED endpoint
-  //
-  //   print('debug: Profile response = $response');
-  //
-  //   if (response['success'] == true && response['data'] != null) {
-  //     profileData = Map<String, dynamic>.from(response['data']);
-  //     nameController.text = profileData['name'] ?? '';
-  //     emailController.text = profileData['email'] ?? '';
-  //     phoneController.text = profileData['phone'] ?? '';
-  //     print('debug');
-  //   } else {
-  //     // Fallback – storage
-  //     print('debug');
-  //     nameController.text = ApiClient.userName;
-  //     phoneController.text = _storage.read(AppConstants.keyUserPhone) ?? '';
-  //   }
-  //
-  //   setState(() => isLoading = false);
-  // }
 
   Future<void> _saveProfile() async {
     setState(() => isSaving = true);
@@ -156,62 +132,122 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Profile',
-        showBack: true,
-        actions: [
-          if (!isLoading)
-            IconButton(
-              icon: Icon(isEditing ? Icons.close : Icons.edit),
-                onPressed: () {
-                  setState(() {
-                    if (!isEditing) {
-                      // Entering edit mode
-                      nameController.text = profileData['name'] ?? '';
-                      emailController.text = profileData['email'] ?? '';
-                      phoneController.text = profileData['phone'] ?? '';
-                    } else {
-                      // Cancel edit
-                      nameController.text = profileData['name'] ?? '';
-                      emailController.text = profileData['email'] ?? '';
-                      phoneController.text = profileData['phone'] ?? '';
-                    }
-
-                    isEditing = !isEditing;
-                  });
-                }
-            ),
-        ],
-      ),
-      body: isLoading
-          ? const LoadingWidget(message: 'Loading profile...')
-          : SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _buildAvatarSection(),
-            const SizedBox(height: 24),
-            _buildProfileForm(),
-            if (isEditing) ...[
-              const SizedBox(height: 20),
-              CustomButton(
-                text: 'Save Changes',
-                onPressed: _saveProfile,
-                isLoading: isSaving,
-                icon: Icons.check,
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-            ],
-            if (!isEditing) ...[
-              const SizedBox(height: 24),
-              _buildMenuSection(),
-            ],
-          ],
-        ),
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: () => Get.back(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Profile',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    if (!isLoading)
+                      IconButton(
+                        icon: Icon(
+                          isEditing ? Icons.close : Icons.edit,
+                          color: Colors.white,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            if (!isEditing) {
+                              // Entering edit mode
+                              nameController.text = profileData['name'] ?? '';
+                              emailController.text = profileData['email'] ?? '';
+                              phoneController.text = profileData['phone'] ?? '';
+                            } else {
+                              // Cancel edit
+                              nameController.text = profileData['name'] ?? '';
+                              emailController.text = profileData['email'] ?? '';
+                              phoneController.text = profileData['phone'] ?? '';
+                            }
+
+                            isEditing = !isEditing;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Main Content ----
+          Expanded(
+            child: isLoading
+                ? const LoadingWidget(message: 'Loading profile...')
+                : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  _buildAvatarSection(),
+                  const SizedBox(height: 24),
+                  _buildProfileForm(),
+                  if (isEditing) ...[
+                    const SizedBox(height: 20),
+                    CustomButton(
+                      text: '✅ Save Changes',
+                      onPressed: _saveProfile,
+                      isLoading: isSaving,
+                      icon: Icons.check,
+                      color: const Color(0xFFFF8F00),
+                    ),
+                  ],
+                  if (!isEditing) ...[
+                    const SizedBox(height: 24),
+                    _buildMenuSection(),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  // ---- Avatar Section (with edit icon on tap) ----
   Widget _buildAvatarSection() {
     final name = nameController.text.isNotEmpty
         ? nameController.text
@@ -225,136 +261,161 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .join()
         : 'U';
 
-    return Column(
-      children: [
-        GestureDetector(
-          onTap: isEditing ? _pickImage : null,
-          child: Stack(
-            children: [
-              CircleAvatar(
-                radius: 45,
-                backgroundColor: AppColors.primaryLight,
-                backgroundImage: _profileImage != null
-                    ? FileImage(_profileImage!)
-                    : (avatarUrl != null && avatarUrl!.isNotEmpty)
-                    ? NetworkImage(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          GestureDetector(
+            onTap: isEditing ? _pickImage : null,
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 45,
+                  backgroundColor: AppColors.primaryLight,
+                  backgroundImage: _profileImage != null
+                      ? FileImage(_profileImage!)
+                      : (avatarUrl != null && avatarUrl!.isNotEmpty)
+                      ? NetworkImage(
                     "${ApiConfig.imageBaseUrl}$avatarUrl",
-                )
-                    : null,
-                child: (_profileImage == null &&
-                    (avatarUrl == null || avatarUrl!.isEmpty))
-                    ? Text(
-                  initials,
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                )
-                    : null,
-              ),
-              if (isEditing)
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(
+                  )
+                      : null,
+                  child: (_profileImage == null &&
+                      (avatarUrl == null || avatarUrl!.isEmpty))
+                      ? Text(
+                    initials,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.primary,
-                      shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.camera_alt,
-                      size: 18,
-                      color: Colors.white,
+                  )
+                      : null,
+                ),
+                if (isEditing)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.camera_alt,
+                        size: 18,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        Text(
-          name,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-        ),
-
-        const SizedBox(height: 4),
-
-        Text(
-          '${ApiClient.towerName} - ${ApiClient.flatNumber}',
-          style: const TextStyle(
-            fontSize: 14,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildProfileForm() {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            CustomTextField(
-              label: 'Full Name',
-              controller: nameController,
-              readOnly: !isEditing,
-              prefixIcon:
-              const Icon(Icons.person_outline, color: AppColors.textSecondary),
+              ],
             ),
-            const SizedBox(height: 16),
-            CustomTextField(
-              label: 'Email',
-              controller: emailController,
-              keyboardType: TextInputType.emailAddress,
-              readOnly: !isEditing,
-              prefixIcon:
-              const Icon(Icons.email_outlined, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            name,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
             ),
-            const SizedBox(height: 16),
-            // ✅ Phone field – now editable when in edit mode
-            CustomTextField(
-              label: 'Phone',
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              readOnly: !isEditing,
-              prefixIcon:
-              const Icon(Icons.phone_outlined, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${ApiClient.towerName} - ${ApiClient.flatNumber}',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
+  // ---- Profile Form Card (with left border) ----
+  Widget _buildProfileForm() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.info, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          CustomTextField(
+            label: '👤 Full Name',
+            controller: nameController,
+            readOnly: !isEditing,
+            prefixIcon:
+            const Icon(Icons.person_outline, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: '📧 Email',
+            controller: emailController,
+            keyboardType: TextInputType.emailAddress,
+            readOnly: !isEditing,
+            prefixIcon:
+            const Icon(Icons.email_outlined, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: '📞 Phone',
+            controller: phoneController,
+            keyboardType: TextInputType.phone,
+            readOnly: !isEditing,
+            prefixIcon:
+            const Icon(Icons.phone_outlined, color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Menu Section (with left border) ----
   Widget _buildMenuSection() {
     return Column(
       children: [
         _buildMenuItem(
           icon: Icons.family_restroom,
-          title: 'Family Members',
+          title: '👨‍👩‍👧‍👦 Family Members',
           subtitle: 'Manage your family members',
           onTap: () => Get.to(() => FamilyScreen()),
         ),
         _buildMenuItem(
           icon: Icons.directions_car_outlined,
-          title: 'Vehicles',
+          title: '🚗 Vehicles',
           subtitle: 'Manage your vehicles',
           onTap: () => Get.to(() => VehiclesScreen()),
         ),
         _buildMenuItem(
           icon: Icons.settings_outlined,
-          title: 'Settings',
+          title: '⚙️ Settings',
           subtitle: 'App settings and preferences',
           onTap: () => Get.to(() => const SettingsScreen()),
         ),
@@ -368,9 +429,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: ListTile(
         leading: Container(
           width: 42,
@@ -405,3 +480,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

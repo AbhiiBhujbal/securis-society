@@ -9,9 +9,6 @@ import '../../controllers/visitor_controller.dart';
 import '../../utils/colors.dart';
 import '../../utils/constants.dart';
 import '../../utils/helpers.dart';
-import '../../widgets/custom_app_bar.dart';
-import '../../widgets/custom_button.dart';
-import '../../widgets/custom_text_field.dart';
 
 class PreRegisterScreen extends StatefulWidget {
   const PreRegisterScreen({super.key});
@@ -174,296 +171,500 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const CustomAppBar(title: 'Pre-Register Visitor'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Info header
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(12),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header (blue gradient) ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
                 ),
-                child: Row(
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: AppColors.primary, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Pre-register your visitor to generate a QR code and PIN for quick entry.',
-                        style: TextStyle(fontSize: 13, color: AppColors.primaryDark),
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Text(
+                          'Pre-Register Visitor',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      ' Book your visitor in advance',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+            ),
+          ),
+          const SizedBox(height: 12),
 
-              // Visitor Name
-              CustomTextField(
-                label: 'Visitor Name *',
-                hint: 'Enter full name',
-                controller: _nameController,
-                prefixIcon: const Icon(Icons.person_outline),
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) return 'Visitor name is required';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Phone Number
-              CustomTextField(
-                label: 'Phone Number',
-                hint: 'Enter phone number',
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                prefixIcon: const Icon(Icons.phone_outlined),
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Purpose
-              CustomTextField(
-                label: 'Purpose of Visit',
-                hint: 'e.g., Meeting, Delivery, Repair',
-                controller: _purposeController,
-                prefixIcon: const Icon(Icons.description_outlined),
-              ),
-              const SizedBox(height: 16),
-
-              // Vehicle Number
-              CustomTextField(
-                label: 'Vehicle Number',
-                hint: 'e.g., MH 01 AB 1234',
-                controller: _vehicleController,
-                prefixIcon: const Icon(Icons.directions_car_outlined),
-                inputFormatters: [UpperCaseTextFormatter()],
-              ),
-              const SizedBox(height: 16),
-
-              // Visitor Type (overlay selector)
-              const Text('Visitor Type', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
-              const SizedBox(height: 6),
-              InkWell(
-                onTap: _showTypeSelector,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.divider),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.category_outlined, color: AppColors.textSecondary),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _selectedType == 'delivery'
-                              ? 'Parcel / Food Delivery'
-                              : _selectedType == 'cab'
-                              ? 'Cab / Ride'
-                              : '${_selectedType[0].toUpperCase()}${_selectedType.substring(1)}',
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                      ),
-                      const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Company Name (for delivery/cab)
-              if (_needsCompanyName) ...[
-                CustomTextField(
-                  label: 'Company Name',
-                  hint: _selectedType == 'delivery' ? 'e.g., Swiggy, Amazon, Flipkart' : 'e.g., Uber, Ola, Rapido',
-                  controller: _companyController,
-                  prefixIcon: const Icon(Icons.business_outlined),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              // Photo Upload (for guest/staff/vendor)
-              if (_needsPhoto) ...[
-                const Text('Visitor Photo', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
-                const SizedBox(height: 6),
-                InkWell(
-                  onTap: _pickPhoto,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    height: 120,
-                    width: double.infinity,
+          // ---- Form Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Info Card with emoji
+                  Container(
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.divider, style: _photoFile == null ? BorderStyle.solid : BorderStyle.none),
+                      color: AppColors.primaryLight.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.primaryLight.withOpacity(0.3)),
                     ),
-                    child: _photoFile != null
-                        ? ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.file(_photoFile!, fit: BoxFit.cover),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: GestureDetector(
-                              onTap: () => setState(() => _photoFile = null),
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                                child: const Icon(Icons.close, color: Colors.white, size: 18),
-                              ),
+                    child: Row(
+                      children: [
+                        const Text('ℹ️', style: TextStyle(fontSize: 22)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Pre-register your visitor to generate a QR code and PIN for quick entry.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.primaryDark,
+                              height: 1.4,
                             ),
                           ),
-                        ],
-                      ),
-                    )
-                        : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.camera_alt_outlined, size: 32, color: AppColors.textHint),
-                        const SizedBox(height: 8),
-                        Text('Tap to add photo', style: TextStyle(color: AppColors.textHint, fontSize: 13)),
+                        ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
+                  const SizedBox(height: 20),
 
-              // Visit Date & Time
-              const Text('Visit Date & Time', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: () async {
-                        final date = await showDatePicker(
-                          context: context,
-                          initialDate: _visitDate ?? DateTime.now(),
-                          firstDate: DateTime.now(), // ✅ Blocks past dates
-                          lastDate: DateTime.now().add(const Duration(days: 30)),
-                        );
-                        if (date != null) setState(() => _visitDate = date);
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.divider),
+                  // ---- Form Card ----
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.06),
+                          blurRadius: 20,
+                          offset: const Offset(0, 4),
                         ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.calendar_today, size: 20, color: AppColors.textSecondary),
-                            const SizedBox(width: 10),
-                            Text(
-                              _visitDate != null
-                                  ? '${_visitDate!.day}/${_visitDate!.month}/${_visitDate!.year}'
-                                  : 'Today',
-                              style: const TextStyle(fontSize: 15),
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.03),
+                          blurRadius: 10,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // ---- Fields with emojis but no prefix icons ----
+                          _buildWhiteTextField(
+                            label: '👤 Visitor Name *',
+                            hint: 'Enter full name',
+                            controller: _nameController,
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) return 'Visitor name is required';
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+
+                          _buildWhiteTextField(
+                            label: '📞 Phone Number',
+                            hint: 'Enter phone number',
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(10),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          _buildWhiteTextField(
+                            label: '📝 Purpose of Visit',
+                            hint: 'e.g., Meeting, Delivery, Repair',
+                            controller: _purposeController,
+                          ),
+                          const SizedBox(height: 16),
+
+                          _buildWhiteTextField(
+                            label: '🚗 Vehicle Number',
+                            hint: 'e.g., MH 01 AB 1234',
+                            controller: _vehicleController,
+                            inputFormatters: [UpperCaseTextFormatter()],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Visitor Type
+                          const Text(
+                            '🏷️ Visitor Type',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 6),
+                          InkWell(
+                            onTap: _showTypeSelector,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: AppColors.divider),
+                              ),
+                              child: Row(
+                                children: [
+                                  const SizedBox(width: 0), // removed icon
+                                  Expanded(
+                                    child: Text(
+                                      _selectedType == 'delivery'
+                                          ? 'Parcel / Food Delivery'
+                                          : _selectedType == 'cab'
+                                          ? 'Cab / Ride'
+                                          : '${_selectedType[0].toUpperCase()}${_selectedType.substring(1)}',
+                                      style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
+                                    ),
+                                  ),
+                                  Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
+                                ],
+                              ),
                             ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Company Name
+                          if (_needsCompanyName) ...[
+                            _buildWhiteTextField(
+                              label: '🏢 Company Name',
+                              hint: _selectedType == 'delivery' ? 'e.g., Swiggy, Amazon, Flipkart' : 'e.g., Uber, Ola, Rapido',
+                              controller: _companyController,
+                            ),
+                            const SizedBox(height: 16),
                           ],
-                        ),
+
+                          // Photo Upload
+                          if (_needsPhoto) ...[
+                            const Text(
+                              '📷 Visitor Photo',
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                            ),
+                            const SizedBox(height: 6),
+                            InkWell(
+                              onTap: _pickPhoto,
+                              borderRadius: BorderRadius.circular(14),
+                              child: Container(
+                                height: 120,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.shade50,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: AppColors.divider),
+                                ),
+                                child: _photoFile != null
+                                    ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.file(_photoFile!, fit: BoxFit.cover),
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: GestureDetector(
+                                          onTap: () => setState(() => _photoFile = null),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(4),
+                                            decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                            child: const Icon(Icons.close, color: Colors.white, size: 18),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                                    : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.cloud_upload_outlined, size: 36, color: AppColors.textHint),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Upload Photo',
+                                      style: TextStyle(
+                                        color: AppColors.textHint,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
+                          // Date & Time
+                          const Text(
+                            ' Visit Date & Time',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () async {
+                                    final date = await showDatePicker(
+                                      context: context,
+                                      initialDate: _visitDate ?? DateTime.now(),
+                                      firstDate: DateTime.now(),
+                                      lastDate: DateTime.now().add(const Duration(days: 30)),
+                                    );
+                                    if (date != null) setState(() => _visitDate = date);
+                                  },
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey.shade50,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: AppColors.divider),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const SizedBox(width: 0), // removed icon
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          _visitDate != null
+                                              ? '${_visitDate!.day}/${_visitDate!.month}/${_visitDate!.year}'
+                                              : 'Today',
+                                          style: TextStyle(fontSize: 15, color: AppColors.textPrimary),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () async {
+                                    final time = await showTimePicker(
+                                      context: context,
+                                      initialTime: _visitTime ?? TimeOfDay.now(),
+                                    );
+                                    if (time != null) setState(() => _visitTime = time);
+                                  },
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey.shade50,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: AppColors.divider),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const SizedBox(width: 0), // removed icon
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          _visitTime != null
+                                              ? _visitTime!.format(context)
+                                              : 'Now',
+                                          style: TextStyle(fontSize: 15, color: AppColors.textPrimary),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Valid For
+                          const Text(
+                            '⏳ Valid For',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 6),
+                          InkWell(
+                            onTap: _showHoursSelector,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: AppColors.divider),
+                              ),
+                              child: Row(
+                                children: [
+                                  const SizedBox(width: 0), // removed icon
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _validHours <= 24
+                                          ? '$_validHours ${_validHours == 1 ? "Hour" : "Hours"}'
+                                          : '${_validHours ~/ 24} Days',
+                                      style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
+                                    ),
+                                  ),
+                                  Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 32),
+
+                          // Register Button
+                          Obx(() => SizedBox(
+                            width: double.infinity,
+                            height: 54,
+                            child: ElevatedButton(
+                              onPressed: _controller.isSubmitting.value ? null : _submitForm,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFFF8F00),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                elevation: 8,
+                                shadowColor: const Color(0xFFFF8F00).withOpacity(0.3),
+                                disabledBackgroundColor: const Color(0xFFFF8F00).withOpacity(0.6),
+                              ),
+                              child: _controller.isSubmitting.value
+                                  ? const SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                                  : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: const [
+                                  Icon(Icons.person_add_alt_1, size: 22),
+                                  SizedBox(width: 10),
+                                  Text(
+                                    '✅ Register Visitor',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () async {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: _visitTime ?? TimeOfDay.now(),
-                        );
-                        if (time != null) setState(() => _visitTime = time);
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.divider),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.access_time, size: 20, color: AppColors.textSecondary),
-                            const SizedBox(width: 10),
-                            Text(
-                              _visitTime != null
-                                  ? _visitTime!.format(context)
-                                  : 'Now',
-                              style: const TextStyle(fontSize: 15),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 20),
                 ],
               ),
-              const SizedBox(height: 16),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-              // Valid For (overlay selector)
-              const Text('Valid For', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
-              const SizedBox(height: 6),
-              InkWell(
-                onTap: _showHoursSelector,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.divider),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.timer_outlined, color: AppColors.textSecondary),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _validHours <= 24
-                              ? '$_validHours ${_validHours == 1 ? "Hour" : "Hours"}'
-                              : '${_validHours ~/ 24} Days',
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                      ),
-                      const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // Submit Button
-              Obx(() => CustomButton(
-                text: 'Pre-Register Visitor',
-                icon: Icons.person_add_alt_1,
-                isLoading: _controller.isSubmitting.value,
-                onPressed: _submitForm,
-              )),
-            ],
+  // Helper for white text fields – prefixIcon removed
+  Widget _buildWhiteTextField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
+    String? Function(String?)? validator,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          validator: validator,
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 15),
+            filled: true,
+            fillColor: Colors.grey.shade50,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.redAccent),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -471,7 +672,6 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
   void _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Compute visit start time
     DateTime visitFrom = DateTime.now();
     if (_visitDate != null || _visitTime != null) {
       final date = _visitDate ?? DateTime.now();
@@ -479,7 +679,6 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
       visitFrom = DateTime(date.year, date.month, date.day, time.hour, time.minute);
     }
 
-    // 🚫 Block past dates/times – even if user picks a past time, this catches it
     if (visitFrom.isBefore(DateTime.now())) {
       AppHelpers.showError('Please select a future date and time');
       return;
@@ -506,7 +705,6 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
     }
   }
 
-  // ========== SUCCESS MODAL ==========
   void _showSuccessSheet(String? qrCode, String? pinCode, String name) {
     showModalBottomSheet(
       context: context,
@@ -533,7 +731,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
               const Icon(Icons.check_circle, color: AppColors.success, size: 56),
               const SizedBox(height: 12),
               const Text(
-                'Visitor Pre-Registered!',
+                '✅ Visitor Pre-Registered!',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -551,7 +749,6 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
               ),
               const SizedBox(height: 24),
 
-              // QR Code
               if (qrCode != null && qrCode.isNotEmpty) ...[
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -571,7 +768,6 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // PIN Code
               if (pinCode != null && pinCode.isNotEmpty) ...[
                 Container(
                   width: double.infinity,
@@ -583,7 +779,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                   child: Column(
                     children: [
                       const Text(
-                        'Entry PIN',
+                        '🔑 Entry PIN',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.textSecondary,
@@ -624,7 +820,6 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                 const SizedBox(height: 20),
               ],
 
-              // Share Button
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -641,7 +836,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                   },
                   icon: const Icon(Icons.share, size: 20),
                   label: const Text(
-                    'Share with Visitor',
+                    '📤 Share with Visitor',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                   style: ElevatedButton.styleFrom(
@@ -655,14 +850,13 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Done Button
               SizedBox(
                 width: double.infinity,
                 height: 48,
                 child: OutlinedButton(
                   onPressed: () {
-                    Navigator.of(context).pop(); // Close sheet
-                    Get.back(); // Go back to list
+                    Navigator.of(context).pop();
+                    Get.back();
                   },
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: AppColors.primary),
@@ -671,7 +865,7 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
                     ),
                   ),
                   child: const Text(
-                    'Done',
+                    '✅ Done',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -688,6 +882,33 @@ class _PreRegisterScreenState extends State<PreRegisterScreen> {
   }
 }
 
+// ========== CUSTOM CLIPPER FOR CURVED HEADER ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
 class UpperCaseTextFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
@@ -698,3 +919,35 @@ class UpperCaseTextFormatter extends TextInputFormatter {
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

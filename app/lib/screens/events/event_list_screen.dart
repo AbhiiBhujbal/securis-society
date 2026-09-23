@@ -28,20 +28,124 @@ class EventListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Events',
-        actions: [
-          if (ApiClient.isPrimary)
-            IconButton(
-              icon: const Icon(Icons.add, color: Colors.white),
-              onPressed: () => Get.to(() => const CreateEventScreen()),
-            ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          _buildFilterChips(),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Events',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const Spacer(),
+                        // 🔄 Refresh icon (always visible)
+                        IconButton(
+                          icon: const Icon(Icons.refresh, color: Colors.white),
+                          onPressed: () => controller.refreshEvents(),
+                          tooltip: 'Refresh events',
+                        ),
+                        if (ApiClient.isPrimary)
+                          IconButton(
+                            icon: const Icon(Icons.add, color: Colors.white),
+                            onPressed: () => Get.to(() => const CreateEventScreen()),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🎉 Discover community events',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Filter Chips (capsule style) ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Obx(() => Row(
+                children: filters.map((filter) {
+                  final isSelected = controller.selectedFilter.value == filter['value'];
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(filter['label']!),
+                      selected: isSelected,
+                      onSelected: (_) => controller.applyFilter(filter['value']!),
+                      selectedColor: AppColors.primary,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : AppColors.textSecondary,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                      backgroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                        side: BorderSide(
+                          color: isSelected ? AppColors.primary : AppColors.divider,
+                          width: 1,
+                        ),
+                      ),
+                      shadowColor: isSelected ? AppColors.primary.withOpacity(0.3) : null,
+                      elevation: isSelected ? 4 : 0,
+                    ),
+                  );
+                }).toList(),
+              )),
+            ),
+          ),
+
+          // ---- Event List with pull-to-refresh ----
           Expanded(
             child: Obx(() {
               if (controller.isLoading.value && controller.events.isEmpty) {
@@ -91,60 +195,53 @@ class EventListScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildFilterChips() {
-    return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Obx(() => Row(
-              children: filters.map((filter) {
-                final isSelected =
-                    controller.selectedFilter.value == filter['value'];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: Text(filter['label']!),
-                    selected: isSelected,
-                    onSelected: (_) =>
-                        controller.applyFilter(filter['value']!),
-                    selectedColor: AppColors.primaryLight,
-                    checkmarkColor: AppColors.primary,
-                    labelStyle: TextStyle(
-                      color: isSelected
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                    backgroundColor: AppColors.background,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.divider,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            )),
-      ),
-    );
-  }
-
+  // ---- Modern Event Card with left border ----
   Widget _buildEventCard(dynamic event) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+    // Determine border color based on event type
+    Color borderColor;
+    switch (event.eventType?.toLowerCase()) {
+      case 'festival':
+        borderColor = const Color(0xFFE65100);
+        break;
+      case 'agm':
+        borderColor = const Color(0xFF283593);
+        break;
+      case 'sports':
+        borderColor = const Color(0xFF2E7D32);
+        break;
+      case 'cultural':
+        borderColor = const Color(0xFFC62828);
+        break;
+      case 'workshop':
+        borderColor = const Color(0xFF1565C0);
+        break;
+      default:
+        borderColor = AppColors.primary;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Get.to(() => EventDetailScreen(eventId: event.id)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Event image
             if (event.image != null && event.image!.isNotEmpty)
               SizedBox(
                 height: 150,
@@ -176,7 +273,7 @@ class EventListScreen extends StatelessWidget {
                           event.title,
                           style: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                           maxLines: 2,
@@ -254,6 +351,7 @@ class EventListScreen extends StatelessWidget {
     );
   }
 
+  // ---- Event Type Badge (pill) ----
   Widget _buildEventTypeBadge(String type) {
     Color bgColor;
     Color textColor;
@@ -292,10 +390,10 @@ class EventListScreen extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -315,3 +413,41 @@ class EventListScreen extends StatelessWidget {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+

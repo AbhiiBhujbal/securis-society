@@ -31,43 +31,148 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Notice Details'),
-      body: Obx(() {
-        if (controller.isLoading.value) {
-          return const LoadingWidget(message: 'Loading notice...');
-        }
-
-        final notice = controller.selectedNotice.value;
-        if (notice == null) {
-          return const Center(
-            child: Text('Notice not found',
-                style: TextStyle(color: AppColors.textSecondary)),
-          );
-        }
-
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(notice),
-              const SizedBox(height: 16),
-              _buildContent(notice),
-              const SizedBox(height: 16),
-              _buildFooter(notice),
-            ],
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Text(
+                          'Notice Details',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📄 Read the full notice',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        );
-      }),
+
+          // ---- Main Content ----
+          Expanded(
+            child: Obx(() {
+              if (controller.isLoading.value) {
+                return const LoadingWidget(message: 'Loading notice...');
+              }
+
+              final notice = controller.selectedNotice.value;
+              if (notice == null) {
+                return const Center(
+                  child: Text(
+                    'Notice not found',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                );
+              }
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeader(notice),
+                    const SizedBox(height: 16),
+                    _buildContent(notice),
+                    const SizedBox(height: 16),
+                    _buildFooter(notice),
+                  ],
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
     );
   }
 
+  // ---- Header Card with coloured left border ----
   Widget _buildHeader(dynamic notice) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    // Determine border colour based on type
+    Color borderColor;
+    switch (notice.type?.toLowerCase()) {
+      case 'urgent':
+      case 'emergency':
+        borderColor = AppColors.error;
+        break;
+      case 'event':
+        borderColor = const Color(0xFF283593);
+        break;
+      case 'maintenance':
+        borderColor = AppColors.warning;
+        break;
+      default:
+        borderColor = AppColors.primary;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -145,6 +250,7 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
     );
   }
 
+  // ---- Type Badge (pill) ----
   Widget _buildTypeBadge(String type) {
     Color bgColor;
     Color textColor;
@@ -155,29 +261,29 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
       case 'emergency':
         bgColor = AppColors.rejectedBg;
         textColor = AppColors.rejectedText;
-        icon = Icons.warning_amber;
+        icon = Icons.warning_amber_rounded;
         break;
       case 'event':
         bgColor = const Color(0xFFE8EAF6);
         textColor = const Color(0xFF283593);
-        icon = Icons.event;
+        icon = Icons.event_available;
         break;
       case 'maintenance':
         bgColor = AppColors.pendingBg;
         textColor = AppColors.pendingText;
-        icon = Icons.build_outlined;
+        icon = Icons.build_rounded;
         break;
       default:
         bgColor = const Color(0xFFE3F2FD);
         textColor = const Color(0xFF1565C0);
-        icon = Icons.info_outline;
+        icon = Icons.info_outline_rounded;
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -197,26 +303,37 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
     );
   }
 
+  // ---- Content Card ----
   Widget _buildContent(dynamic notice) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(
-            notice.content ?? 'No content available',
-            style: const TextStyle(
-              fontSize: 15,
-              color: AppColors.textPrimary,
-              height: 1.6,
-            ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.divider),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: Text(
+          notice.content ?? 'No content available',
+          style: const TextStyle(
+            fontSize: 15,
+            color: AppColors.textPrimary,
+            height: 1.6,
           ),
         ),
       ),
     );
   }
 
+  // ---- Footer ----
   Widget _buildFooter(dynamic notice) {
     return Center(
       child: Text(
@@ -228,4 +345,31 @@ class _NoticeDetailScreenState extends State<NoticeDetailScreen> {
       ),
     );
   }
+}
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }

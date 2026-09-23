@@ -20,75 +20,178 @@ class MyKeysScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CustomAppBar(
-        title: 'My Digital Keys',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline),
-            onPressed: () => Get.toNamed('/generate-key'),
-            tooltip: 'Generate Key',
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'My Digital Keys',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle_outline, color: Colors.white),
+                          onPressed: () => Get.toNamed('/generate-key'),
+                          tooltip: 'Generate Key',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                          onPressed: () => Get.toNamed('/scan-qr'),
+                          tooltip: 'Scan QR',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.history, color: Colors.white),
+                          onPressed: () => Get.toNamed('/access-logs'),
+                          tooltip: 'Access Logs',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🔑 Manage your access keys',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          IconButton(
-            icon: const Icon(Icons.qr_code_scanner),
-            onPressed: () => Get.toNamed('/scan-qr'),
-            tooltip: 'Scan QR',
-          ),
-          IconButton(
-            icon: const Icon(Icons.history),
-            onPressed: () => Get.toNamed('/access-logs'),
-            tooltip: 'Access Logs',
+
+          // ---- Main Content ----
+          Expanded(
+            child: Column(
+              children: [
+                // Smart Locks navigation card (modernised)
+                _buildSmartLocksCard(),
+                // Existing keys content
+                Expanded(
+                  child: Obx(() {
+                    if (controller.isLoading.value) {
+                      return const ShimmerLoading();
+                    }
+
+                    if (controller.myKeys.isEmpty) {
+                      return const EmptyStateWidget(
+                        icon: Icons.vpn_key_off,
+                        title: 'No Digital Keys',
+                        subtitle: 'Tap + in the top bar to generate a digital key',
+                      );
+                    }
+
+                    return RefreshIndicator(
+                      onRefresh: controller.fetchMyKeys,
+                      color: AppColors.primary,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: controller.myKeys.length,
+                        itemBuilder: (context, index) {
+                          final key = controller.myKeys[index];
+                          return _KeyCard(
+                            digitalKey: key,
+                            onTap: () => _showQrBottomSheet(context, key),
+                            onRevoke: () => _confirmRevoke(context, key),
+                          );
+                        },
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Smart Locks navigation card
-          Card(
-            margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            elevation: 2,
-            child: ListTile(
-              leading: const Icon(Icons.lock, color: AppColors.primary),
-              title: const Text('Smart Locks', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Control your Securis smart locks'),
-              trailing: const Icon(Icons.chevron_right, color: AppColors.textHint),
-              onTap: () => Get.toNamed('/smart-locks'),
-            ),
-          ),
-          // Existing keys content
-          Expanded(
-            child: Obx(() {
-              if (controller.isLoading.value) {
-                return const ShimmerLoading();
-              }
+    );
+  }
 
-              if (controller.myKeys.isEmpty) {
-                return const EmptyStateWidget(
-                  icon: Icons.vpn_key_off,
-                  title: 'No Digital Keys',
-                  subtitle: 'Tap + in the top bar to generate a digital key',
-                );
-              }
-
-              return RefreshIndicator(
-                onRefresh: controller.fetchMyKeys,
-                color: AppColors.primary,
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: controller.myKeys.length,
-                  itemBuilder: (context, index) {
-                    final key = controller.myKeys[index];
-                    return _KeyCard(
-                      digitalKey: key,
-                      onTap: () => _showQrBottomSheet(context, key),
-                      onRevoke: () => _confirmRevoke(context, key),
-                    );
-                  },
-                ),
-              );
-            }),
+  // ---- Smart Locks Card (with left border) ----
+  Widget _buildSmartLocksCard() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
+      ),
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.primaryLight,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(Icons.lock, color: AppColors.primary),
+        ),
+        title: const Text(
+          'Smart Locks',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        subtitle: const Text(
+          'Control your Securis smart locks',
+          style: TextStyle(
+            fontSize: 13,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        trailing: const Icon(Icons.chevron_right, color: AppColors.textHint),
+        onTap: () => Get.toNamed('/smart-locks'),
       ),
     );
   }
@@ -108,11 +211,11 @@ class MyKeysScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Revoke Key'),
         content: Text(
           'Are you sure you want to revoke the key for "${key.accessPointName}"? This action cannot be undone.',
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         actions: [
           TextButton(
             onPressed: () => Get.back(),
@@ -132,7 +235,7 @@ class MyKeysScreen extends StatelessWidget {
   }
 }
 
-// ─── Key Card Widget ────────────────────────────────────────
+// ─── Key Card Widget (with left border based on validity and type) ──
 class _KeyCard extends StatelessWidget {
   final DigitalKeyModel digitalKey;
   final VoidCallback onTap;
@@ -147,14 +250,43 @@ class _KeyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isValid = digitalKey.isValid;
+    // Left border colour: primary if valid, grey if invalid
+    final borderColor = isValid ? AppColors.primary : AppColors.textHint;
+    // Sub border colour based on type (for a subtle accent)
+    Color typeColor;
+    switch (digitalKey.keyType.toLowerCase()) {
+      case 'one_time':
+      case 'one-time':
+        typeColor = AppColors.pendingText;
+        break;
+      case 'scheduled':
+        typeColor = AppColors.primary;
+        break;
+      case 'temporary':
+      default:
+        typeColor = AppColors.approvedText;
+        break;
+    }
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 2,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -303,7 +435,7 @@ class _KeyCard extends StatelessWidget {
                 Container(
                   margin: const EdgeInsets.only(top: 8),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: AppColors.rejectedBg,
                     borderRadius: BorderRadius.circular(8),
@@ -435,7 +567,7 @@ class _DetailItem extends StatelessWidget {
   }
 }
 
-// ─── QR Bottom Sheet ────────────────────────────────────────
+// ─── QR Bottom Sheet (modernised) ──────────────────────────
 class _QrBottomSheet extends StatelessWidget {
   final DigitalKeyModel digitalKey;
 
@@ -482,13 +614,20 @@ class _QrBottomSheet extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          // QR Code
+          // QR Code container with a subtle border
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.divider),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: QrImageView(
               data: digitalKey.qrCode,
@@ -565,7 +704,7 @@ class _QrBottomSheet extends StatelessWidget {
 
           const SizedBox(height: 20),
 
-          // Share button
+          // Share button (orange)
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -584,7 +723,7 @@ class _QrBottomSheet extends StatelessWidget {
               icon: const Icon(Icons.share),
               label: const Text('Share Key'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: const Color(0xFFFF8F00),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
@@ -600,3 +739,39 @@ class _QrBottomSheet extends StatelessWidget {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+

@@ -74,65 +74,133 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Attendance - ${widget.staff.name}',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.date_range),
-            onPressed: _selectDateRange,
-          ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          // Date range display
-          _buildDateRangeBar(),
-          // Summary stats
-          _buildSummaryStats(),
-          // Calendar view
-          _buildCalendarView(),
-          // Attendance list
-          Expanded(child: _buildAttendanceList()),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDateRangeBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: AppColors.surface,
-      child: InkWell(
-        onTap: _selectDateRange,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.primaryLight.withOpacity(0.3),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.primary.withOpacity(0.2)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.calendar_today,
-                  size: 16, color: AppColors.primary),
-              const SizedBox(width: 8),
-              Text(
-                '${DateFormat('dd MMM yyyy').format(_startDate)} - ${DateFormat('dd MMM yyyy').format(_endDate)}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.primary,
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Attendance - ${widget.staff.name}',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.date_range, color: Colors.white),
+                          onPressed: _selectDateRange,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '📅 Staff attendance records',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.edit_outlined,
-                  size: 16, color: AppColors.primary),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Date Range Bar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: InkWell(
+              onTap: _selectDateRange,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.calendar_today,
+                        size: 18, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${DateFormat('dd MMM yyyy').format(_startDate)} - ${DateFormat('dd MMM yyyy').format(_endDate)}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.edit_outlined,
+                        size: 18, color: AppColors.primary),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Summary Stats (modern cards) ----
+          _buildSummaryStats(),
+
+          // ---- Calendar View ----
+          _buildCalendarView(),
+
+          // ---- Attendance List ----
+          Expanded(child: _buildAttendanceList()),
+        ],
       ),
     );
   }
@@ -146,17 +214,17 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
       final leave = records.where((r) => r.status == 'leave').length;
 
       return Container(
-        padding: const EdgeInsets.all(16),
-        color: AppColors.surface,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        color: Colors.white,
         child: Row(
           children: [
-            _buildStatItem('Present', present, AppColors.success),
-            _buildStatDivider(),
-            _buildStatItem('Absent', absent, AppColors.error),
-            _buildStatDivider(),
-            _buildStatItem('Half Day', halfDay, AppColors.warning),
-            _buildStatDivider(),
-            _buildStatItem('Leave', leave, AppColors.info),
+            _buildStatItem('✅ Present', present, AppColors.success),
+            const SizedBox(width: 4),
+            _buildStatItem('❌ Absent', absent, AppColors.error),
+            const SizedBox(width: 4),
+            _buildStatItem('🕒 Half Day', halfDay, AppColors.warning),
+            const SizedBox(width: 4),
+            _buildStatItem('📅 Leave', leave, AppColors.info),
           ],
         ),
       );
@@ -165,43 +233,41 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
 
   Widget _buildStatItem(String label, int count, Color color) {
     return Expanded(
-      child: Column(
-        children: [
-          Text(
-            count.toString(),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: color,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          children: [
+            Text(
+              count.toString(),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: color,
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+              textAlign: TextAlign.center,
             ),
-            textAlign: TextAlign.center,
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildStatDivider() {
-    return Container(
-      width: 1,
-      height: 30,
-      color: AppColors.divider,
     );
   }
 
   Widget _buildCalendarView() {
     return Obx(() {
       final records = _controller.attendanceList;
-      // Build a map of date -> status
       final Map<String, String> dateStatusMap = {};
       for (final record in records) {
         if (record.attendanceDate != null) {
@@ -211,7 +277,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
 
       return Container(
         padding: const EdgeInsets.all(16),
-        color: AppColors.surface,
+        color: Colors.white,
         child: Column(
           children: [
             // Month navigation
@@ -234,7 +300,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
                   DateFormat('MMMM yyyy').format(_focusedMonth),
                   style: const TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -260,17 +326,17 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
                   .map((d) => SizedBox(
-                        width: 36,
-                        child: Text(
-                          d,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ))
+                width: 36,
+                child: Text(
+                  d,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ))
                   .toList(),
             ),
             const SizedBox(height: 6),
@@ -284,14 +350,13 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
 
   Widget _buildCalendarGrid(Map<String, String> dateStatusMap) {
     final firstDay =
-        DateTime(_focusedMonth.year, _focusedMonth.month, 1);
+    DateTime(_focusedMonth.year, _focusedMonth.month, 1);
     final lastDay =
-        DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0);
+    DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0);
     final startWeekday = firstDay.weekday % 7;
 
     final days = <Widget>[];
 
-    // Empty cells for days before the first of the month
     for (int i = 0; i < startWeekday; i++) {
       days.add(const SizedBox(width: 36, height: 36));
     }
@@ -347,7 +412,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight:
-                    isToday ? FontWeight.w700 : FontWeight.normal,
+                isToday ? FontWeight.w700 : FontWeight.normal,
                 color: textColor,
               ),
             ),
@@ -413,10 +478,22 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         statusIcon = Icons.help_outline;
     }
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      elevation: 0.5,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: statusColor, width: 4),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -425,7 +502,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: statusColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(statusIcon, color: statusColor, size: 22),
             ),
@@ -438,7 +515,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
                     AppHelpers.formatDate(record.attendanceDate),
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -478,17 +555,17 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
               ),
             ),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
                 color: statusColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: statusColor.withOpacity(0.2)),
               ),
               child: Text(
                 record.status.replaceAll('_', ' ').capitalizeFirst!,
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                   color: statusColor,
                 ),
               ),
@@ -499,3 +576,43 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
     );
   }
 }
+
+// ========== Curved Header Clipper ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+

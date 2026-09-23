@@ -22,7 +22,6 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
   final vehicleNumberController = TextEditingController();
   final purposeController = TextEditingController();
 
-  // ✅ Use slot ID instead of the whole object
   int? selectedSlotId;
   DateTime selectedDate = DateTime.now();
   TimeOfDay startTime = TimeOfDay.now();
@@ -39,7 +38,6 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
 
   Future<void> _loadSlots() async {
     await controller.fetchVisitorSlots();
-    // Reset selection when slots change
     setState(() {
       selectedSlotId = null;
     });
@@ -52,10 +50,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
     super.dispose();
   }
 
-  // All slots
-  List<ParkingSlotModel> get availableSlots {
-    return controller.slots;
-  }
+  List<ParkingSlotModel> get availableSlots => controller.slots;
 
   // ─── Date & Time Pickers ────────────────────────────────────────
   Future<void> _selectDate() async {
@@ -140,7 +135,6 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
       return;
     }
 
-    // Find the selected slot from the list
     final selectedSlot = controller.slots.firstWhere(
           (slot) => slot.id == selectedSlotId,
       orElse: () => throw Exception('Selected slot not found'),
@@ -165,63 +159,165 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Book Parking Slot'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildSlotDropdown(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Vehicle Number *',
-                hint: 'e.g., MH 01 AB 1234',
-                controller: vehicleNumberController,
-                prefixIcon: const Icon(Icons.directions_car_outlined,
-                    color: AppColors.textHint),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter vehicle number';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              _buildDatePicker(),
-              const SizedBox(height: 16),
-              _buildTimePicker(
-                label: 'Start Time',
-                time: startTime,
-                onTap: _selectStartTime,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Book Parking Slot',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '🅿️ Reserve a parking slot',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              _buildTimePicker(
-                label: 'End Time',
-                time: endTime,
-                onTap: _selectEndTime,
-              ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Purpose (Optional)',
-                hint: 'Enter purpose of booking',
-                controller: purposeController,
-                maxLines: 2,
-                prefixIcon: const Icon(Icons.description_outlined,
-                    color: AppColors.textHint),
-              ),
-              const SizedBox(height: 24),
-              Obx(() => CustomButton(
-                text: 'Book Slot',
-                onPressed: _submit,
-                isLoading: controller.isSubmitting.value,
-                icon: Icons.check_circle_outline,
-              )),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Form Content (scrollable) ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: formKey,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Slot selection
+                      _buildSlotDropdown(),
+                      const SizedBox(height: 16),
+
+                      // Vehicle number
+                      CustomTextField(
+                        label: '🚗 Vehicle Number *',
+                        hint: 'e.g., MH 01 AB 1234',
+                        controller: vehicleNumberController,
+                        prefixIcon: const Icon(Icons.directions_car_outlined,
+                            color: AppColors.textHint),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter vehicle number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Date
+                      _buildDatePicker(),
+                      const SizedBox(height: 16),
+
+                      // Start time
+                      _buildTimePicker(
+                        label: '⏰ Start Time',
+                        time: startTime,
+                        onTap: _selectStartTime,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // End time
+                      _buildTimePicker(
+                        label: '⏰ End Time',
+                        time: endTime,
+                        onTap: _selectEndTime,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Purpose
+                      CustomTextField(
+                        label: '📝 Purpose (Optional)',
+                        hint: 'Enter purpose of booking',
+                        controller: purposeController,
+                        maxLines: 2,
+                        prefixIcon: const Icon(Icons.description_outlined,
+                            color: AppColors.textHint),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Book button (orange)
+                      Obx(() => CustomButton(
+                        text: '✅ Book Slot',
+                        onPressed: _submit,
+                        isLoading: controller.isSubmitting.value,
+                        icon: Icons.check_circle_outline,
+                        color: const Color(0xFFFF8F00),
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -232,14 +328,14 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Select Parking Slot *',
+          '🅿️ Select Parking Slot *',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Obx(() {
           if (controller.isLoading.value) {
             return Container(
@@ -266,12 +362,12 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
           if (slots.isEmpty) {
             return Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: AppColors.pendingBg,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: AppColors.warning.withAlpha((0.3 * 255).round()),
+                  color: AppColors.warning.withOpacity(0.3),
                 ),
               ),
               child: Row(
@@ -296,7 +392,6 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
             );
           }
 
-          // ✅ Use slot id as value – unique and comparable
           return DropdownButtonFormField<int>(
             value: selectedSlotId,
             isExpanded: true,
@@ -321,7 +416,7 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
             ),
             items: slots.map((slot) {
               return DropdownMenuItem<int>(
-                value: slot.id, // ✅ use id
+                value: slot.id,
                 child: Text(
                   '${slot.slotNumber}${slot.floor != null ? ' (${slot.floor})' : ''}',
                   style: const TextStyle(
@@ -352,14 +447,14 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Booking Date',
+          '📅 Booking Date',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         InkWell(
           onTap: _selectDate,
           borderRadius: BorderRadius.circular(12),
@@ -403,10 +498,10 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
@@ -436,3 +531,45 @@ class _BookParkingScreenState extends State<BookParkingScreen> {
     );
   }
 }
+
+// ========== Curved Header Clipper ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

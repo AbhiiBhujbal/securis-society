@@ -47,11 +47,11 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
 
   void _showVehicleDialog({Map<String, dynamic>? vehicle}) {
     final numberCtrl =
-        TextEditingController(text: vehicle?['vehicle_number'] ?? '');
+    TextEditingController(text: vehicle?['vehicle_number'] ?? '');
     final modelCtrl =
-        TextEditingController(text: vehicle?['model'] ?? '');
+    TextEditingController(text: vehicle?['model'] ?? '');
     final colorCtrl =
-        TextEditingController(text: vehicle?['color'] ?? '');
+    TextEditingController(text: vehicle?['color'] ?? '');
     String selectedType = vehicle?['vehicle_type'] ?? 'car';
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
@@ -60,7 +60,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       StatefulBuilder(builder: (context, setDialogState) {
         return AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             vehicle == null ? 'Add Vehicle' : 'Edit Vehicle',
             style: const TextStyle(
@@ -77,11 +77,11 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Vehicle Type',
+                    '🚗 Vehicle Type',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -95,19 +95,24 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.divider),
+                        const BorderSide(color: AppColors.divider),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.divider),
+                        const BorderSide(color: AppColors.divider),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                        const BorderSide(color: AppColors.primary, width: 1.5),
                       ),
                     ),
                     items: AppConstants.vehicleTypes
                         .map((t) => DropdownMenuItem(
-                              value: t,
-                              child: Text(t.capitalizeFirst ?? t),
-                            ))
+                      value: t,
+                      child: Text(t.capitalizeFirst ?? t),
+                    ))
                         .toList(),
                     onChanged: (v) {
                       if (v != null) {
@@ -117,21 +122,21 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
-                    label: 'Vehicle Number',
+                    label: '🔢 Vehicle Number *',
                     hint: 'e.g. MH01AB1234',
                     controller: numberCtrl,
                     validator: (v) =>
-                        v == null || v.trim().isEmpty ? 'Required' : null,
+                    v == null || v.trim().isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
-                    label: 'Model',
+                    label: '🚙 Model',
                     hint: 'e.g. Honda City',
                     controller: modelCtrl,
                   ),
                   const SizedBox(height: 12),
                   CustomTextField(
-                    label: 'Color',
+                    label: '🎨 Color',
                     hint: 'e.g. White',
                     controller: colorCtrl,
                   ),
@@ -146,10 +151,11 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                   style: TextStyle(color: AppColors.textSecondary)),
             ),
             CustomButton(
-              text: vehicle == null ? 'Add' : 'Save',
+              text: vehicle == null ? '✅ Add' : '✅ Save',
               width: 100,
               height: 50,
               isLoading: isSaving,
+              color: const Color(0xFFFF8F00),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
@@ -165,7 +171,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 Map<String, dynamic> response;
                 if (vehicle == null) {
                   response =
-                      await ApiClient.post('resident/vehicles', body: body);
+                  await ApiClient.post('resident/vehicles', body: body);
                 } else {
                   response = await ApiClient.put(
                       'resident/vehicles/${vehicle['id']}',
@@ -196,7 +202,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     final confirmed = await Get.dialog<bool>(
       AlertDialog(
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Vehicle'),
         content: const Text('Are you sure you want to remove this vehicle?'),
         actions: [
@@ -241,50 +247,145 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     }
   }
 
+  Color _getVehicleColor(String type) {
+    switch (type.toLowerCase()) {
+      case 'car':
+        return AppColors.primary;
+      case 'bike':
+        return const Color(0xFF2E7D32); // Green
+      case 'scooter':
+        return const Color(0xFF6A1B9A); // Purple
+      case 'bicycle':
+        return const Color(0xFFE65100); // Orange
+      default:
+        return AppColors.primary;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Vehicles'),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Vehicles',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🚗 Manage your vehicles',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Main Content ----
+          Expanded(
+            child: isLoading
+                ? const LoadingWidget(message: 'Loading vehicles...')
+                : vehicles.isEmpty
+                ? EmptyStateWidget(
+              icon: Icons.directions_car_outlined,
+              title: 'No Vehicles',
+              subtitle: 'Add your vehicles here',
+              buttonText: 'Add Vehicle',
+              onButtonPressed: () => _showVehicleDialog(),
+            )
+                : RefreshIndicator(
+              onRefresh: () => _fetchVehicles(),
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: vehicles.length,
+                itemBuilder: (context, index) {
+                  final vehicle = vehicles[index];
+                  return _buildVehicleCard(vehicle);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showVehicleDialog(),
-        backgroundColor: AppColors.primary,
+        backgroundColor: const Color(0xFFFF8F00),
         child: const Icon(Icons.add, color: Colors.white),
       ),
-      body: isLoading
-          ? const LoadingWidget(message: 'Loading vehicles...')
-          : vehicles.isEmpty
-              ? EmptyStateWidget(
-                  icon: Icons.directions_car_outlined,
-                  title: 'No Vehicles',
-                  subtitle: 'Add your vehicles here',
-                  buttonText: 'Add Vehicle',
-                  onButtonPressed: () => _showVehicleDialog(),
-                )
-              : RefreshIndicator(
-                  onRefresh: () => _fetchVehicles(),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: vehicles.length,
-                    itemBuilder: (context, index) {
-                      final vehicle = vehicles[index];
-                      return _buildVehicleCard(vehicle);
-                    },
-                  ),
-                ),
     );
   }
 
+  // ---- Modern Vehicle Card with left border ----
   Widget _buildVehicleCard(Map<String, dynamic> vehicle) {
     final type = vehicle['vehicle_type'] ?? 'car';
     final number = vehicle['vehicle_number'] ?? '';
     final model = vehicle['model'] ?? '';
     final color = vehicle['color'] ?? '';
+    final borderColor = _getVehicleColor(type);
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -293,12 +394,12 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: AppColors.primaryLight,
+                color: borderColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
                 _getVehicleIcon(type),
-                color: AppColors.primary,
+                color: borderColor,
                 size: 24,
               ),
             ),
@@ -323,17 +424,17 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
+                          color: borderColor.withOpacity(0.1),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           type.isNotEmpty
                               ? type[0].toUpperCase() + type.substring(1)
                               : '',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
+                            color: borderColor,
                           ),
                         ),
                       ),
@@ -350,7 +451,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                       if (color.isNotEmpty) ...[
                         const Text(' | ',
                             style:
-                                TextStyle(color: AppColors.textSecondary)),
+                            TextStyle(color: AppColors.textSecondary)),
                         Text(
                           color,
                           style: const TextStyle(
@@ -406,3 +507,42 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+

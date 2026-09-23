@@ -89,6 +89,42 @@ class MarketplaceController extends GetxController {
     isDetailLoading.value = false;
   }
 
+  // Future<bool> postClassified(
+  //     Map<String, String> data,
+  //     List<File> images,
+  //     ) async {
+  //   try {
+  //     isSubmitting.value = true;
+  //
+  //     final response = await ApiClient.uploadFiles(
+  //       'marketplace/classifieds',
+  //       fields: data,
+  //       fileList: images.isNotEmpty ? images : null,
+  //       fileFieldName: 'images',
+  //     );
+  //
+  //     final res = response is Map ? response : null;
+  //
+  //     if (res != null && res['success'] == true) {
+  //       AppHelpers.showSuccess('Classified posted successfully');
+  //
+  //       await fetchClassifieds(type: selectedFilter.value);
+  //
+  //       return true;
+  //     } else {
+  //       AppHelpers.showError('Failed to post classified');
+  //       return false;
+  //     }
+  //   } catch (e) {
+  //     AppHelpers.showError('Something went wrong');
+  //     print(e);
+  //     return false;
+  //   } finally {
+  //     isSubmitting.value = false;
+  //   }
+  // }////////////
+
+
   Future<bool> postClassified(
       Map<String, String> data,
       List<File> images,
@@ -96,28 +132,54 @@ class MarketplaceController extends GetxController {
     try {
       isSubmitting.value = true;
 
+      print('===== CLASSIFIED UPLOAD =====');
+      print('Fields: $data');
+      print('Images count: ${images.length}');
+
+      for (final image in images) {
+        print('Image path: ${image.path}');
+        print('Image exists: ${await image.exists()}');
+        print('Image size: ${await image.length()} bytes');
+      }
+
       final response = await ApiClient.uploadFiles(
         'marketplace/classifieds',
         fields: data,
         fileList: images.isNotEmpty ? images : null,
-        fileFieldName: 'images',
+        fileFieldName: 'images[]',
       );
+
+      print('===== UPLOAD RESPONSE =====');
+      print(response);
 
       final res = response is Map ? response : null;
 
       if (res != null && res['success'] == true) {
-        AppHelpers.showSuccess('Classified posted successfully');
+        AppHelpers.showSuccess(
+          res['message'] ?? 'Classified posted successfully',
+        );
 
-        await fetchClassifieds(type: selectedFilter.value);
+        await fetchClassifieds(
+          type: selectedFilter.value,
+        );
 
         return true;
-      } else {
-        AppHelpers.showError('Failed to post classified');
-        return false;
       }
-    } catch (e) {
-      AppHelpers.showError('Something went wrong');
+
+      AppHelpers.showError(
+        res?['message'] ?? 'Failed to post classified',
+      );
+
+      return false;
+    } catch (e, stackTrace) {
+      print('===== CLASSIFIED UPLOAD ERROR =====');
       print(e);
+      print(stackTrace);
+
+      AppHelpers.showError(
+        'Something went wrong while uploading image',
+      );
+
       return false;
     } finally {
       isSubmitting.value = false;

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-
 import '../../controllers/access_controller.dart';
 import '../../models/digital_key_model.dart';
 import '../../utils/colors.dart';
@@ -62,280 +61,410 @@ class _GenerateKeyScreenState extends State<GenerateKeyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const CustomAppBar(title: 'Generate Digital Key'),
-      body: Obx(() {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Info card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.05),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: AppColors.primary.withOpacity(0.2)),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
                   ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.info_outline,
-                          color: AppColors.primary, size: 20),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Generate a digital key to grant access to gates, doors, and facilities.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Access Point Dropdown
-                const Text(
-                  'Access Point',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<int>(
-                  value: _selectedAccessPointId,
-                  hint: const Text('Select access point'),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.grey.shade50,
-                    prefixIcon: const Icon(Icons.door_front_door_outlined),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: AppColors.divider),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: AppColors.divider),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
-                    ),
-                  ),
-                  items: controller.accessPoints.map((point) {
-                    return DropdownMenuItem<int>(
-                      value: point['id'],
-                      child: Text(point['name'] ?? 'Unknown'),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedAccessPointId = value;
-                    });
-                  },
-                  validator: (value) {
-                    if (value == null) return 'Please select an access point';
-                    return null;
-                  },
-                ),
-
-                const SizedBox(height: 24),
-
-                // Key Type Selector
-                const Text(
-                  'Key Type',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: _keyTypes.map((type) {
-                    final isSelected =
-                        _selectedKeyType == type['value'];
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _selectedKeyType = type['value'];
-                            if (_selectedKeyType == 'one_time') {
-                              _maxUsesController.text = '1';
-                            } else {
-                              _maxUsesController.text = '0';
-                            }
-                          });
-                        },
-                        child: Container(
-                          margin: EdgeInsets.only(
-                            right: type != _keyTypes.last ? 8 : 0,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 12, horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.primary.withOpacity(0.1)
-                                : Colors.grey.shade50,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.divider,
-                              width: isSelected ? 1.5 : 1,
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Generate Digital Key',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
                             ),
                           ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                type['icon'],
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : AppColors.textSecondary,
-                                size: 24,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                type['label'],
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : AppColors.textSecondary,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
                         ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Valid Hours
-                const Text(
-                  'Valid Duration (hours)',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Slider(
-                        value: _validHoursSlider,
-                        min: 1,
-                        max: 168,
-                        divisions: 167,
-                        activeColor: AppColors.primary,
-                        label: '${_validHoursSlider.round()}h',
-                        onChanged: (value) {
-                          setState(() {
-                            _validHoursSlider = value;
-                            _validHoursController.text =
-                                value.round().toString();
-                          });
-                        },
-                      ),
+                      ],
                     ),
-                    SizedBox(
-                      width: 70,
-                      child: TextFormField(
-                        controller: _validHoursController,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: InputDecoration(
-                          suffixText: 'h',
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(color: AppColors.divider),
-                          ),
-                        ),
-                        onChanged: (value) {
-                          final hours = int.tryParse(value) ?? 24;
-                          setState(() {
-                            _validHoursSlider =
-                                hours.clamp(1, 168).toDouble();
-                          });
-                        },
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🔑 Create a new access key',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
                 ),
-                Text(
-                  _getHumanDuration(_validHoursSlider.round()),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textHint,
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // Max Uses (only for temporary)
-                if (_selectedKeyType == 'temporary') ...[
-                  CustomTextField(
-                    label: 'Max Uses (0 = unlimited)',
-                    hint: 'Enter maximum number of uses',
-                    controller: _maxUsesController,
-                    keyboardType: TextInputType.number,
-                    prefixIcon: const Icon(Icons.confirmation_number_outlined),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                ],
-
-                // Label
-                CustomTextField(
-                  label: 'Label / Description (Optional)',
-                  hint: 'e.g., Guest key for John',
-                  controller: _labelController,
-                  prefixIcon: const Icon(Icons.label_outline),
-                ),
-
-                const SizedBox(height: 32),
-
-                // Generate Button
-                CustomButton(
-                  text: 'Generate Key',
-                  icon: Icons.vpn_key,
-                  isLoading: controller.isGenerating.value,
-                  onPressed: _generateKey,
-                ),
-
-                const SizedBox(height: 20),
-              ],
+              ),
             ),
           ),
-        );
-      }),
+
+          // ---- Form Content ----
+          Expanded(
+            child: Obx(() {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Info card (modernised with a left border)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withOpacity(0.04),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border(
+                              left: BorderSide(
+                                color: AppColors.primary,
+                                width: 4,
+                              ),
+                            ),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.info_outline,
+                                  color: AppColors.primary, size: 20),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Generate a digital key to grant access to gates, doors, and facilities.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Access Point Dropdown (with left border)
+                        _buildSectionCard(
+                          title: '🚪 Access Point',
+                          children: [
+                            DropdownButtonFormField<int>(
+                              value: _selectedAccessPointId,
+                              hint: const Text('Select access point'),
+                              decoration: _inputDecoration(),
+                              items: controller.accessPoints.map((point) {
+                                return DropdownMenuItem<int>(
+                                  value: point['id'],
+                                  child: Text(point['name'] ?? 'Unknown'),
+                                );
+                              }).toList(),
+                              onChanged: (value) {
+                                setState(() {
+                                  _selectedAccessPointId = value;
+                                });
+                              },
+                              validator: (value) {
+                                if (value == null) return 'Please select an access point';
+                                return null;
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Key Type Selector
+                        _buildSectionCard(
+                          title: '🏷️ Key Type',
+                          children: [
+                            Row(
+                              children: _keyTypes.map((type) {
+                                final isSelected =
+                                    _selectedKeyType == type['value'];
+                                return Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        _selectedKeyType = type['value'];
+                                        if (_selectedKeyType == 'one_time') {
+                                          _maxUsesController.text = '1';
+                                        } else {
+                                          _maxUsesController.text = '0';
+                                        }
+                                      });
+                                    },
+                                    child: Container(
+                                      margin: EdgeInsets.only(
+                                        right: type != _keyTypes.last ? 8 : 0,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 12, horizontal: 8),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? AppColors.primary.withOpacity(0.1)
+                                            : Colors.grey.shade50,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? AppColors.primary
+                                              : AppColors.divider,
+                                          width: isSelected ? 1.5 : 1,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Icon(
+                                            type['icon'],
+                                            color: isSelected
+                                                ? AppColors.primary
+                                                : AppColors.textSecondary,
+                                            size: 24,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            type['label'],
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                              color: isSelected
+                                                  ? AppColors.primary
+                                                  : AppColors.textSecondary,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Valid Duration (hours)
+                        _buildSectionCard(
+                          title: '⏳ Valid Duration (hours)',
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Slider(
+                                    value: _validHoursSlider,
+                                    min: 1,
+                                    max: 168,
+                                    divisions: 167,
+                                    activeColor: AppColors.primary,
+                                    label: '${_validHoursSlider.round()}h',
+                                    onChanged: (value) {
+                                      setState(() {
+                                        _validHoursSlider = value;
+                                        _validHoursController.text =
+                                            value.round().toString();
+                                      });
+                                    },
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 70,
+                                  child: TextFormField(
+                                    controller: _validHoursController,
+                                    keyboardType: TextInputType.number,
+                                    textAlign: TextAlign.center,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      suffixText: 'h',
+                                      contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 10),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: BorderSide(color: AppColors.divider),
+                                      ),
+                                    ),
+                                    onChanged: (value) {
+                                      final hours = int.tryParse(value) ?? 24;
+                                      setState(() {
+                                        _validHoursSlider =
+                                            hours.clamp(1, 168).toDouble();
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              _getHumanDuration(_validHoursSlider.round()),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textHint,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Max Uses (only for temporary)
+                        if (_selectedKeyType == 'temporary') ...[
+                          _buildSectionCard(
+                            title: '🔢 Max Uses',
+                            children: [
+                              CustomTextField(
+                                label: 'Max Uses (0 = unlimited)',
+                                hint: 'Enter maximum number of uses',
+                                controller: _maxUsesController,
+                                keyboardType: TextInputType.number,
+                                prefixIcon: const Icon(Icons.confirmation_number_outlined),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // Label
+                        _buildSectionCard(
+                          title: '🏷️ Label / Description',
+                          children: [
+                            CustomTextField(
+                              label: '',
+                              hint: 'e.g., Guest key for John',
+                              controller: _labelController,
+                              prefixIcon: const Icon(Icons.label_outline),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Generate Button (orange)
+                        CustomButton(
+                          text: '✅ Generate Key',
+                          icon: Icons.vpn_key,
+                          isLoading: controller.isGenerating.value,
+                          onPressed: _generateKey,
+                          color: const Color(0xFFFF8F00),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Section card with a coloured left border ----
+  Widget _buildSectionCard({
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  // ---- Input decoration (shared) ----
+  InputDecoration _inputDecoration() {
+    return InputDecoration(
+      hintText: 'Select option',
+      hintStyle: const TextStyle(color: AppColors.textHint),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.divider),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.divider),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      prefixIcon: const Icon(Icons.door_front_door_outlined),
     );
   }
 
@@ -444,7 +573,7 @@ class _GenerateKeyScreenState extends State<GenerateKeyScreen> {
             if (key.pinCode != null && key.pinCode!.isNotEmpty) ...[
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 decoration: BoxDecoration(
                   color: AppColors.background,
                   borderRadius: BorderRadius.circular(12),
@@ -473,7 +602,7 @@ class _GenerateKeyScreenState extends State<GenerateKeyScreen> {
                     const SizedBox(width: 12),
                     IconButton(
                       icon:
-                          const Icon(Icons.copy, color: AppColors.primary),
+                      const Icon(Icons.copy, color: AppColors.primary),
                       onPressed: () {
                         Clipboard.setData(
                             ClipboardData(text: key.pinCode!));
@@ -555,3 +684,38 @@ class _GenerateKeyScreenState extends State<GenerateKeyScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+

@@ -19,12 +19,141 @@ class EmergencyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Emergency'),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          _buildSOSButton(),
-          _buildTabs(),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Emergency',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🚨 Quick access to emergency help',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- SOS Button (red, pulsing) ----
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: GestureDetector(
+                onTap: () => Get.to(() => SOSScreen()),
+                child: Container(
+                  width: 130,
+                  height: 130,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.error,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.error.withOpacity(0.5),
+                        blurRadius: 30,
+                        spreadRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.white, size: 40),
+                      SizedBox(height: 4),
+                      Text(
+                        'SOS',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Capsule Tab Bar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: Obx(() => Row(
+              children: [
+                Expanded(
+                  child: _tabButton(
+                    label: 'Contacts',
+                    isSelected: controller.selectedFilter.value == 'contacts' ||
+                        controller.selectedFilter.value == 'all',
+                    onTap: () => controller.selectedFilter.value = 'contacts',
+                  ),
+                ),
+                Expanded(
+                  child: _tabButton(
+                    label: 'Alerts',
+                    isSelected: controller.selectedFilter.value == 'alerts',
+                    onTap: () => controller.selectedFilter.value = 'alerts',
+                  ),
+                ),
+              ],
+            )),
+          ),
+
+          // ---- Tab Content ----
           Expanded(
             child: Obx(() {
               if (controller.selectedFilter.value == 'all' ||
@@ -39,91 +168,56 @@ class EmergencyScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSOSButton() {
-    return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Center(
-        child: GestureDetector(
-          onTap: () => Get.to(() => SOSScreen()),
-          child: Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.error,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.error.withOpacity(0.4),
-                  blurRadius: 20,
-                  spreadRadius: 4,
-                ),
-              ],
-            ),
-            child: const Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.white, size: 36),
-                SizedBox(height: 4),
-                Text(
-                  'SOS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 2,
-                  ),
-                ),
-              ],
-            ),
-          ),
+  // ---- Capsule Tab Button ----
+  Widget _tabButton({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+          gradient: isSelected
+              ? const LinearGradient(
+            colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          )
+              : null,
+          borderRadius: BorderRadius.circular(30),
+          border: isSelected
+              ? null
+              : Border.all(color: AppColors.divider, width: 1),
+          boxShadow: isSelected
+              ? [
+            BoxShadow(
+              color: const Color(0xFF0D47A1).withOpacity(0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            )
+          ]
+              : null,
         ),
-      ),
-    );
-  }
-
-  Widget _buildTabs() {
-    return Container(
-      color: AppColors.surface,
-      child: Obx(() => Row(
-            children: [
-              _buildTab('Contacts', 'contacts',
-                  controller.selectedFilter.value == 'contacts' ||
-                      controller.selectedFilter.value == 'all'),
-              _buildTab('Alerts', 'alerts',
-                  controller.selectedFilter.value == 'alerts'),
-            ],
-          )),
-    );
-  }
-
-  Widget _buildTab(String label, String value, bool isSelected) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => controller.selectedFilter.value = value == 'contacts' ? 'contacts' : 'alerts',
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: isSelected ? AppColors.primary : Colors.transparent,
-                width: 2,
-              ),
-            ),
-          ),
+        child: Center(
           child: Text(
             label,
-            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-              color: isSelected ? AppColors.primary : AppColors.textSecondary,
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
             ),
           ),
         ),
       ),
     );
   }
+
+  // ─── Contacts Tab ──────────────────────────────────────────
 
   Widget _buildContactsTab() {
     return Obx(() {
@@ -138,7 +232,7 @@ class EmergencyScreen extends StatelessWidget {
           subtitle: 'Emergency contacts will appear here',
           buttonText: ApiClient.isPrimary ? 'Add Contact' : null,
           onButtonPressed:
-              ApiClient.isPrimary ? () => _showAddContactDialog() : null,
+          ApiClient.isPrimary ? () => _showAddContactDialog() : null,
         );
       }
 
@@ -174,6 +268,7 @@ class EmergencyScreen extends StatelessWidget {
     });
   }
 
+  // ---- Contact Card with left border ----
   Widget _buildContactCard(dynamic contact) {
     IconData icon;
     Color iconColor;
@@ -200,12 +295,24 @@ class EmergencyScreen extends StatelessWidget {
         iconColor = AppColors.textSecondary;
     }
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: iconColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         leading: Container(
           width: 48,
           height: 48,
@@ -213,7 +320,7 @@ class EmergencyScreen extends StatelessWidget {
             color: iconColor.withOpacity(0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: iconColor),
+          child: Icon(icon, color: iconColor, size: 24),
         ),
         title: Text(
           contact.name,
@@ -261,9 +368,9 @@ class EmergencyScreen extends StatelessWidget {
                     _confirmDelete(contact.id);
                   }
                 },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
           ],
@@ -271,6 +378,8 @@ class EmergencyScreen extends StatelessWidget {
       ),
     );
   }
+
+  // ─── Alerts Tab ──────────────────────────────────────────
 
   Widget _buildAlertsTab() {
     return Obx(() {
@@ -300,6 +409,7 @@ class EmergencyScreen extends StatelessWidget {
     });
   }
 
+  // ---- Alert Card with left border ----
   Widget _buildAlertCard(dynamic alert) {
     Color typeColor;
     IconData typeIcon;
@@ -325,10 +435,22 @@ class EmergencyScreen extends StatelessWidget {
         typeIcon = Icons.warning;
     }
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: typeColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -398,6 +520,8 @@ class EmergencyScreen extends StatelessWidget {
     );
   }
 
+  // ─── Helper Functions (unchanged) ──────────────────────
+
   void _makeCall(String phone) async {
     final uri = Uri(scheme: 'tel', path: phone);
     if (await canLaunchUrl(uri)) {
@@ -414,7 +538,8 @@ class EmergencyScreen extends StatelessWidget {
 
     Get.dialog(
       AlertDialog(
-        title: Text(contact != null ? 'Edit Contact' : 'Add Contact'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(contact != null ? '✏️ Edit Contact' : '➕ Add Contact'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -439,9 +564,9 @@ class EmergencyScreen extends StatelessWidget {
               value: selectedType,
               items: types
                   .map((t) => DropdownMenuItem(
-                        value: t,
-                        child: Text(t.capitalizeFirst ?? t),
-                      ))
+                value: t,
+                child: Text(t.capitalizeFirst ?? t),
+              ))
                   .toList(),
               onChanged: (val) => selectedType = val ?? 'other',
               decoration: const InputDecoration(labelText: 'Type'),
@@ -476,10 +601,13 @@ class EmergencyScreen extends StatelessWidget {
               if (success) Get.back();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: const Color(0xFFFF8F00),
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
-            child: Text(contact != null ? 'Update' : 'Add'),
+            child: Text(contact != null ? '✅ Update' : '✅ Add'),
           ),
         ],
       ),
@@ -489,6 +617,7 @@ class EmergencyScreen extends StatelessWidget {
   void _confirmDelete(int contactId) {
     Get.dialog(
       AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Contact'),
         content: const Text('Are you sure you want to delete this contact?'),
         actions: [
@@ -504,6 +633,9 @@ class EmergencyScreen extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: const Text('Delete'),
           ),
@@ -512,3 +644,41 @@ class EmergencyScreen extends StatelessWidget {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+

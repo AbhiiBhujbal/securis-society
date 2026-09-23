@@ -163,92 +163,201 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Create Event'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CustomTextField(
-                label: 'Title',
-                hint: 'Event title',
-                controller: titleController,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a title';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Description',
-                hint: 'Describe the event...',
-                controller: descriptionController,
-                maxLines: 4,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a description';
-                  }
-                  return null;
-                },
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Create Event',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📅 Plan a community event',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              _buildEventTypeDropdown(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Venue',
-                hint: 'Event venue / location',
-                controller: venueController,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a venue';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              _buildDateTimePicker('Start Date & Time', startDateTime, true),
-              const SizedBox(height: 16),
-              _buildDateTimePicker('End Date & Time', endDateTime, false),
-              const SizedBox(height: 16),
-              _buildImagePicker(),
-              const SizedBox(height: 16),
-              CustomTextField(
-                label: 'Max Participants (Optional)',
-                hint: 'Leave empty for unlimited',
-                controller: maxParticipantsController,
-                keyboardType: TextInputType.number,
-              ),
-              const SizedBox(height: 16),
-              _buildRsvpToggle(),
-              const SizedBox(height: 24),
-              Obx(() => CustomButton(
-                    text: 'Create Event',
-                    onPressed: _submitEvent,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.event_available,
-                  )),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Form Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Title
+                      CustomTextField(
+                        label: '📌 Title *',
+                        hint: 'Event title',
+                        controller: titleController,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter a title';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Description
+                      CustomTextField(
+                        label: '📄 Description *',
+                        hint: 'Describe the event...',
+                        controller: descriptionController,
+                        maxLines: 4,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter a description';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Event Type
+                      _buildEventTypeDropdown(),
+                      const SizedBox(height: 16),
+
+                      // Venue
+                      CustomTextField(
+                        label: '📍 Venue *',
+                        hint: 'Event venue / location',
+                        controller: venueController,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter a venue';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Start Date & Time
+                      _buildDateTimePicker('⏰ Start Date & Time', startDateTime, true),
+                      const SizedBox(height: 16),
+
+                      // End Date & Time
+                      _buildDateTimePicker('⏰ End Date & Time', endDateTime, false),
+                      const SizedBox(height: 16),
+
+                      // Event Image
+                      _buildImagePicker(),
+                      const SizedBox(height: 16),
+
+                      // Max Participants
+                      CustomTextField(
+                        label: '👥 Max Participants (Optional)',
+                        hint: 'Leave empty for unlimited',
+                        controller: maxParticipantsController,
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // RSVP Toggle
+                      _buildRsvpToggle(),
+                      const SizedBox(height: 24),
+
+                      // Submit Button (orange)
+                      Obx(() => CustomButton(
+                        text: '✅ Create Event',
+                        onPressed: _submitEvent,
+                        isLoading: controller.isSubmitting.value,
+                        icon: Icons.event_available,
+                        color: const Color(0xFFFF8F00),
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  // ---- Event Type Dropdown ----
   Widget _buildEventTypeDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Event Type',
+          '🎭 Event Type',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
@@ -260,7 +369,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             filled: true,
             fillColor: Colors.grey.shade50,
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.divider),
@@ -272,14 +381,14 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.5),
+              const BorderSide(color: AppColors.primary, width: 1.5),
             ),
           ),
           items: eventTypes
               .map((type) => DropdownMenuItem<String>(
-                    value: type['value'],
-                    child: Text(type['label']!),
-                  ))
+            value: type['value'],
+            child: Text(type['label']!),
+          ))
               .toList(),
           onChanged: (value) {
             setState(() {
@@ -291,6 +400,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 
+  // ---- Date/Time Picker ----
   Widget _buildDateTimePicker(
       String label, DateTime? dateTime, bool isStart) {
     return Column(
@@ -301,7 +411,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
@@ -311,7 +421,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           child: Container(
             width: double.infinity,
             padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
               borderRadius: BorderRadius.circular(12),
@@ -320,12 +430,12 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             child: Row(
               children: [
                 const Icon(Icons.calendar_today,
-                    size: 18, color: AppColors.textSecondary),
+                    size: 18, color: AppColors.primary),
                 const SizedBox(width: 10),
                 Text(
                   dateTime != null
                       ? DateFormat('dd MMM yyyy, hh:mm a')
-                          .format(dateTime)
+                      .format(dateTime)
                       : 'Select date & time',
                   style: TextStyle(
                     fontSize: 14,
@@ -342,16 +452,17 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 
+  // ---- Image Picker ----
   Widget _buildImagePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Event Image (Optional)',
+          '🖼️ Event Image (Optional)',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
@@ -392,7 +503,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
               width: double.infinity,
               height: 120,
               decoration: BoxDecoration(
-                color: Colors.grey.shade100,
+                color: Colors.grey.shade50,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.divider),
               ),
@@ -417,6 +528,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 
+  // ---- RSVP Toggle ----
   Widget _buildRsvpToggle() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -425,11 +537,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'RSVP Required',
+              '📋 RSVP Required',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+                color: AppColors.textPrimary,
               ),
             ),
             SizedBox(height: 2),
@@ -451,3 +563,31 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+

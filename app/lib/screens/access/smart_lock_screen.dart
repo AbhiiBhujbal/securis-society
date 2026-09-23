@@ -29,7 +29,7 @@ class SmartLockScreen extends StatefulWidget {
 
 class _SmartLockScreenState extends State<SmartLockScreen> {
   static const _lockExtras =
-      MethodChannel('xrda3_smart_lock/lock_extras');
+  MethodChannel('xrda3_smart_lock/lock_extras');
 
   Map<String, dynamic>? _deviceInfo;
   Map<String, dynamic> _dps = {};
@@ -53,7 +53,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     super.initState();
 
     const EventChannel dpEventChannel =
-        EventChannel('tuya_flutter_ha_sdk/pairingEvents');
+    EventChannel('tuya_flutter_ha_sdk/pairingEvents');
     _dpEventSub = dpEventChannel.receiveBroadcastStream().listen((event) {
       debugPrint("PairingChannel Event: $event");
 
@@ -61,7 +61,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
         final jsonStr = event.replaceFirst("onDpUpdate:", "");
         try {
           final Map<String, dynamic> dpData =
-              Map<String, dynamic>.from(jsonDecode(jsonStr));
+          Map<String, dynamic>.from(jsonDecode(jsonStr));
           if (mounted) {
             setState(() {
               _dps.addAll(dpData);
@@ -101,7 +101,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     try {
       if (widget.homeId != null) {
         final devices =
-            await TuyaFlutterHaSdk.getHomeDevices(homeId: widget.homeId!);
+        await TuyaFlutterHaSdk.getHomeDevices(homeId: widget.homeId!);
         if (devices != null) {
           final devList = List<Map<String, dynamic>>.from(
             devices.map((d) => Map<String, dynamic>.from(d as Map)),
@@ -154,8 +154,8 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
       );
       if (result != null && mounted) {
         final records = (result['records'] as List?)
-                ?.map((r) => Map<String, dynamic>.from(r as Map))
-                .toList() ??
+            ?.map((r) => Map<String, dynamic>.from(r as Map))
+            .toList() ??
             [];
         setState(() => _unlockHistory = records);
       }
@@ -351,7 +351,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     setState(() => _actionLoading = true);
     try {
       await TuyaFlutterHaSdk.replyRequestUnlock(
-        devId: widget.devId, open: true);
+          devId: widget.devId, open: true);
       _showSnackBar('Remote unlock approved');
       _logBackendAction(
         accessType: 'wifi_remote',
@@ -377,7 +377,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     setState(() => _actionLoading = true);
     try {
       await TuyaFlutterHaSdk.replyRequestUnlock(
-        devId: widget.devId, open: false);
+          devId: widget.devId, open: false);
       _showSnackBar('Remote unlock denied');
       _logBackendAction(
         accessType: 'wifi_remote',
@@ -398,7 +398,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
 
     try {
       password = await _lockExtras.invokeMethod<String>(
-        'getDynamicPasswordBLE', {'devId': widget.devId});
+          'getDynamicPasswordBLE', {'devId': widget.devId});
     } catch (e) {
       debugPrint("BLE dynamic password failed: $e");
     }
@@ -407,7 +407,7 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
       try {
         source = 'WiFi';
         final wifiPwd = await TuyaFlutterHaSdk.dynamicWifiLockPassword(
-          devId: widget.devId);
+            devId: widget.devId);
         password = wifiPwd?.toString();
       } catch (e) {
         debugPrint("WiFi dynamic password failed: $e");
@@ -583,42 +583,98 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     final iconUrl = _deviceInfo?['iconUrl']?.toString();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.deviceName),
-        actions: [
-          // BLE indicator
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Icon(
-              Icons.bluetooth,
-              size: 18,
-              color: _bleConnected ? Colors.blue : Colors.grey,
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: () => Get.back(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        widget.deviceName,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.5,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    // BLE indicator
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        Icons.bluetooth,
+                        size: 18,
+                        color: _bleConnected ? Colors.blue : Colors.grey,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                      onPressed: _loading
+                          ? null
+                          : () {
+                        _refreshStatus();
+                        _checkBleStatus();
+                        _loadUnlockHistory();
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loading
-                ? null
-                : () {
-                    _refreshStatus();
-                    _checkBleStatus();
-                    _loadUnlockHistory();
-                  },
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
+
+          // ---- Main Content ----
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                : RefreshIndicator(
               onRefresh: () async {
                 await _refreshStatus();
                 _checkBleStatus();
                 _loadUnlockHistory();
               },
+              color: AppColors.primary,
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // ── Status Card (tappable) ──
+                  // ── Status Card ──
                   _buildStatusCard(cs, locked, iconUrl),
 
                   const SizedBox(height: 16),
@@ -634,6 +690,9 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(0, 48),
                             backgroundColor: AppColors.primary,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
@@ -645,6 +704,9 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
                           label: const Text('Lock'),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
@@ -675,32 +737,48 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
 
                   // ── Lock Details ──
                   _buildDetailsCard(cs, locked),
+
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
+          ),
+        ],
+      ),
     );
   }
 
-  // ── Status Card ──
+  // ── Status Card (with left border based on lock state) ──
   Widget _buildStatusCard(ColorScheme cs, bool? locked, String? iconUrl) {
+    final borderColor = _statusColor(cs, locked) ?? AppColors.primary;
     return GestureDetector(
       onTap: _actionLoading
           ? null
           : () {
-              if (locked == true) {
-                _unlockBLE();
-              } else {
-                _lockBLE();
-              }
-            },
-      child: Card(
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        color: _isOnline
-            ? (locked == true ? cs.primaryContainer : cs.errorContainer)
-            : cs.surfaceContainerHighest,
+        if (locked == true) {
+          _unlockBLE();
+        } else {
+          _lockBLE();
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border(
+            left: BorderSide(color: borderColor, width: 6),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 24),
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
           child: Column(
             children: [
               if (iconUrl != null && iconUrl.isNotEmpty)
@@ -709,23 +787,23 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
                   child: Image.network(iconUrl, width: 72, height: 72,
                       fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) => Icon(
-                            _lockIcon(locked), size: 72,
-                            color: _statusColor(cs, locked))),
+                          _lockIcon(locked), size: 72,
+                          color: borderColor)),
                 )
               else
                 Icon(_lockIcon(locked), size: 72,
-                    color: _statusColor(cs, locked)),
+                    color: borderColor),
               const SizedBox(height: 12),
               Text(
                 locked == true
-                    ? 'LOCKED'
+                    ? '🔒 LOCKED'
                     : locked == false
-                        ? 'UNLOCKED'
-                        : 'STATUS UNKNOWN',
+                    ? '🔓 UNLOCKED'
+                    : '⛔ STATUS UNKNOWN',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: _statusColor(cs, locked),
-                    ),
+                  fontWeight: FontWeight.bold,
+                  color: borderColor,
+                ),
               ),
               const SizedBox(height: 8),
               Row(
@@ -749,8 +827,8 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
                 Text(
                   locked == true ? 'Tap to unlock' : 'Tap to lock',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _statusColor(cs, locked)?.withAlpha(180),
-                      ),
+                    color: borderColor.withAlpha(180),
+                  ),
                 ),
               ],
               if (_actionLoading)
@@ -766,173 +844,225 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     );
   }
 
-  // ── OTP & Password Card ──
+  // ── OTP & Password Card (left border primary) ──
   Widget _buildOtpCard(ColorScheme cs) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.vpn_key, color: AppColors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text('Passwords & OTP',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Dynamic OTP button
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: _actionLoading ? null : _getDynamicPassword,
-                icon: const Icon(Icons.password),
-                label: const Text('Generate OTP (Dynamic Password)'),
-                style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 46)),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // One-time and Timed password buttons
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _actionLoading ? null : _getOfflineSinglePassword,
-                    icon: const Icon(Icons.looks_one, size: 18),
-                    label: const Text('One-Time'),
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 42)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _actionLoading ? null : _getTimedTempPassword,
-                    icon: const Icon(Icons.timer, size: 18),
-                    label: const Text('Timed'),
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 42)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'OTP: 5-min code  •  One-Time: single use  •  Timed: reusable for set hours',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant),
-            ),
-          ],
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.vpn_key, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Text('🔑 Passwords & OTP',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: _actionLoading ? null : _getDynamicPassword,
+              icon: const Icon(Icons.password),
+              label: const Text('Generate OTP (Dynamic Password)'),
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  )),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _actionLoading ? null : _getOfflineSinglePassword,
+                  icon: const Icon(Icons.looks_one, size: 18),
+                  label: const Text('One-Time'),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      )),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _actionLoading ? null : _getTimedTempPassword,
+                  icon: const Icon(Icons.timer, size: 18),
+                  label: const Text('Timed'),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      )),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'OTP: 5-min code  •  One-Time: single use  •  Timed: reusable for set hours',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }
 
-  // ── WiFi Remote Card ──
+  // ── WiFi Remote Card (left border warning) ──
   Widget _buildWifiCard(ColorScheme cs) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.wifi, color: AppColors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text('WiFi Remote Unlock',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Press remote unlock on the lock first, then approve here.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: (_actionLoading || !_isOnline)
-                        ? null : _wifiRemoteUnlock,
-                    icon: const Icon(Icons.check_circle_outline, size: 18),
-                    label: const Text('Approve'),
-                    style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 44)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: (_actionLoading || !_isOnline)
-                        ? null : _wifiRemoteDeny,
-                    icon: const Icon(Icons.block, size: 18),
-                    label: const Text('Deny'),
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 44)),
-                  ),
-                ),
-              ],
-            ),
-            if (!_isOnline)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Device offline — WiFi unavailable',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.error)),
-              ),
-          ],
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.warning, width: 6),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.wifi, color: AppColors.warning, size: 20),
+              const SizedBox(width: 8),
+              Text('📶 WiFi Remote Unlock',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Press remote unlock on the lock first, then approve here.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: (_actionLoading || !_isOnline)
+                      ? null : _wifiRemoteUnlock,
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: const Text('Approve'),
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      )),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: (_actionLoading || !_isOnline)
+                      ? null : _wifiRemoteDeny,
+                  icon: const Icon(Icons.block, size: 18),
+                  label: const Text('Deny'),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      )),
+                ),
+              ),
+            ],
+          ),
+          if (!_isOnline)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('Device offline — WiFi unavailable',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: cs.error)),
+            ),
+        ],
       ),
     );
   }
 
-  // ── Unlock History Card ──
+  // ── Unlock History Card (left border success) ──
   Widget _buildHistoryCard(ColorScheme cs) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.history, color: AppColors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text('Unlock History',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600)),
-                const Spacer(),
-                if (_historyLoading)
-                  const SizedBox(width: 16, height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                else
-                  TextButton(
-                    onPressed: _loadUnlockHistory,
-                    child: const Text('Refresh'),
-                  ),
-              ],
-            ),
-            const Divider(height: 16),
-            if (_unlockHistory.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Center(
-                  child: Text('No unlock records yet.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant)),
-                ),
-              ),
-            ...(_unlockHistory.take(10).map((r) => _buildHistoryTile(r, cs))),
-          ],
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.success, width: 6),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history, color: AppColors.success, size: 20),
+              const SizedBox(width: 8),
+              Text('📜 Unlock History',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600)),
+              const Spacer(),
+              if (_historyLoading)
+                const SizedBox(width: 16, height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+              else
+                TextButton(
+                  onPressed: _loadUnlockHistory,
+                  child: const Text('Refresh'),
+                ),
+            ],
+          ),
+          const Divider(height: 16),
+          if (_unlockHistory.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: Text('No unlock records yet.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant)),
+              ),
+            ),
+          ...(_unlockHistory.take(10).map((r) => _buildHistoryTile(r, cs))),
+        ],
       ),
     );
   }
@@ -985,89 +1115,115 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     );
   }
 
-  // ── Events Card (real-time DP updates) ──
+  // ── Events Card (left border error) ──
   Widget _buildEventsCard(ColorScheme cs) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.notifications_active, color: AppColors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text('Live Events',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600)),
-                const Spacer(),
-                if (_recentEvents.isNotEmpty)
-                  TextButton(
-                    onPressed: () => setState(() => _recentEvents.clear()),
-                    child: const Text('Clear'),
-                  ),
-              ],
-            ),
-            const Divider(height: 16),
-            if (_dps.containsKey('8'))
-              _buildEventTile(
-                _LockEvent(
-                  time: DateTime.now(),
-                  type: _LockEventType.alarm,
-                  title: _alarmTitle(_dps['8'].toString()),
-                  detail: _dps['8'].toString(),
-                ),
-                isCurrent: true,
-              ),
-            if (_recentEvents.isEmpty && !_dps.containsKey('8'))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Center(
-                  child: Text(
-                    'Events appear here in real-time.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant),
-                  ),
-                ),
-              ),
-            ...(_recentEvents.take(10).map((e) => _buildEventTile(e))),
-          ],
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.error, width: 6),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.notifications_active, color: AppColors.error, size: 20),
+              const SizedBox(width: 8),
+              Text('🚨 Live Events',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600)),
+              const Spacer(),
+              if (_recentEvents.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() => _recentEvents.clear()),
+                  child: const Text('Clear'),
+                ),
+            ],
+          ),
+          const Divider(height: 16),
+          if (_dps.containsKey('8'))
+            _buildEventTile(
+              _LockEvent(
+                time: DateTime.now(),
+                type: _LockEventType.alarm,
+                title: _alarmTitle(_dps['8'].toString()),
+                detail: _dps['8'].toString(),
+              ),
+              isCurrent: true,
+            ),
+          if (_recentEvents.isEmpty && !_dps.containsKey('8'))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: Text(
+                  'Events appear here in real-time.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ...(_recentEvents.take(10).map((e) => _buildEventTile(e))),
+        ],
       ),
     );
   }
 
-  // ── Lock Details Card ──
+  // ── Lock Details Card (left border info) ──
   Widget _buildDetailsCard(ColorScheme cs, bool? locked) {
     final mac = _deviceInfo?['mac']?.toString();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.info_outline, color: AppColors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text('Lock Details',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
-            const Divider(height: 20),
-            _infoRow('Name', widget.deviceName),
-            _infoRow('State',
-                locked == true ? 'Closed' : locked == false ? 'Open' : 'Unknown'),
-            _infoRow('Last Unlock', _lastUnlockMethod),
-            _infoRow('Volume', _dps['11']?.toString() ?? 'Unknown'),
-            _infoRow('Child Lock', _dps['17'] == true ? 'On' : 'Off'),
-            _infoRow('Auto Lock', _dps['19'] == true ? 'On' : 'Off'),
-            if (mac != null && mac.isNotEmpty) _infoRow('MAC', mac),
-            _infoRow('Cloud',
-                _deviceInfo?['isCloudOnline'] == true ? 'Connected' : 'Disconnected'),
-          ],
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.info, width: 6),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline, color: AppColors.info, size: 20),
+              const SizedBox(width: 8),
+              Text('ℹ️ Lock Details',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const Divider(height: 20),
+          _infoRow('Name', widget.deviceName),
+          _infoRow('State',
+              locked == true ? 'Closed' : locked == false ? 'Open' : 'Unknown'),
+          _infoRow('Last Unlock', _lastUnlockMethod),
+          _infoRow('Volume', _dps['11']?.toString() ?? 'Unknown'),
+          _infoRow('Child Lock', _dps['17'] == true ? 'On' : 'Off'),
+          _infoRow('Auto Lock', _dps['19'] == true ? 'On' : 'Off'),
+          if (mac != null && mac.isNotEmpty) _infoRow('MAC', mac),
+          _infoRow('Cloud',
+              _deviceInfo?['isCloudOnline'] == true ? 'Connected' : 'Disconnected'),
+        ],
       ),
     );
   }
@@ -1136,8 +1292,8 @@ class _SmartLockScreenState extends State<SmartLockScreen> {
     final timeStr = isCurrent
         ? 'Current'
         : '${event.time.hour.toString().padLeft(2, '0')}:'
-            '${event.time.minute.toString().padLeft(2, '0')}:'
-            '${event.time.second.toString().padLeft(2, '0')}';
+        '${event.time.minute.toString().padLeft(2, '0')}:'
+        '${event.time.second.toString().padLeft(2, '0')}';
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1176,3 +1332,41 @@ class _LockEvent {
     required this.detail,
   });
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+

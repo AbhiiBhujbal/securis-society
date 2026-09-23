@@ -79,7 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Get.dialog(
       AlertDialog(
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Logout'),
         content: const Text('Are you sure you want to logout?'),
         actions: [
@@ -105,7 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Get.dialog(
       AlertDialog(
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -161,130 +161,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Settings'),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      backgroundColor: Colors.white,
+      body: Column(
         children: [
-          _buildSectionHeader('PREFERENCES'),
-          const SizedBox(height: 8),
-          _buildSwitchTile(
-            icon: Icons.notifications_outlined,
-            title: 'Push Notifications',
-            subtitle: 'Receive notifications for updates',
-            value: notificationsEnabled,
-            onChanged: _toggleNotifications,
-          ),
-          const SizedBox(height: 4),
-          Obx(() {
-            final themeCtrl = Get.find<ThemeController>();
-            return _buildSwitchTile(
-              icon: Icons.dark_mode_outlined,
-              title: 'Dark Mode',
-              subtitle: 'Switch to dark theme',
-              value: themeCtrl.isDarkMode.value,
-              onChanged: (_) => themeCtrl.toggleDarkMode(),
-            );
-          }),
-          const SizedBox(height: 4),
-          _buildMenuTile(
-            icon: Icons.language,
-            title: 'Language',
-            subtitle: _storage.read('locale') == 'hi' ? 'Hindi' : 'English',
-            onTap: _showLanguageSelector,
-          ),
-          const SizedBox(height: 20),
-          _buildSectionHeader('GENERAL'),
-          const SizedBox(height: 8),
-          _buildMenuTile(
-            icon: Icons.info_outline,
-            title: 'About',
-            subtitle: AppConstants.appName,
-            onTap: _showAboutDialog,
-          ),
-          _buildMenuTile(
-            icon: Icons.description_outlined,
-            title: 'Terms & Conditions',
-            subtitle: 'Read our terms of service',
-            onTap: () {},
-          ),
-          _buildMenuTile(
-            icon: Icons.privacy_tip_outlined,
-            title: 'Privacy Policy',
-            subtitle: 'Read our privacy policy',
-            onTap: () {},
-          ),
-          const SizedBox(height: 20),
-          _buildSectionHeader('APP INFO'),
-          const SizedBox(height: 8),
-          Card(
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'App Version',
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    AppConstants.appVersion,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppColors.textSecondary,
-                    ),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: () => Get.back(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Settings',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 20),
-          Card(
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
-            child: ListTile(
-              leading: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.rejectedBg,
-                  borderRadius: BorderRadius.circular(10),
+
+          // ---- Main Content ----
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _buildSectionHeader('⚙️ PREFERENCES'),
+                const SizedBox(height: 8),
+                _buildSwitchTile(
+                  icon: Icons.notifications_outlined,
+                  title: 'Push Notifications',
+                  subtitle: 'Receive notifications for updates',
+                  value: notificationsEnabled,
+                  onChanged: _toggleNotifications,
                 ),
-                child:
-                    const Icon(Icons.logout, color: AppColors.error, size: 22),
-              ),
-              title: const Text(
-                'Logout',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.error,
+                const SizedBox(height: 4),
+                Obx(() {
+                  final themeCtrl = Get.find<ThemeController>();
+                  return _buildSwitchTile(
+                    icon: Icons.dark_mode_outlined,
+                    title: 'Dark Mode',
+                    subtitle: 'Switch to dark theme',
+                    value: themeCtrl.isDarkMode.value,
+                    onChanged: (_) => themeCtrl.toggleDarkMode(),
+                  );
+                }),
+                const SizedBox(height: 4),
+                _buildMenuTile(
+                  icon: Icons.language,
+                  title: '🌐 Language',
+                  subtitle: _storage.read('locale') == 'hi' ? 'Hindi' : 'English',
+                  onTap: _showLanguageSelector,
                 ),
-              ),
-              subtitle: const Text(
-                'Sign out of your account',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              onTap: _showLogoutDialog,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            ),
-          ),
-          const SizedBox(height: 32),
-          Center(
-            child: Text(
-              '${AppConstants.appName} v${AppConstants.appVersion}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textHint,
-              ),
+                const SizedBox(height: 20),
+                _buildSectionHeader('📄 GENERAL'),
+                const SizedBox(height: 8),
+                _buildMenuTile(
+                  icon: Icons.info_outline,
+                  title: 'ℹ️ About',
+                  subtitle: AppConstants.appName,
+                  onTap: _showAboutDialog,
+                ),
+                _buildMenuTile(
+                  icon: Icons.description_outlined,
+                  title: '📜 Terms & Conditions',
+                  subtitle: 'Read our terms of service',
+                  onTap: () {},
+                ),
+                _buildMenuTile(
+                  icon: Icons.privacy_tip_outlined,
+                  title: '🔒 Privacy Policy',
+                  subtitle: 'Read our privacy policy',
+                  onTap: () {},
+                ),
+                const SizedBox(height: 20),
+                _buildSectionHeader('📱 APP INFO'),
+                const SizedBox(height: 8),
+                _buildInfoTile('App Version', AppConstants.appVersion),
+                const SizedBox(height: 20),
+                _buildLogoutTile(),
+                const SizedBox(height: 32),
+                Center(
+                  child: Text(
+                    '${AppConstants.appName} v${AppConstants.appVersion}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -293,17 +296,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildSectionHeader(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textSecondary,
-        letterSpacing: 1,
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textSecondary,
+          letterSpacing: 1,
+        ),
       ),
     );
   }
 
+  // ---- Switch Tile with left border ----
   Widget _buildSwitchTile({
     required IconData icon,
     required String title,
@@ -311,8 +318,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: SwitchListTile(
         secondary: Container(
           width: 42,
@@ -339,22 +360,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: onChanged,
         activeColor: AppColors.primary,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
 
+  // ---- Menu Tile with left border ----
   Widget _buildMenuTile({
     required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: ListTile(
         leading: Container(
           width: 42,
@@ -378,13 +413,140 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         trailing:
-            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+        const Icon(Icons.chevron_right, color: AppColors.textSecondary),
         onTap: onTap,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  // ---- Info Tile (for App Version) with left border ----
+  Widget _buildInfoTile(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.info, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 15,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 15,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Logout Tile with left border (red accent) ----
+  Widget _buildLogoutTile() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.error, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ListTile(
+        leading: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.rejectedBg,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(Icons.logout, color: AppColors.error, size: 22),
+        ),
+        title: const Text(
+          'Logout',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: AppColors.error,
+          ),
+        ),
+        subtitle: const Text(
+          'Sign out of your account',
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+        onTap: _showLogoutDialog,
+        contentPadding:
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+

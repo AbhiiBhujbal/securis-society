@@ -10,10 +10,16 @@ import '../../widgets/loading_widget.dart';
 import '../../widgets/empty_state_widget.dart';
 import 'log_package_screen.dart';
 
-class PackageListScreen extends StatelessWidget {
+class PackageListScreen extends StatefulWidget {
   PackageListScreen({super.key});
 
+  @override
+  State<PackageListScreen> createState() => _PackageListScreenState();
+}
+
+class _PackageListScreenState extends State<PackageListScreen> {
   final controller = Get.put(PackageController());
+  final ScrollController _scrollController = ScrollController();
 
   final List<Map<String, String>> filters = const [
     {'label': 'All', 'value': 'all'},
@@ -22,27 +28,179 @@ class PackageListScreen extends StatelessWidget {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // Auto-load more when scrolling near bottom
+    _scrollController.addListener(() {
+      if (_scrollController.position.pixels >=
+          _scrollController.position.maxScrollExtent - 200) {
+        if (controller.hasMore.value && !controller.isLoading.value) {
+          controller.loadMore();
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  // ---- Custom refresh method ----
+  Future<void> _refreshPackages() async {
+    await controller.refreshPackages();
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Packages',
-        actions: [
-
-          if (ApiClient.isGuard)
-            IconButton(
-              icon: const Icon(Icons.add_box_outlined, color: Colors.white),
-              onPressed: () => Get.to(() => const LogPackageScreen()),
-            ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          _buildFilterTabs(),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Packages',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (ApiClient.isGuard)
+                          IconButton(
+                            icon: const Icon(Icons.add_box_outlined, color: Colors.white),
+                            onPressed: () => Get.to(() => const LogPackageScreen()),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📦 Manage your packages',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Capsule Filter Tabs ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: Obx(() => Row(
+              children: filters.map((filter) {
+                final isSelected = controller.selectedFilter.value == filter['value'];
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => controller.applyFilter(filter['value']!),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeInOut,
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        gradient: isSelected
+                            ? const LinearGradient(
+                          colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                        )
+                            : null,
+                        borderRadius: BorderRadius.circular(30),
+                        border: isSelected
+                            ? null
+                            : Border.all(color: AppColors.divider, width: 1),
+                        boxShadow: isSelected
+                            ? [
+                          BoxShadow(
+                            color: const Color(0xFF0D47A1).withOpacity(0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          )
+                        ]
+                            : null,
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(30),
+                          onTap: () => controller.applyFilter(filter['value']!),
+                          child: Center(
+                            child: Text(
+                              filter['label']!,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                color: isSelected ? Colors.white : AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            )),
+          ),
+
+          // ---- List with Scrollbar ----
           Expanded(
             child: Obx(() {
-              if (controller.isLoading.value &&
-                  controller.packages.isEmpty) {
+              if (controller.isLoading.value && controller.packages.isEmpty) {
                 return const LoadingWidget(message: 'Loading packages...');
               }
 
@@ -61,27 +219,32 @@ class PackageListScreen extends StatelessWidget {
               }
 
               return RefreshIndicator(
-                onRefresh: () => controller.refreshPackages(),
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: controller.packages.length +
-                      (controller.hasMore.value ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index == controller.packages.length) {
-                      controller.loadMore();
-                      return const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.primary,
+                onRefresh: _refreshPackages,
+                child: Scrollbar(
+                  thumbVisibility: true,          // 👈 Always show scrollbar thumb
+                  controller: _scrollController,  // 👈 Attach the same controller
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: controller.packages.length +
+                        (controller.hasMore.value ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == controller.packages.length) {
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.primary,
+                            ),
                           ),
-                        ),
-                      );
-                    }
+                        );
+                      }
 
-                    final pkg = controller.packages[index];
-                    return _buildPackageCard(pkg);
-                  },
+                      final pkg = controller.packages[index];
+                      return _buildPackageCard(pkg);
+                    },
+                  ),
                 ),
               );
             }),
@@ -91,57 +254,38 @@ class PackageListScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildFilterTabs() {
-    return Container(
-      color: AppColors.surface,
-      child: Obx(() => Row(
-            children: filters.map((filter) {
-              final isSelected =
-                  controller.selectedFilter.value == filter['value'];
-              return Expanded(
-                child: InkWell(
-                  onTap: () =>
-                      controller.applyFilter(filter['value']!),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: isSelected
-                              ? AppColors.primary
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      filter['label']!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          )),
-    );
-  }
-
+  // ---- Modern Package Card ----
   Widget _buildPackageCard(dynamic pkg) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+    Color borderColor;
+    switch (pkg.status?.toLowerCase()) {
+      case 'pending':
+        borderColor = AppColors.warning;
+        break;
+      case 'collected':
+        borderColor = AppColors.success;
+        break;
+      default:
+        borderColor = AppColors.primary;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: () => _showPackageActions(pkg),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -245,6 +389,7 @@ class PackageListScreen extends StatelessWidget {
     );
   }
 
+  // ---- Bottom Sheet ----
   void _showPackageActions(dynamic pkg) {
     if (pkg.status == 'collected') return;
 
@@ -311,3 +456,41 @@ class PackageListScreen extends StatelessWidget {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+

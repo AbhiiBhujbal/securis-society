@@ -75,28 +75,135 @@ class _TenantScreenState extends State<TenantScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Tenant Management'),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          Container(
-            color: AppColors.primary,
-            child: TabBar(
-              controller: _tabController,
-              indicatorColor: Colors.white,
-              indicatorWeight: 3,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white70,
-              labelStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              tabs: const [
-                Tab(text: 'Documents'),
-                Tab(text: 'Rent Payments'),
-              ],
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Tenant Management',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📄 Manage tenant records',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+
+          // ---- Capsule Tab Bar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: ValueListenableBuilder(
+              valueListenable: _tabController.animation!,
+              builder: (context, animation, child) {
+                final labels = ['Documents', 'Rent Payments'];
+                return Row(
+                  children: List.generate(2, (index) {
+                    final isSelected = _tabController.index == index;
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () => _tabController.animateTo(index),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeInOut,
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? const LinearGradient(
+                              colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                            )
+                                : null,
+                            borderRadius: BorderRadius.circular(30),
+                            border: isSelected
+                                ? null
+                                : Border.all(color: AppColors.divider, width: 1),
+                            boxShadow: isSelected
+                                ? [
+                              BoxShadow(
+                                color: const Color(0xFF0D47A1).withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              )
+                            ]
+                                : null,
+                          ),
+                          child: Center(
+                            child: Text(
+                              labels[index],
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                color: isSelected ? Colors.white : AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+          ),
+
+          // ---- Tab Content ----
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -136,7 +243,7 @@ class _TenantScreenState extends State<TenantScreen>
             child: OutlinedButton.icon(
               onPressed: _uploadDocument,
               icon: const Icon(Icons.upload_file),
-              label: const Text('Upload Document'),
+              label: const Text('📤 Upload Document'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.primary),
@@ -164,6 +271,7 @@ class _TenantScreenState extends State<TenantScreen>
     });
   }
 
+  // ---- Document Card with left border ----
   Widget _buildDocumentCard(Map<String, dynamic> doc) {
     final type = doc['type'] ?? doc['document_type'] ?? 'document';
     final status = doc['status'] ?? 'pending';
@@ -172,13 +280,28 @@ class _TenantScreenState extends State<TenantScreen>
 
     final bool isExpired = expiryDate != null &&
         DateTime.tryParse(expiryDate.toString())
-                ?.isBefore(DateTime.now()) ==
+            ?.isBefore(DateTime.now()) ==
             true;
 
-    return Card(
+    final docColor = _getDocTypeColor(type);
+    final statusColor = status == 'verified' ? AppColors.success : AppColors.warning;
+
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: docColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -187,12 +310,12 @@ class _TenantScreenState extends State<TenantScreen>
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: _getDocTypeColor(type).withOpacity(0.1),
+                color: docColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 _getDocTypeIcon(type),
-                color: _getDocTypeColor(type),
+                color: docColor,
                 size: 22,
               ),
             ),
@@ -328,7 +451,7 @@ class _TenantScreenState extends State<TenantScreen>
             child: OutlinedButton.icon(
               onPressed: _recordPayment,
               icon: const Icon(Icons.add),
-              label: const Text('Record Payment'),
+              label: const Text('💰 Record Payment'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.primary),
@@ -356,16 +479,45 @@ class _TenantScreenState extends State<TenantScreen>
     });
   }
 
+  // ---- Rent Payment Card with left border ----
   Widget _buildRentCard(Map<String, dynamic> payment) {
     final month = payment['month'] ?? '';
     final year = payment['year'] ?? '';
     final amount = payment['amount'];
     final status = payment['status'] ?? 'pending';
 
-    return Card(
+    // Determine border color based on status
+    Color borderColor;
+    switch (status.toLowerCase()) {
+      case 'paid':
+        borderColor = AppColors.success;
+        break;
+      case 'pending':
+        borderColor = AppColors.warning;
+        break;
+      case 'overdue':
+        borderColor = AppColors.error;
+        break;
+      default:
+        borderColor = AppColors.textSecondary;
+    }
+
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -416,3 +568,40 @@ class _TenantScreenState extends State<TenantScreen>
     AppHelpers.showInfo('Record payment feature coming soon');
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+

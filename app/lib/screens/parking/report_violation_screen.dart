@@ -96,65 +96,153 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Report Violation'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Slot selector (optional)
-              _buildSlotDropdown(),
-              const SizedBox(height: 16),
-
-              // Vehicle number
-              CustomTextField(
-                label: 'Vehicle Number *',
-                hint: 'e.g., MH 01 AB 1234',
-                controller: vehicleNumberController,
-                prefixIcon: const Icon(Icons.directions_car_outlined,
-                    color: AppColors.textHint),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter vehicle number';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              // Violation type
-              _buildViolationTypeSelector(),
-              const SizedBox(height: 16),
-
-              // Description
-              CustomTextField(
-                label: 'Description',
-                hint: 'Describe the violation...',
-                controller: descriptionController,
-                maxLines: 4,
-                prefixIcon: const Icon(Icons.description_outlined,
-                    color: AppColors.textHint),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Report Violation',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '🚨 Report a parking violation',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-
-              // Photo picker
-              _buildPhotoPicker(),
-              const SizedBox(height: 24),
-
-              // Submit
-              Obx(() => CustomButton(
-                    text: 'Report Violation',
-                    onPressed: _submit,
-                    isLoading: controller.isSubmitting.value,
-                    icon: Icons.report,
-                    color: AppColors.error,
-                  )),
-            ],
+            ),
           ),
-        ),
+
+          // ---- Form Content (scrollable) ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: formKey,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Slot selector (optional)
+                      _buildSlotDropdown(),
+                      const SizedBox(height: 16),
+
+                      // Vehicle number
+                      CustomTextField(
+                        label: '🚗 Vehicle Number *',
+                        hint: 'e.g., MH 01 AB 1234',
+                        controller: vehicleNumberController,
+                        prefixIcon: const Icon(Icons.directions_car_outlined,
+                            color: AppColors.textHint),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter vehicle number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Violation type chips
+                      _buildViolationTypeSelector(),
+                      const SizedBox(height: 16),
+
+                      // Description
+                      CustomTextField(
+                        label: '📝 Description',
+                        hint: 'Describe the violation...',
+                        controller: descriptionController,
+                        maxLines: 4,
+                        prefixIcon: const Icon(Icons.description_outlined,
+                            color: AppColors.textHint),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Photo picker
+                      _buildPhotoPicker(),
+                      const SizedBox(height: 24),
+
+                      // Submit button (red)
+                      Obx(() => CustomButton(
+                        text: '🚨 Report Violation',
+                        onPressed: _submit,
+                        isLoading: controller.isSubmitting.value,
+                        icon: Icons.report,
+                        color: AppColors.error,
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -164,11 +252,11 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Parking Slot (Optional)',
+          '🅿️ Parking Slot (Optional)',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
@@ -182,7 +270,7 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
               filled: true,
               fillColor: Colors.grey.shade50,
               contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: AppColors.divider),
@@ -194,7 +282,7 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
+                const BorderSide(color: AppColors.primary, width: 1.5),
               ),
             ),
             items: [
@@ -203,11 +291,11 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
                 child: Text('None'),
               ),
               ...slots.map((slot) => DropdownMenuItem<int>(
-                    value: slot.id,
-                    child: Text(
-                      '${slot.slotNumber}${slot.floor != null ? ' (${slot.floor})' : ''}',
-                    ),
-                  )),
+                value: slot.id,
+                child: Text(
+                  '${slot.slotNumber}${slot.floor != null ? ' (${slot.floor})' : ''}',
+                ),
+              )),
             ],
             onChanged: (value) {
               setState(() {
@@ -227,11 +315,11 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Violation Type *',
+          '⚠️ Violation Type *',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
@@ -255,7 +343,7 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
                 fontSize: 13,
                 color: isSelected ? color : AppColors.textSecondary,
                 fontWeight:
-                    isSelected ? FontWeight.w600 : FontWeight.normal,
+                isSelected ? FontWeight.w600 : FontWeight.normal,
               ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -263,7 +351,7 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
                   color: isSelected ? color : AppColors.divider,
                 ),
               ),
-              backgroundColor: AppColors.surface,
+              backgroundColor: Colors.white,
             );
           }).toList(),
         ),
@@ -291,11 +379,11 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Photo Evidence (Optional)',
+          '📷 Photo Evidence (Optional)',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
@@ -307,7 +395,7 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
                 child: Image.file(
                   selectedPhoto!,
                   width: double.infinity,
-                  height: 200,
+                  height: 180,
                   fit: BoxFit.cover,
                 ),
               ),
@@ -340,7 +428,7 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
               width: double.infinity,
               height: 120,
               decoration: BoxDecoration(
-                color: Colors.grey.shade100,
+                color: Colors.grey.shade50,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.divider),
               ),
@@ -387,8 +475,8 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
               ),
               ListTile(
                 leading:
-                    const Icon(Icons.camera_alt, color: AppColors.primary),
-                title: const Text('Take Photo'),
+                const Icon(Icons.camera_alt, color: AppColors.primary),
+                title: const Text('📷 Take Photo'),
                 onTap: () {
                   Navigator.pop(context);
                   _pickPhoto();
@@ -396,8 +484,8 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
               ),
               ListTile(
                 leading:
-                    const Icon(Icons.photo_library, color: AppColors.primary),
-                title: const Text('Choose from Gallery'),
+                const Icon(Icons.photo_library, color: AppColors.primary),
+                title: const Text('🖼️ Choose from Gallery'),
                 onTap: () {
                   Navigator.pop(context);
                   _pickPhotoFromGallery();
@@ -411,6 +499,45 @@ class _ReportViolationScreenState extends State<ReportViolationScreen> {
     );
   }
 }
+
+// ========== Curved Header Clipper ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -10,8 +10,6 @@ import '../../utils/constants.dart';
 import '../../widgets/custom_app_bar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
-
-// ✅ Import the list screen (adjust path if needed)
 import 'expense_list_screen.dart';
 
 class AddExpenseScreen extends StatefulWidget {
@@ -22,34 +20,28 @@ class AddExpenseScreen extends StatefulWidget {
 }
 
 class _AddExpenseScreenState extends State<AddExpenseScreen> {
-  // ----------------------- CONTROLLERS & DEPENDENCIES -----------------------
-  final controller = Get.find<AccountingController>(); // Main accounting logic
-  final formKey = GlobalKey<FormState>(); // Form validation key
+  final controller = Get.find<AccountingController>();
+  final formKey = GlobalKey<FormState>();
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final amountController = TextEditingController();
   final vendorNameController = TextEditingController();
-  final ImagePicker _picker = ImagePicker(); // For picking receipt images
+  final ImagePicker _picker = ImagePicker();
 
-  // ----------------------- STATE VARIABLES -----------------------
-  int? selectedCategoryId;       // ID of the selected expense category
-  String selectedPaymentMode = 'cash'; // Default payment mode
-  DateTime? expenseDate;         // Date of the expense (defaults to today)
-  File? receiptImage;            // Image file if user attaches a receipt
+  int? selectedCategoryId;
+  String selectedPaymentMode = 'cash';
+  DateTime? expenseDate;
+  File? receiptImage;
 
-  // ----------------------- LIFECYCLE METHODS -----------------------
   @override
   void initState() {
     super.initState();
-    // Load expense categories from the server when screen opens
     controller.fetchExpenseCategories();
-    // Default expense date to today
     expenseDate = DateTime.now();
   }
 
   @override
   void dispose() {
-    // Clean up controllers to prevent memory leaks
     titleController.dispose();
     descriptionController.dispose();
     amountController.dispose();
@@ -57,9 +49,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     super.dispose();
   }
 
-  // ----------------------- HELPER FUNCTIONS -----------------------
-
-  // Opens a date picker to select the expense date
   Future<void> _pickDate() async {
     final date = await showDatePicker(
       context: context,
@@ -75,7 +64,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         );
       },
     );
-
     if (date != null) {
       setState(() {
         expenseDate = date;
@@ -83,7 +71,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
-  // Opens the gallery to pick a receipt image
   Future<void> _pickReceipt() async {
     final XFile? image = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -91,7 +78,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       maxHeight: 1024,
       imageQuality: 80,
     );
-
     if (image != null) {
       setState(() {
         receiptImage = File(image.path);
@@ -99,13 +85,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
-  // ----------------------- MAIN SUBMIT FUNCTION -----------------------
-  // Called when the user taps the "Add Expense" button
   Future<void> _submitExpense() async {
-    // 1. Validate the form
     if (!formKey.currentState!.validate()) return;
-
-    // 2. Ensure a category is selected
     if (selectedCategoryId == null) {
       Get.snackbar(
         'Error',
@@ -118,9 +99,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       return;
     }
 
-    // 3. Prepare the data to send to the API
-    // ✅ IMPORTANT: The API expects the field name 'category' (not 'category_id')
-    //    as per the backend specification.
     final data = <String, String>{
       'category': selectedCategoryId.toString(),
       'title': titleController.text.trim(),
@@ -131,17 +109,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       'expense_date': expenseDate?.toIso8601String() ?? '',
     };
 
-    // (Old commented code kept for reference – shows previous incorrect field name)
-    // final data = <String, String>{
-    //   'category_id': selectedCategoryId.toString(),
-    //   'title': titleController.text.trim(),
-    //   ...
-    // };
-
-    // 4. Call the controller's addExpense method (which uses multipart/form-data for image)
     final success = await controller.addExpense(data, receiptImage);
-
-    // 5. If successful, show a success message and navigate to the expense list
     if (success) {
       Get.snackbar(
         'Success',
@@ -151,138 +119,219 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         backgroundColor: Colors.green,
         colorText: Colors.white,
       );
-
-      // ✅ Navigation: Use Get.offAll() to clear the navigation stack
-      //    and always go to ExpenseListScreen, regardless of how we got here.
-      //    This ensures the user cannot press back and return to the add screen.
       Get.offAll(() => ExpenseListScreen());
     }
   }
 
-  // ----------------------- UI BUILD METHOD -----------------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Add Expense'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Category dropdown (fetched from API)
-              _buildCategoryDropdown(),
-              const SizedBox(height: 16),
-
-              // Title field (required)
-              CustomTextField(
-                label: 'Title',
-                hint: 'Expense title',
-                controller: titleController,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a title';
-                  }
-                  return null;
-                },
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              // Description (optional)
-              CustomTextField(
-                label: 'Description (Optional)',
-                hint: 'Expense details...',
-                controller: descriptionController,
-                maxLines: 3,
-              ),
-              const SizedBox(height: 16),
-
-              // Amount field with ₹ prefix and number format restrictions
-              CustomTextField(
-                label: 'Amount',
-                hint: 'Enter amount',
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                prefixIcon: const Padding(
-                  padding: EdgeInsets.only(left: 16, right: 4),
-                  child: Text(
-                    '\u20B9',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Add Expense',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '💰 Record a new expense',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Form Content ----
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Category
+                      _buildCategoryDropdown(),
+                      const SizedBox(height: 16),
+
+                      // Title
+                      CustomTextField(
+                        label: '📝 Title *',
+                        hint: 'Expense title',
+                        controller: titleController,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter a title';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Description
+                      CustomTextField(
+                        label: '📄 Description (Optional)',
+                        hint: 'Expense details...',
+                        controller: descriptionController,
+                        maxLines: 3,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Amount
+                      CustomTextField(
+                        label: '💰 Amount *',
+                        hint: 'Enter amount',
+                        controller: amountController,
+                        keyboardType: TextInputType.number,
+                        prefixIcon: const Padding(
+                          padding: EdgeInsets.only(left: 16, right: 4),
+                          child: Text(
+                            '\u20B9',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                        ],
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter amount';
+                          }
+                          if (double.tryParse(value.trim()) == null) {
+                            return 'Please enter a valid amount';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Payment Mode
+                      _buildPaymentModeDropdown(),
+                      const SizedBox(height: 16),
+
+                      // Vendor Name
+                      CustomTextField(
+                        label: '🏢 Vendor Name (Optional)',
+                        hint: 'e.g. ABC Services',
+                        controller: vendorNameController,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Date
+                      _buildDatePicker(),
+                      const SizedBox(height: 16),
+
+                      // Receipt
+                      _buildReceiptPicker(),
+                      const SizedBox(height: 24),
+
+                      // Submit Button (orange)
+                      Obx(() => CustomButton(
+                        text: '✅ Add Expense',
+                        onPressed: _submitExpense,
+                        isLoading: controller.isSubmitting.value,
+                        icon: Icons.save,
+                        color: const Color(0xFFFF8F00),
+                      )),
+                    ],
                   ),
                 ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
-                ],
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter amount';
-                  }
-                  if (double.tryParse(value.trim()) == null) {
-                    return 'Please enter a valid amount';
-                  }
-                  return null;
-                },
               ),
-              const SizedBox(height: 16),
-
-              // Payment Mode dropdown
-              _buildPaymentModeDropdown(),
-              const SizedBox(height: 16),
-
-              // Vendor Name (optional)
-              CustomTextField(
-                label: 'Vendor Name (Optional)',
-                hint: 'e.g. ABC Services',
-                controller: vendorNameController,
-              ),
-              const SizedBox(height: 16),
-
-              // Date picker
-              _buildDatePicker(),
-              const SizedBox(height: 16),
-
-              // Receipt image picker (optional)
-              _buildReceiptPicker(),
-              const SizedBox(height: 24),
-
-              // Submit button – shows loading indicator while submitting
-              Obx(() => CustomButton(
-                text: 'Add Expense',
-                onPressed: _submitExpense,
-                isLoading: controller.isSubmitting.value,
-                icon: Icons.save,
-              )),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  // ----------------------- WIDGET BUILDERS -----------------------
-
-  // Builds the category dropdown – fetches categories from controller
+  // ---- Category Dropdown (with emoji) ----
   Widget _buildCategoryDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Category',
+          '📂 Category',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
         Obx(() {
-          // Show loading spinner while categories are being fetched
           if (controller.isCategoriesLoading.value) {
             return Container(
               height: 50,
@@ -304,9 +353,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             );
           }
 
-          // DropdownButtonFormField with 'initialValue' (replaces deprecated 'value')
           return DropdownButtonFormField<int>(
-            initialValue: selectedCategoryId, // ✅ Fix: use initialValue
+            initialValue: selectedCategoryId,
             decoration: InputDecoration(
               hintText: 'Select category',
               hintStyle: const TextStyle(color: AppColors.textHint),
@@ -344,22 +392,22 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
-  // Builds the payment mode dropdown – options from AppConstants
+  // ---- Payment Mode Dropdown ----
   Widget _buildPaymentModeDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Payment Mode',
+          '💳 Payment Mode',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          initialValue: selectedPaymentMode, // ✅ Fix: use initialValue
+          initialValue: selectedPaymentMode,
           decoration: InputDecoration(
             filled: true,
             fillColor: Colors.grey.shade50,
@@ -395,17 +443,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
-  // Builds the date picker widget
+  // ---- Date Picker ----
   Widget _buildDatePicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Expense Date',
+          '📅 Expense Date',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 6),
@@ -423,7 +471,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             child: Row(
               children: [
                 const Icon(Icons.calendar_today,
-                    size: 18, color: AppColors.textSecondary),
+                    size: 18, color: AppColors.primary),
                 const SizedBox(width: 10),
                 Text(
                   expenseDate != null
@@ -444,22 +492,21 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
-  // Builds the receipt image picker (shows preview if image selected)
+  // ---- Receipt Picker ----
   Widget _buildReceiptPicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Receipt Image (Optional)',
+          '🖼️ Receipt Image (Optional)',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
         if (receiptImage != null)
-        // Show preview with a close button to remove image
           Stack(
             children: [
               ClipRRect(
@@ -490,14 +537,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ],
           )
         else
-        // Show a placeholder to tap and pick image
           GestureDetector(
             onTap: _pickReceipt,
             child: Container(
               width: double.infinity,
               height: 100,
               decoration: BoxDecoration(
-                color: Colors.grey.shade100,
+                color: Colors.grey.shade50,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.divider),
               ),
@@ -522,3 +568,44 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

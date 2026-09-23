@@ -55,12 +55,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   void _onNotificationTap(Map<String, dynamic> notification, int index) {
-    // Mark as read
     if (notification['is_read'] != true) {
       _markRead(notification['id'], index);
     }
 
-    // Navigate based on type
     final refType = notification['reference_type'];
     final refId = notification['reference_id'];
     if (refType == 'visitor' && refId != null) {
@@ -98,96 +96,266 @@ class _NotificationScreenState extends State<NotificationScreen> {
     }
   }
 
+  String _getTypeEmoji(String? type) {
+    switch (type) {
+      case 'visitor': return '👤';
+      case 'bill': return '💰';
+      case 'complaint': return '⚠️';
+      case 'notice': return '📢';
+      case 'sos': return '🆘';
+      case 'payment': return '💳';
+      default: return '🔔';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Notifications',
-        actions: [
-          if (_unreadCount > 0)
-            TextButton(
-              onPressed: _markAllRead,
-              child: const Text('Mark all read', style: TextStyle(fontSize: 13)),
-            ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _notifications.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.notifications_off_outlined, size: 64, color: AppColors.textHint),
-                      const SizedBox(height: 16),
-                      Text('No notifications yet',
-                          style: TextStyle(fontSize: 16, color: AppColors.textSecondary)),
-                    ],
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
                   ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _fetchNotifications,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: _notifications.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
-                    itemBuilder: (context, index) {
-                      final n = _notifications[index];
-                      final isRead = n['is_read'] == true;
-                      final iconColor = _getNotificationColor(n['type']);
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Notifications',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        if (_unreadCount > 0)
+                          TextButton(
+                            onPressed: _markAllRead,
+                            child: const Text(
+                              'Mark all read',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Colors.white70,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🔔 Stay updated',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
-                      return ListTile(
-                        onTap: () => _onNotificationTap(n, index),
-                        tileColor: isRead ? null : AppColors.primaryLight.withOpacity(0.3),
-                        leading: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: iconColor.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(_getNotificationIcon(n['type']), color: iconColor, size: 22),
+          // ---- Notification List ----
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                : _notifications.isEmpty
+                ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.notifications_off_outlined, size: 64, color: AppColors.textHint),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No notifications yet',
+                    style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            )
+                : RefreshIndicator(
+              onRefresh: _fetchNotifications,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _notifications.length,
+                itemBuilder: (context, index) {
+                  final n = _notifications[index];
+                  final isRead = n['is_read'] == true;
+                  final color = _getNotificationColor(n['type']);
+                  final emoji = _getTypeEmoji(n['type']);
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: isRead ? Colors.white : AppColors.primaryLight.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border(
+                        left: BorderSide(color: color, width: 6),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
-                        title: Text(
-                          n['title'] ?? 'Notification',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        subtitle: Column(
+                      ],
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _onNotificationTap(n, index),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (n['body'] != null)
-                              Text(
-                                n['body'],
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: color.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                            const SizedBox(height: 4),
-                            Text(
-                              AppHelpers.formatDate(n['created_at']),
-                              style: TextStyle(fontSize: 11, color: AppColors.textHint),
+                              child: Center(
+                                child: Text(
+                                  emoji,
+                                  style: const TextStyle(fontSize: 22),
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
-                        trailing: !isRead
-                            ? Container(
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    n['title'] ?? 'Notification',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  if (n['body'] != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      n['body'],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    AppHelpers.formatDate(n['created_at']),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textHint,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (!isRead)
+                              Container(
                                 width: 8,
                                 height: 8,
                                 decoration: const BoxDecoration(
                                   color: AppColors.primary,
                                   shape: BoxShape.circle,
                                 ),
-                              )
-                            : null,
-                      );
-                    },
-                  ),
-                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+

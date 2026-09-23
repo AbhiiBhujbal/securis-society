@@ -18,19 +18,92 @@ class PetListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Pets',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add, color: Colors.white),
-            onPressed: () => Get.to(() => const RegisterPetScreen()),
-          ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          _buildTabBar(),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Pets',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          onPressed: () => Get.to(() => const RegisterPetScreen()),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '🐾 Meet the furry residents',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Capsule Tab Bar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: Obx(() => Row(
+              children: [
+                Expanded(child: _tabButton('Society Pets', 0)),
+                Expanded(child: _tabButton('My Pets', 1)),
+              ],
+            )),
+          ),
+
+          // ---- Content ----
           Expanded(
             child: Obx(() {
               if (controller.selectedTabIndex.value == 0) {
@@ -45,45 +118,53 @@ class PetListScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTabBar() {
-    return Container(
-      color: AppColors.surface,
-      child: Obx(() => Row(
-            children: [
-              Expanded(child: _tabButton('Society Pets', 0)),
-              Expanded(child: _tabButton('My Pets', 1)),
-            ],
-          )),
-    );
-  }
-
+  // ---- Tab Button (capsule style) ----
   Widget _tabButton(String label, int index) {
     final isSelected = controller.selectedTabIndex.value == index;
-    return InkWell(
+    return GestureDetector(
       onTap: () => controller.selectedTabIndex.value = index,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: isSelected ? AppColors.primary : Colors.transparent,
-              width: 2,
-            ),
-          ),
+          gradient: isSelected
+              ? const LinearGradient(
+            colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          )
+              : null,
+          borderRadius: BorderRadius.circular(30),
+          border: isSelected
+              ? null
+              : Border.all(color: AppColors.divider, width: 1),
+          boxShadow: isSelected
+              ? [
+            BoxShadow(
+              color: const Color(0xFF0D47A1).withOpacity(0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            )
+          ]
+              : null,
         ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-            color: isSelected ? AppColors.primary : AppColors.textSecondary,
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+            ),
           ),
         ),
       ),
     );
   }
 
+  // ---- Society Pets Tab ----
   Widget _buildSocietyPetsTab() {
     return Obx(() {
       if (controller.isLoading.value && controller.societyPets.isEmpty) {
@@ -118,6 +199,7 @@ class PetListScreen extends StatelessWidget {
     });
   }
 
+  // ---- My Pets Tab ----
   Widget _buildMyPetsTab() {
     return Obx(() {
       if (controller.isLoading.value && controller.myPets.isEmpty) {
@@ -154,16 +236,53 @@ class PetListScreen extends StatelessWidget {
     });
   }
 
+  // ---- Modern Pet Card with left border ----
   Widget _buildPetCard(dynamic pet, {bool showOwner = false}) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+    // Determine border color based on species
+    Color borderColor;
+    switch (pet.species?.toLowerCase()) {
+      case 'dog':
+        borderColor = const Color(0xFF1565C0); // Blue
+        break;
+      case 'cat':
+        borderColor = const Color(0xFFFF6F00); // Orange
+        break;
+      case 'bird':
+        borderColor = const Color(0xFF2E7D32); // Green
+        break;
+      case 'fish':
+        borderColor = const Color(0xFF00838F); // Teal
+        break;
+      case 'rabbit':
+        borderColor = const Color(0xFF6A1B9A); // Purple
+        break;
+      default:
+        borderColor = AppColors.primary;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Get.to(() => PetDetailScreen(petId: pet.id)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Image
             Expanded(
               flex: 3,
               child: SizedBox(
@@ -172,16 +291,13 @@ class PetListScreen extends StatelessWidget {
                     ? Image.network(
                   "${ApiConfig.imageBaseUrl}${pet.photoUrl!}",
                   fit: BoxFit.cover,
-                  errorBuilder: (_, error, stackTrace) {
-                    print("Image Error: $error");
-                    print(
-                        "Image URL: ${ApiConfig.imageBaseUrl}${pet.photoUrl!}");
-                    return _buildPetPlaceholder(pet.species);
-                  },
+                  errorBuilder: (_, error, stackTrace) =>
+                      _buildPetPlaceholder(pet.species),
                 )
                     : _buildPetPlaceholder(pet.species),
               ),
             ),
+            // Info
             Expanded(
               flex: 2,
               child: Padding(
@@ -243,6 +359,7 @@ class PetListScreen extends StatelessWidget {
     );
   }
 
+  // ---- Placeholder ----
   Widget _buildPetPlaceholder(String? species) {
     return Container(
       color: AppColors.primaryLight.withOpacity(0.5),
@@ -256,6 +373,7 @@ class PetListScreen extends StatelessWidget {
     );
   }
 
+  // ---- Icon helper ----
   IconData _getSpeciesIcon(String? species) {
     switch (species?.toLowerCase()) {
       case 'dog':
@@ -273,3 +391,37 @@ class PetListScreen extends StatelessWidget {
     }
   }
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+

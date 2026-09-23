@@ -26,20 +26,123 @@ class ComplaintListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomAppBar(title: 'Complaints'),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => Get.to(() => RaiseComplaintScreen()),
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          _buildFilterChips(),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Complaints',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📋 Manage your complaints',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ---- Filter Chips (capsule style) ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: AppColors.divider, width: 1),
+              ),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Obx(() => Row(
+                children: filters.map((filter) {
+                  final isSelected = controller.selectedFilter.value == filter['value'];
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(filter['label']!),
+                      selected: isSelected,
+                      onSelected: (_) => controller.applyFilter(filter['value']!),
+                      selectedColor: AppColors.primary,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : AppColors.textSecondary,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                      backgroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                        side: BorderSide(
+                          color: isSelected ? AppColors.primary : AppColors.divider,
+                          width: 1,
+                        ),
+                      ),
+                      shadowColor: isSelected ? AppColors.primary.withOpacity(0.3) : null,
+                      elevation: isSelected ? 4 : 0,
+                    ),
+                  );
+                }).toList(),
+              )),
+            ),
+          ),
+
+          // ---- Complaint List ----
           Expanded(
             child: Obx(() {
-              if (controller.isLoading.value &&
-                  controller.complaints.isEmpty) {
+              if (controller.isLoading.value && controller.complaints.isEmpty) {
                 return const LoadingWidget(message: 'Loading complaints...');
               }
 
@@ -49,8 +152,7 @@ class ComplaintListScreen extends StatelessWidget {
                   title: 'No Complaints',
                   subtitle: 'You have not raised any complaints yet',
                   buttonText: 'Raise Complaint',
-                  onButtonPressed: () =>
-                      Get.to(() => RaiseComplaintScreen()),
+                  onButtonPressed: () => Get.to(() => RaiseComplaintScreen()),
                 );
               }
 
@@ -82,61 +184,54 @@ class ComplaintListScreen extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildFilterChips() {
-    return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Obx(() => Row(
-              children: filters.map((filter) {
-                final isSelected =
-                    controller.selectedFilter.value == filter['value'];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: Text(filter['label']!),
-                    selected: isSelected,
-                    onSelected: (_) =>
-                        controller.applyFilter(filter['value']!),
-                    selectedColor: AppColors.primaryLight,
-                    checkmarkColor: AppColors.primary,
-                    labelStyle: TextStyle(
-                      color: isSelected
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                    backgroundColor: AppColors.background,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.divider,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            )),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => Get.to(() => RaiseComplaintScreen()),
+        backgroundColor: const Color(0xFFFF8F00),
+        child: const Icon(Icons.add, color: Colors.white),
       ),
     );
   }
 
+  // ---- Complaint Card with left border based on status ----
   Widget _buildComplaintCard(dynamic complaint) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+    // Determine left border color from status
+    Color borderColor;
+    switch (complaint.status?.toLowerCase()) {
+      case 'pending':
+        borderColor = AppColors.warning;
+        break;
+      case 'in_progress':
+        borderColor = AppColors.info;
+        break;
+      case 'resolved':
+        borderColor = AppColors.success;
+        break;
+      case 'rejected':
+        borderColor = AppColors.error;
+        break;
+      default:
+        borderColor = AppColors.primary;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: borderColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () =>
-            Get.to(() => ComplaintDetailScreen(complaintId: complaint.id)),
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => Get.to(() => ComplaintDetailScreen(complaintId: complaint.id)),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -149,8 +244,7 @@ class ComplaintListScreen extends StatelessWidget {
                     height: 10,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color:
-                          AppHelpers.getPriorityColor(complaint.priority),
+                      color: AppHelpers.getPriorityColor(complaint.priority),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -158,8 +252,8 @@ class ComplaintListScreen extends StatelessWidget {
                     child: Text(
                       complaint.title,
                       style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                       maxLines: 1,
@@ -194,8 +288,7 @@ class ComplaintListScreen extends StatelessWidget {
                       Icon(
                         Icons.flag_outlined,
                         size: 14,
-                        color:
-                            AppHelpers.getPriorityColor(complaint.priority),
+                        color: AppHelpers.getPriorityColor(complaint.priority),
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -203,8 +296,7 @@ class ComplaintListScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: AppHelpers.getPriorityColor(
-                              complaint.priority),
+                          color: AppHelpers.getPriorityColor(complaint.priority),
                         ),
                       ),
                     ],
@@ -224,4 +316,31 @@ class ComplaintListScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }

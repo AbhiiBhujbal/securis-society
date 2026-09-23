@@ -53,49 +53,191 @@ class _ParkingScreenState extends State<ParkingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Parking',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              switch (_tabController.index) {
-                case 0:
-                  _controller.refreshSlots();
-                  break;
-                case 1:
-                  _controller.fetchBookings();
-                  break;
-                case 2:
-                  _controller.fetchViolations();
-                  break;
-              }
-            },
-          ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          Container(
-            color: AppColors.primary,
-            child: TabBar(
-              controller: _tabController,
-              indicatorColor: Colors.white,
-              indicatorWeight: 3,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white60,
-              labelStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              tabs: const [
-                Tab(text: 'Slots'),
-                Tab(text: 'Bookings'),
-                Tab(text: 'Violations'),
-              ],
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Parking',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh, color: Colors.white),
+                          onPressed: () {
+                            switch (_tabController.index) {
+                              case 0:
+                                _controller.refreshSlots();
+                                break;
+                              case 1:
+                                _controller.fetchBookings();
+                                break;
+                              case 2:
+                                _controller.fetchViolations();
+                                break;
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '🅿️ Manage parking slots & bookings',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+
+          // ---- Custom Capsule Tab Bar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ValueListenableBuilder(
+              valueListenable: _tabController.animation!,
+              builder: (context, animation, child) {
+                final labels = ['Slots', 'Bookings', 'Violations'];
+                final icons = [
+                  Icons.local_parking_outlined,
+                  Icons.event_available_outlined,
+                  Icons.report_outlined,
+                ];
+                return Row(
+                  children: List.generate(3, (index) {
+                    final isSelected = _tabController.index == index;
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          _tabController.animateTo(index);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeInOut,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? const LinearGradient(
+                              colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                            )
+                                : null,
+                            borderRadius: BorderRadius.circular(30),
+                            border: isSelected
+                                ? null
+                                : Border.all(color: AppColors.divider, width: 1),
+                            boxShadow: isSelected
+                                ? [
+                              BoxShadow(
+                                color: const Color(0xFF0D47A1).withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              )
+                            ]
+                                : null,
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(30),
+                              onTap: () {
+                                _tabController.animateTo(index);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      icons[index],
+                                      size: 16,
+                                      color: isSelected ? Colors.white : AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      labels[index],
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                        color: isSelected ? Colors.white : AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+          ),
+
+          // ---- Tab Content ----
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -113,13 +255,13 @@ class _ParkingScreenState extends State<ParkingScreen>
   }
 
   Widget _buildFab() {
-    return _TabAnimatedBuilder(
-      listenable: _tabController,
-      builder: (context, _) {
+    return ValueListenableBuilder(
+      valueListenable: _tabController.animation!,
+      builder: (context, animation, child) {
         if (_tabController.index == 1) {
           return FloatingActionButton.extended(
             onPressed: () => Get.to(() => const BookParkingScreen()),
-            backgroundColor: AppColors.primary,
+            backgroundColor: const Color(0xFFFF8F00),
             foregroundColor: Colors.white,
             icon: const Icon(Icons.add),
             label: const Text('Book Slot'),
@@ -140,7 +282,7 @@ class _ParkingScreenState extends State<ParkingScreen>
   }
 }
 
-// ─── SLOTS TAB – CENTERED CARD CONTENT ────────────────────────────
+// ─── SLOTS TAB ──────────────────────────────────────────────────────
 
 class _SlotsTab extends StatelessWidget {
   final ParkingController controller;
@@ -223,57 +365,56 @@ class _SlotsTab extends StatelessWidget {
     final statusColor = _getSlotStatusColor(slot.status);
     final isAssigned = slot.status.toLowerCase() == 'assigned';
 
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 16),
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: statusColor.withAlpha((0.3 * 255).round()),
-          width: 2,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: statusColor, width: 6),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // ─── LEFT – Slot Icon ─────────────────────────────────
+            // ---- Slot Icon ----
             Container(
-              width: 56,
-              height: 56,
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
-                color: statusColor.withAlpha((0.1 * 255).round()),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: statusColor.withAlpha((0.2 * 255).round()),
-                  width: 1.5,
-                ),
+                color: statusColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: statusColor.withOpacity(0.2)),
               ),
               child: Icon(
                 _getSlotTypeIcon(slot.slotType),
                 color: statusColor,
-                size: 28,
+                size: 26,
               ),
             ),
             const SizedBox(width: 14),
 
-            // ─── MIDDLE – Slot Details ───────────────────────────
+            // ---- Details ----
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Slot Number + Status (Centered with Flexible)
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Flexible(
                         child: Text(
                           slot.slotNumber,
                           style: const TextStyle(
-                            fontSize: 20,
+                            fontSize: 18,
                             fontWeight: FontWeight.w800,
                             color: AppColors.textPrimary,
                           ),
@@ -283,37 +424,29 @@ class _SlotsTab extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: statusColor.withAlpha((0.15 * 255).round()),
+                          color: statusColor.withOpacity(0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           slot.status.replaceAll('_', ' ').toUpperCase(),
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: statusColor,
                           ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
-
-                  // Location / Type (Centered with Flexible)
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         _getSlotTypeIcon(slot.slotType),
                         color: AppColors.textSecondary,
-                        size: 16,
+                        size: 14,
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -322,7 +455,7 @@ class _SlotsTab extends StatelessWidget {
                               ? '${_getSlotTypeLabel(slot.slotType)} • ${slot.location}'
                               : _getSlotTypeLabel(slot.slotType),
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 13,
                             color: AppColors.textSecondary,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -331,69 +464,53 @@ class _SlotsTab extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-
-                  // ─── ASSIGNED FLAT – CENTERED ───────────────────
-                  if (isAssigned && slot.assignedFlatNumber != null)
+                  if (isAssigned && slot.assignedFlatNumber != null) ...[
+                    const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: AppColors.primary.withAlpha((0.3 * 255).round()),
-                          width: 1.5,
-                        ),
+                        color: AppColors.primaryLight.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.primary.withOpacity(0.2)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.home,
-                              size: 20, color: AppColors.primary),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'Assigned: Flat ${slot.assignedFlatNumber}',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
+                          const Icon(Icons.home, size: 14, color: AppColors.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Flat ${slot.assignedFlatNumber}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
                             ),
                           ),
                         ],
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
 
-            // ─── RIGHT – Action Button ──────────────────────────
+            // ---- Action Button ----
             if (!isAssigned && slot.status.toLowerCase() == 'available')
               ElevatedButton(
                 onPressed: () {
-                  Get.to(() => const BookParkingScreen(),
-                      arguments: slot);
+                  Get.to(() => const BookParkingScreen(), arguments: slot);
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: const Color(0xFFFF8F00),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 ),
                 child: const Text(
                   'Book',
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
@@ -435,22 +552,38 @@ class _BookingsTab extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           itemCount: controller.bookings.length,
           itemBuilder: (context, index) {
-            return _buildBookingCard(controller.bookings[index], controller);
+            return _buildBookingCard(controller.bookings[index]);
           },
         ),
       );
     });
   }
 
-  Widget _buildBookingCard(
-      ParkingBookingModel booking, ParkingController controller) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
-      color: Colors.white,
+  Widget _buildBookingCard(ParkingBookingModel booking) {
+    final statusColor = booking.status == 'active'
+        ? AppColors.success
+        : booking.status == 'cancelled'
+        ? AppColors.error
+        : AppColors.warning;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: statusColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -475,7 +608,7 @@ class _BookingsTab extends StatelessWidget {
                           'Slot: ${booking.slotNumber}',
                           style: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -681,13 +814,24 @@ class _ViolationsTab extends StatelessWidget {
   Widget _buildViolationCard(ParkingViolationModel violation) {
     final typeColor = _getViolationTypeColor(violation.violationType);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
-      color: Colors.white,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: typeColor, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -696,7 +840,7 @@ class _ViolationsTab extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: typeColor.withAlpha((0.1 * 255).round()),
+                    color: typeColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(Icons.report_problem, color: typeColor, size: 22),
@@ -710,7 +854,7 @@ class _ViolationsTab extends StatelessWidget {
                         _getViolationTypeLabel(violation.violationType),
                         style: const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
                       ),
@@ -810,17 +954,48 @@ class _ViolationsTab extends StatelessWidget {
   }
 }
 
-// ─── TAB ANIMATED BUILDER ──────────────────────────────────────────
+// ─── CURVED HEADER CLIPPER ──────────────────────────────────────────
 
-class _TabAnimatedBuilder extends AnimatedWidget {
-  final Widget Function(BuildContext, Widget?) builder;
-  const _TabAnimatedBuilder({
-    required super.listenable,
-    required this.builder,
-  });
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return builder(context, null);
-  }
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

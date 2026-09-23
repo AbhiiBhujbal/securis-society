@@ -151,7 +151,7 @@ class ApiClient {
       if (fileList != null && fileList.isNotEmpty) {
         for (final file in fileList) {
           final multipartFile = await http.MultipartFile.fromPath(
-            '$fileFieldName[]',
+            fileFieldName,
             file.path,
           );
           request.files.add(multipartFile);

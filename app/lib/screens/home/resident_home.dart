@@ -12,6 +12,8 @@ import '../../utils/app_theme.dart';
 import '../../utils/helpers.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/status_badge.dart';
+// ✅ ADD THIS IMPORT for Move In/out screen
+import '../move/create_move_request_screen.dart';
 
 class ResidentHome extends StatefulWidget {
   const ResidentHome({super.key});
@@ -54,7 +56,7 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
     final HomeController controller = Get.find<HomeController>();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: const Color(0xFFF1F5F9),
       body: Stack(
         children: [
           Obx(() {
@@ -78,14 +80,14 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
                     ),
                     children: [
                       _buildHeader(controller),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       _buildPendingVisitorsSection(controller),
                       _buildNoticesSection(controller),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 20),
                       _buildQuickServices(),
-                      const SizedBox(height: 16),
-                      _buildQuickActionsGrid(),
                       const SizedBox(height: 24),
+                      _buildQuickActionsGrid(),
+                      const SizedBox(height: 40),
                     ],
                   ),
                 ),
@@ -99,7 +101,7 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
     );
   }
 
-  // ✅ Approve Visitor - Removes from list instantly
+  // ----- Approve / Reject -----
   Future<void> _approveVisitor(VisitorModel visitor, HomeController controller) async {
     try {
       final response = await ApiClient.put('visitors/${visitor.id}/approve', body: {});
@@ -114,7 +116,6 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
     }
   }
 
-  // ✅ Reject Visitor - Removes from list instantly
   Future<void> _rejectVisitor(VisitorModel visitor, HomeController controller) async {
     try {
       final response = await ApiClient.put('visitors/${visitor.id}/reject', body: {});
@@ -129,6 +130,7 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
     }
   }
 
+  // ----- Header with top skyline (now shifted down) -----
   Widget _buildHeader(HomeController controller) {
     final hour = DateTime.now().hour;
     final atmType = controller.atmosphereType.value;
@@ -141,17 +143,18 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
     return ClipPath(
       clipper: _WaveClipper(),
       child: SizedBox(
-        height: screenHeight * 0.22,
+        height: screenHeight * 0.24,
         child: Container(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: timeTheme.gradientColors,
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
           ),
           child: Stack(
             children: [
+              // Sky effects (stars / clouds)
               Positioned.fill(
                 child: AnimatedBuilder(
                   animation: _animController,
@@ -163,6 +166,31 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
                   ),
                 ),
               ),
+              // TOP SKYLINE – shifted down by 20 pixels
+              Positioned(
+                left: 0,
+                right: 0,
+                top: statusBarHeight + 93,
+                child: CustomPaint(
+                  size: Size(screenWidth, 60),
+                  painter: _TopSkylinePainter(
+                    color: Colors.blue.shade700.withOpacity(0.6),
+                  ),
+                ),
+              ),
+              // Flying birds
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _animController,
+                  builder: (_, __) => CustomPaint(
+                    painter: _BirdPainter(
+                      progress: _animController.value,
+                      color: Colors.white.withOpacity(0.6),
+                    ),
+                  ),
+                ),
+              ),
+              // Sun / Moon
               Positioned(
                 right: isNight ? -56 : -25,
                 top: statusBarHeight + 10,
@@ -206,6 +234,7 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
                   },
                 ),
               ),
+              // Bottom skyline
               Positioned(
                 left: 0,
                 right: 0,
@@ -219,78 +248,81 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
                   ),
                 ),
               ),
+              // Atmosphere message
               if (controller.atmosphereMessage.value.isNotEmpty)
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 20,
+                  bottom: 18,
                   child: Center(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        color: Colors.black.withOpacity(0.25),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white.withOpacity(0.15)),
                       ),
                       child: Text(
                         controller.atmosphereMessage.value,
-                        style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.8), fontWeight: FontWeight.w500),
+                        style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.95), fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
                 ),
+              // Main header text
               Padding(
-                padding: EdgeInsets.only(top: statusBarHeight + 8, left: 16, right: 70),
+                padding: EdgeInsets.only(top: statusBarHeight + 12, left: 20, right: 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${controller.greeting} 👋',
+                              style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.8), fontWeight: FontWeight.w500),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              ApiClient.userName.split(' ').first,
+                              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.5),
+                            ),
+                          ],
+                        ),
+                        GestureDetector(
+                          onTap: () => Get.toNamed('/notifications'),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.18),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white.withOpacity(0.2)),
+                            ),
+                            child: const Text('🔔', style: TextStyle(fontSize: 16)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white.withOpacity(0.08)),
+                        color: Colors.black.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(color: Colors.white.withOpacity(0.15)),
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  controller.greeting,
-                                  style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.6), fontWeight: FontWeight.w400),
-                                ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  ApiClient.userName.split(' ').first,
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300, color: Colors.white, letterSpacing: -0.3),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Icon(Icons.apartment_rounded, size: 12, color: Colors.white.withOpacity(0.5)),
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        '${ApiClient.societyName}  •  ${ApiClient.towerName} - ${ApiClient.flatNumber}',
-                                        style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.55), fontWeight: FontWeight.w500),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () => Get.toNamed('/notifications'),
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(Icons.notifications_outlined, color: Colors.white70, size: 20),
+                          const Text('🏢 ', style: TextStyle(fontSize: 12)),
+                          Flexible(
+                            child: Text(
+                              '${ApiClient.societyName}  •  ${ApiClient.towerName}-${ApiClient.flatNumber}',
+                              style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.9), fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -306,42 +338,422 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
     );
   }
 
+  // ========== PENDING APPROVALS ==========
+  Widget _buildPendingVisitorsSection(HomeController controller) {
+    if (controller.pendingVisitors.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Text('⏳ ', style: TextStyle(fontSize: 18)),
+              Text(
+                'Pending Gate Approvals',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 125,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: controller.pendingVisitors.length > 5 ? 5 : controller.pendingVisitors.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, i) {
+                final visitor = controller.pendingVisitors[i];
+                return _buildPendingCard(visitor, controller);
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingCard(VisitorModel visitor, HomeController controller) {
+    return Container(
+      width: 220,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFFFFF), Color(0xFFF8FAFC)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEEF2FF),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    visitor.name.isNotEmpty ? visitor.name[0].toUpperCase() : '👤',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF4F46E5)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      visitor.name,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      visitor.purpose ?? visitor.visitorTypeDisplay,
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => _rejectVisitor(visitor, controller),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Center(
+                      child: Text('Deny ❌', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: InkWell(
+                  onTap: () => _approveVisitor(visitor, controller),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Center(
+                      child: Text('Allow ✅', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF16A34A))),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ========== NOTICES – scrollable horizontally ==========
+  Widget _buildNoticesSection(HomeController controller) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: const [
+                  Text('📌 ', style: TextStyle(fontSize: 18)),
+                  Text(
+                    'Notice Board',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1E293B),
+                    ),
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () => Get.toNamed('/notices'),
+                child: const Text(
+                  'View All  ➔',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (controller.notices.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Center(
+                child: Text(
+                  '📭 No active announcements',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontWeight: FontWeight.w600),
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 100,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: controller.notices.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final notice = controller.notices[i];
+                  return Container(
+                    width: 220,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFF1F5F9)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.02),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text('📢', style: TextStyle(fontSize: 18)),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                notice['title'] ?? '',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                AppHelpers.timeAgo(notice['created_at']?.toString()),
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ========== QUICK SERVICES ==========
   Widget _buildQuickServices() {
     final services = [
-      _QuickAction(Icons.people_rounded, 'Visitors', const Color(0xFF6366F1), () => Get.toNamed('/visitors')),
-      _QuickAction(Icons.cleaning_services_rounded, 'Domestic', const Color(0xFF10B981), () => Get.toNamed('/staff')),
-      _QuickAction(Icons.build_rounded, 'Maintenance', const Color(0xFFF59E0B), () => Get.toNamed('/bills')),
-      _QuickAction(Icons.local_parking_rounded, 'Parking', const Color(0xFF8B5CF6), () => Get.toNamed('/parking')),
-      _QuickAction(Icons.warning_rounded, 'SOS', const Color(0xFFEF4444), () => Get.toNamed('/emergency')),
+      _EmojiAction('👥', 'Visitors', const Color(0xFFD1FAE5), () => Get.toNamed('/visitors')),
+      _EmojiAction('🧹', 'Domestic', const Color(0xFFD1FAE5), () => Get.toNamed('/staff')),
+      _EmojiAction('🛠️', 'Maintenance', const Color(0xFFFEF3C7), () => Get.toNamed('/bills')),
+      _EmojiAction('🚘', 'Parking', const Color(0xFFEDE9FE), () => Get.toNamed('/parking')),
+      _EmojiAction('🆘', 'SOS', const Color(0xFFFEE2E2), () => Get.toNamed('/emergency')),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text('Quick Services', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.3)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: const [
+              Text('⚡ ', style: TextStyle(fontSize: 18)),
+              Text(
+                'Quick Services',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         SizedBox(
-          height: 90,
+          height: 95,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             itemCount: services.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (_, i) {
               final s = services[i];
-              final isSOS = s.label == 'SOS';
               return GestureDetector(
                 onTap: s.onTap,
                 child: Container(
                   width: 80,
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
-                    boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 10, offset: Offset(0, 3))],
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.02),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: s.bgColor,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(s.emoji, style: const TextStyle(fontSize: 20)),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        s.label,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF334155),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ========== ALL SERVICES ==========
+  Widget _buildQuickActionsGrid() {
+    final actions = [
+      _EmojiAction('💵', 'Pay Bills', const Color(0xFFDCFCE7), () => Get.toNamed('/bills')),
+      _EmojiAction('💬', 'Community', const Color(0xFFDBEAFE), () => Get.toNamed('/chat')),
+      _EmojiAction('📢', 'Notices', const Color(0xFFFEF3C7), () => Get.toNamed('/notices')),
+      _EmojiAction('⚠️', 'Complaints', const Color(0xFFFFEDD5), () => Get.toNamed('/complaints')),
+      _EmojiAction('🛒', 'Marketplace', const Color(0xFFCCFBF1), () => Get.toNamed('/classifieds')),
+      _EmojiAction('🎉', 'Events', const Color(0xFFFCE7F3), () => Get.toNamed('/events')),
+      _EmojiAction('📦', 'Parcels', const Color(0xFFE0F2FE), () => Get.toNamed('/packages')),
+      _EmojiAction('🧹', 'Staff', const Color(0xFFF1F5F9), () => Get.toNamed('/staff')),
+      _EmojiAction('🐶', 'Pets', const Color(0xFFFAE8FF), () => Get.toNamed('/pets')),
+      _EmojiAction('🔧', 'Services', const Color(0xFFD1FAE5), () => Get.toNamed('/services')),
+      _EmojiAction('🚙', 'Carpool', const Color(0xFFE0F2FE), () => Get.toNamed('/carpool')),
+      _EmojiAction('🎯 ', 'Facilities', const Color(0xFFEDE9FE), () => Get.toNamed('/facilities')),
+      _EmojiAction('🤝', 'Committee', const Color(0xFFDBEAFE), () => Get.toNamed('/committee')),
+      _EmojiAction('📈', 'Accounts', const Color(0xFFE6FFFA), () => Get.toNamed('/expenses')),
+      // ✅ FIXED: Move In/out now navigates directly to CreateMoveRequestScreen
+      _EmojiAction('👤', 'Move In/out', const Color(0xFFDBEAFE), () => Get.to(() => const CreateMoveRequestScreen())),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Text('✨ ', style: TextStyle(fontSize: 18)),
+              Text(
+                'Explore All Features',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.1,
+            ),
+            itemCount: actions.length,
+            itemBuilder: (_, i) {
+              final a = actions[i];
+              return GestureDetector(
+                onTap: a.onTap,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.02),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -349,258 +761,42 @@ class _ResidentHomeState extends State<ResidentHome> with SingleTickerProviderSt
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: isSOS ? const Color(0xFFFEE2E2) : AppColors.primary.withOpacity(0.08),
+                          color: a.bgColor,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(s.icon, color: isSOS ? const Color(0xFFEF4444) : AppColors.primary, size: 22),
+                        child: Text(a.emoji, style: const TextStyle(fontSize: 22)),
                       ),
-                      const SizedBox(height: 6),
-                      Text(s.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isSOS ? const Color(0xFFEF4444) : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildQuickActionsGrid() {
-    final actions = [
-      _QuickAction(Icons.payment_rounded, 'Pay Bills', const Color(0xFF10B981), () => Get.toNamed('/bills')),
-      _QuickAction(Icons.chat_rounded, 'Community', const Color(0xFF3B82F6), () => Get.toNamed('/chat')),
-      _QuickAction(Icons.campaign_rounded, 'Notices', const Color(0xFFF59E0B), () => Get.toNamed('/notices')),
-      _QuickAction(Icons.report_problem_rounded, 'Complaints', const Color(0xFFF97316), () => Get.toNamed('/complaints')),
-      _QuickAction(Icons.store_rounded, 'Marketplace', const Color(0xFF14B8A6), () => Get.toNamed('/classifieds')),
-      _QuickAction(Icons.event_rounded, 'Events', const Color(0xFFEC4899), () => Get.toNamed('/events')),
-      _QuickAction(Icons.inventory_2_rounded, 'Packages', const Color(0xFF0EA5E9), () => Get.toNamed('/packages')),
-      _QuickAction(Icons.badge_rounded, 'Staff', const Color(0xFF64748B), () => Get.toNamed('/staff')),
-      _QuickAction(Icons.pets_rounded, 'Pets', const Color(0xFFD946EF), () => Get.toNamed('/pets')),
-      _QuickAction(Icons.handyman_rounded, 'Services', const Color(0xFF059669), () => Get.toNamed('/services')),
-      _QuickAction(Icons.directions_car_rounded, 'Carpool', const Color(0xFF0284C7), () => Get.toNamed('/carpool')),
-      _QuickAction(Icons.fitness_center_rounded, 'Facilities', const Color(0xFF7C3AED), () => Get.toNamed('/facilities')),
-      _QuickAction(Icons.groups_rounded, 'Committee', const Color(0xFF2563EB), () => Get.toNamed('/committee')),
-      _QuickAction(Icons.account_balance_rounded, 'Accounting', const Color(0xFF0D9488), () => Get.toNamed('/expenses')),
-      _QuickAction(Icons.moving_rounded, 'Move In/Out', const Color(0xFFDB2777), () => Get.toNamed('/move')),
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('All Services', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.3)),
-          const SizedBox(height: 8),
-          GridView.builder(
-            shrinkWrap: true,
-            padding: EdgeInsets.zero,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 0.95,
-            ),
-            itemCount: actions.length,
-            itemBuilder: (_, i) {
-              final a = actions[i];
-              final isSOS = a.label == 'SOS';
-              final color = isSOS ? const Color(0xFFEF4444) : AppColors.primary;
-              return GestureDetector(
-                onTap: a.onTap,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
-                    boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 8, offset: Offset(0, 2))],
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: isSOS ? const Color(0xFFFEE2E2) : AppColors.primary.withOpacity(0.08), shape: BoxShape.circle),
-                        child: Icon(a.icon, color: color, size: 24),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(a.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isSOS ? color : AppColors.textPrimary), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNoticesSection(HomeController controller) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Recent Notices', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.3)),
-              GestureDetector(
-                onTap: () => Get.toNamed('/notices'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.06), borderRadius: BorderRadius.circular(20)),
-                  child: const Text('View All', style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (controller.notices.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _emptyCard(icon: Icons.campaign_outlined, message: 'No recent notices'),
-          )
-        else
-          SizedBox(
-            height: 110,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: controller.notices.length > 5 ? 5 : controller.notices.length,
-              itemBuilder: (_, i) {
-                final notice = controller.notices[i];
-                return Container(
-                  width: 260,
-                  margin: const EdgeInsets.only(right: 12),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 16, offset: Offset(0, 4))]),
-                  child: Row(
-                    children: [
-                      Container(width: 4, height: 60, decoration: BoxDecoration(color: AppColors.info, borderRadius: const BorderRadius.only(topLeft: Radius.circular(14), bottomLeft: Radius.circular(14)))),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(notice['title'] ?? '', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary), maxLines: 2, overflow: TextOverflow.ellipsis),
-                              const SizedBox(height: 6),
-                              Text(AppHelpers.timeAgo(notice['created_at']?.toString()), style: const TextStyle(fontSize: 12, color: AppColors.textHint)),
-                            ],
-                          ),
+                      const SizedBox(height: 8),
+                      Text(
+                        a.label,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1E293B),
                         ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
-      ],
-    );
-  }
-
-  Widget _buildPendingVisitorsSection(HomeController controller) {
-    if (controller.pendingVisitors.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text('Pending Approvals', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.3)),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
-                child: Text('${controller.pendingVisitors.length}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.warning)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ...controller.pendingVisitors.take(3).map((visitor) => _pendingVisitorCard(visitor, controller)),
-        ],
-      ),
-    );
-  }
-
-  Widget _pendingVisitorCard(VisitorModel visitor, HomeController controller) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border(left: BorderSide(width: 4, color: AppColors.warning)),
-        boxShadow: const [BoxShadow(color: Color(0x08000000), blurRadius: 16, offset: Offset(0, 4))],
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          radius: 22,
-          backgroundColor: AppColors.pendingBg,
-          child: Text(visitor.name.isNotEmpty ? visitor.name[0].toUpperCase() : 'V', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.pendingText, fontSize: 16)),
-        ),
-        title: Text(visitor.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(visitor.purpose ?? visitor.visitorTypeDisplay, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: () => _rejectVisitor(visitor, controller),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: AppColors.error.withOpacity(0.1), shape: BoxShape.circle, border: Border.all(color: AppColors.error.withOpacity(0.2))),
-                child: const Icon(Icons.close, color: AppColors.error, size: 18),
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: () => _approveVisitor(visitor, controller),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: AppColors.success.withOpacity(0.1), shape: BoxShape.circle, border: Border.all(color: AppColors.success.withOpacity(0.2))),
-                child: const Icon(Icons.check, color: AppColors.success, size: 18),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _emptyCard({required IconData icon, required String message}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(28),
-      decoration: AppTheme.cardDecoration,
-      child: Column(
-        children: [
-          Icon(icon, size: 36, color: AppColors.textHint),
-          const SizedBox(height: 10),
-          Text(message, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
         ],
       ),
     );
   }
 }
 
-// ============ QUICK ACTION CLASS ============
-class _QuickAction {
-  final IconData icon;
+// ============ EMOJI ACTION CLASS ============
+class _EmojiAction {
+  final String emoji;
   final String label;
-  final Color? color;
+  final Color bgColor;
   final VoidCallback onTap;
-  const _QuickAction(this.icon, this.label, this.color, this.onTap);
+  const _EmojiAction(this.emoji, this.label, this.bgColor, this.onTap);
 }
 
 // ============ DRAGGABLE LOCK BUTTON ============
@@ -661,14 +857,47 @@ class _DraggableLockButtonState extends State<_DraggableLockButton> with SingleT
             return Transform.scale(
               scale: _scaleAnim.value,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(color: const Color(0xFF1B2838), borderRadius: BorderRadius.circular(14), boxShadow: [BoxShadow(color: const Color(0xFF1B2838).withOpacity(0.4 + pulse), blurRadius: 16, offset: const Offset(0, 4))]),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withOpacity(0.4 + pulse),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(width: 28, height: 28, child: CustomPaint(painter: _DoorPainter(angle: sin(widget.animController.value * pi * 2) * 0.1, lightColor: Colors.white, frameColor: Colors.white70, doorColor: Colors.white.withOpacity(0.3)))),
-                    const SizedBox(width: 6),
-                    const Text('Smart\nLock', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2, letterSpacing: 0.3)),
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Icon(
+                          Icons.meeting_room,
+                          color: Colors.white.withOpacity(0.3),
+                          size: 32,
+                        ),
+                        Icon(
+                          Icons.lock,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Smart\nLock',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        height: 1.2,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -680,6 +909,7 @@ class _DraggableLockButtonState extends State<_DraggableLockButton> with SingleT
   }
 }
 
+// ============ CUSTOM PAINTERS & CLIPPERS ============
 class _DoorPainter extends CustomPainter {
   final double angle;
   final Color? lightColor, frameColor, doorColor;
@@ -687,55 +917,107 @@ class _DoorPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final dColor = doorColor ?? const Color(0xFF00875A).withOpacity(0.25);
-    final fColor = frameColor ?? const Color(0xFF006644);
-    final handleColor = const Color(0xFFFFD700);
-    final framePaint = Paint()..color = fColor..style = PaintingStyle.stroke..strokeWidth = 2.5..strokeCap = StrokeCap.round;
-    final frameRect = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.15, h * 0.08, w * 0.7, h * 0.84), const Radius.circular(4));
-    canvas.drawRRect(frameRect, framePaint);
+    final paint = Paint()
+      ..color = frameColor ?? Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    canvas.drawRect(rect, paint);
+
+    final doorPaint = Paint()
+      ..color = doorColor ?? Colors.white.withOpacity(0.5)
+      ..style = PaintingStyle.fill;
+
     canvas.save();
-    canvas.translate(w * 0.15, 0);
-    final doorWidth = w * 0.7;
-    final perspectiveWidth = doorWidth * (1 - angle.abs() * 2);
-    final doorPaint = Paint()..color = dColor;
-    final doorRect = RRect.fromRectAndRadius(Rect.fromLTWH(0, h * 0.1, perspectiveWidth, h * 0.8), const Radius.circular(3));
-    canvas.drawRRect(doorRect, doorPaint);
-    final panelPaint = Paint()..color = fColor.withOpacity(0.3)..style = PaintingStyle.stroke..strokeWidth = 1;
-    canvas.drawLine(Offset(perspectiveWidth * 0.15, h * 0.2), Offset(perspectiveWidth * 0.15, h * 0.8), panelPaint);
-    canvas.drawLine(Offset(perspectiveWidth * 0.85, h * 0.2), Offset(perspectiveWidth * 0.85, h * 0.8), panelPaint);
-    final handlePaint = Paint()..color = handleColor.withOpacity(0.6);
-    canvas.drawCircle(Offset(perspectiveWidth * 0.78, h * 0.52), 3, handlePaint);
+    canvas.translate(0, 0);
+    canvas.drawRect(Rect.fromLTWH(2, 2, size.width - 4, size.height - 4), doorPaint);
     canvas.restore();
-    if (angle > 0.02) {
-      final lColor = lightColor ?? const Color(0xFFFFE066);
-      final lightPaint = Paint()..color = lColor.withOpacity(angle * 1.5);
-      canvas.drawRect(Rect.fromLTWH(w * 0.15, h * 0.12, perspectiveWidth * 0.15, h * 0.76), lightPaint);
-    }
-    final archPaint = Paint()..color = fColor.withOpacity(0.3)..style = PaintingStyle.stroke..strokeWidth = 2;
-    canvas.drawArc(Rect.fromLTWH(w * 0.15, h * 0.0, w * 0.7, h * 0.2), pi, pi, false, archPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _DoorPainter old) => old.angle != angle;
+  bool shouldRepaint(covariant _DoorPainter oldDelegate) => true;
 }
 
 class _WaveClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
-    final path = Path();
-    path.lineTo(0, size.height - 25);
-    final cp1 = Offset(size.width * 0.25, size.height);
-    final cp2 = Offset(size.width * 0.75, size.height - 35);
-    final end = Offset(size.width, size.height - 12);
-    path.cubicTo(cp1.dx, cp1.dy, cp2.dx, cp2.dy, end.dx, end.dy);
+    var path = Path();
+    path.lineTo(0, size.height - 20);
+    var firstControlPoint = Offset(size.width / 4, size.height);
+    var firstEndPoint = Offset(size.width / 2, size.height - 15);
+    path.quadraticBezierTo(
+        firstControlPoint.dx, firstControlPoint.dy, firstEndPoint.dx, firstEndPoint.dy);
+
+    var secondControlPoint = Offset(size.width - (size.width / 4), size.height - 30);
+    var secondEndPoint = Offset(size.width, size.height - 10);
+    path.quadraticBezierTo(
+        secondControlPoint.dx, secondControlPoint.dy, secondEndPoint.dx, secondEndPoint.dy);
+
     path.lineTo(size.width, 0);
     path.close();
     return path;
   }
 
   @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+  bool shouldReclip(CustomClipper<Path> oldClipper) => false;
+}
+
+class _TimeTheme {
+  final List<Color> gradientColors;
+  final Color iconColor;
+
+  _TimeTheme({required this.gradientColors, required this.iconColor});
+
+  factory _TimeTheme.forHour(int hour) {
+    if (hour >= 5 && hour < 12) {
+      return _TimeTheme(
+        gradientColors: [const Color(0xFF1E3A8A), const Color(0xFF3B82F6)],
+        iconColor: const Color(0xFFFDE047),
+      );
+    } else if (hour >= 12 && hour < 17) {
+      return _TimeTheme(
+        gradientColors: [const Color(0xFF0284C7), const Color(0xFF38BDF8)],
+        iconColor: const Color(0xFFFACC15),
+      );
+    } else if (hour >= 17 && hour < 20) {
+      return _TimeTheme(
+        gradientColors: [const Color(0xFF312E81), const Color(0xFFC026D3)],
+        iconColor: const Color(0xFFFB923C),
+      );
+    } else {
+      return _TimeTheme(
+        gradientColors: [const Color(0xFF090D16), const Color(0xFF1E1B4B)],
+        iconColor: const Color(0xFFE2E8F0),
+      );
+    }
+  }
+
+  factory _TimeTheme.forAtmosphere(String type, int hour) {
+    return _TimeTheme.forHour(hour);
+  }
+}
+
+class _SkyPainter extends CustomPainter {
+  final _TimeTheme timeTheme;
+  final double progress;
+
+  _SkyPainter({required this.timeTheme, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withOpacity(0.05)
+      ..style = PaintingStyle.fill;
+
+    for (int i = 0; i < 5; i++) {
+      double x = (size.width / 5) * i + (progress * 20);
+      canvas.drawCircle(Offset(x % size.width, size.height * 0.3), 2, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SkyPainter oldDelegate) => true;
 }
 
 class _SkylinePainter extends CustomPainter {
@@ -744,344 +1026,188 @@ class _SkylinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final path = Path();
-    final w = size.width;
-    final h = size.height;
-    path.moveTo(0, h);
-    final buildings = [
-      [0.0, 0.55], [0.04, 0.55], [0.04, 0.7], [0.07, 0.7], [0.07, 0.4],
-      [0.10, 0.4], [0.10, 0.65], [0.14, 0.65], [0.14, 0.45], [0.17, 0.45],
-      [0.17, 0.6], [0.20, 0.6], [0.20, 0.3], [0.22, 0.3], [0.22, 0.25],
-      [0.24, 0.25], [0.24, 0.5], [0.28, 0.5], [0.28, 0.35], [0.31, 0.35],
-      [0.31, 0.6], [0.34, 0.6], [0.34, 0.45], [0.37, 0.45], [0.37, 0.55],
-      [0.40, 0.55], [0.40, 0.2], [0.42, 0.2], [0.42, 0.15], [0.44, 0.15], [0.44, 0.2], [0.46, 0.2], [0.46, 0.5],
-      [0.49, 0.5], [0.49, 0.35], [0.52, 0.35], [0.52, 0.55], [0.55, 0.55], [0.55, 0.3], [0.58, 0.3], [0.58, 0.5],
-      [0.61, 0.5], [0.61, 0.4], [0.64, 0.4], [0.64, 0.25], [0.67, 0.25], [0.67, 0.5], [0.70, 0.5], [0.70, 0.6],
-      [0.73, 0.6], [0.73, 0.35], [0.76, 0.35], [0.76, 0.45], [0.79, 0.45], [0.79, 0.55], [0.82, 0.55], [0.82, 0.3],
-      [0.84, 0.3], [0.84, 0.2], [0.86, 0.2], [0.86, 0.5], [0.89, 0.5], [0.89, 0.6], [0.92, 0.6], [0.92, 0.4],
-      [0.95, 0.4], [0.95, 0.55], [1.0, 0.55],
-    ];
-    path.lineTo(0, h * buildings[0][1]);
-    for (final b in buildings) { path.lineTo(w * b[0], h * b[1]); }
-    path.lineTo(w, h);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    Path path = Path();
+    path.moveTo(0, size.height);
+    path.lineTo(0, size.height - 15);
+    path.lineTo(20, size.height - 15);
+    path.lineTo(20, size.height - 30);
+    path.lineTo(40, size.height - 30);
+    path.lineTo(40, size.height - 10);
+    path.lineTo(size.width, size.height - 10);
+    path.lineTo(size.width, size.height);
     path.close();
+
     canvas.drawPath(path, paint);
-    if (color.opacity > 0.1) {
-      final windowPaint = Paint()..color = const Color(0x40FFE066);
-      final rng = Random(42);
-      for (int i = 0; i < 25; i++) {
-        final bx = rng.nextDouble() * w;
-        final by = h * (0.3 + rng.nextDouble() * 0.5);
-        if (by < h * 0.7) { canvas.drawRect(Rect.fromLTWH(bx, by, 2, 2.5), windowPaint); }
-      }
-    }
   }
 
   @override
-  bool shouldRepaint(covariant _SkylinePainter old) => old.color != color;
+  bool shouldRepaint(covariant _SkylinePainter oldDelegate) => false;
 }
 
-class _TimeTheme {
-  final List<Color> gradientColors;
-  final IconData icon;
-  final Color iconColor;
-  final String period;
-  const _TimeTheme({required this.gradientColors, required this.icon, required this.iconColor, required this.period});
+// ----- Top Skyline Painter (apartment buildings with windows) -----
+class _TopSkylinePainter extends CustomPainter {
+  final Color color;
 
-  factory _TimeTheme.forHour(int hour) {
-    if (hour >= 5 && hour < 12) {
-      return const _TimeTheme(gradientColors: [Color(0xFF4A90D9), Color(0xFF74B9FF), Color(0xFFa8d8ff)], icon: Icons.wb_sunny_rounded, iconColor: Color(0xFFFFD93D), period: 'morning');
-    } else if (hour >= 12 && hour < 17) {
-      return const _TimeTheme(gradientColors: [Color(0xFFFF8C42), Color(0xFFFFAB76), Color(0xFFFFD4A8)], icon: Icons.wb_sunny_rounded, iconColor: Color(0xFFFFE066), period: 'afternoon');
-    } else if (hour >= 17 && hour < 20) {
-      return const _TimeTheme(gradientColors: [Color(0xFF2D3561), Color(0xFF8B5CF6), Color(0xFFE17055)], icon: Icons.wb_twilight_rounded, iconColor: Color(0xFFFFB088), period: 'evening');
-    } else {
-      return const _TimeTheme(gradientColors: [Color(0xFF0F0C29), Color(0xFF1B1464), Color(0xFF1B2838)], icon: Icons.nightlight_round, iconColor: Color(0xFFE8E0D0), period: 'night');
-    }
-  }
-
-  factory _TimeTheme.forAtmosphere(String type, int hour) {
-    switch (type) {
-      case 'rain': return const _TimeTheme(gradientColors: [Color(0xFF2C3E50), Color(0xFF4A6572), Color(0xFF7B8D9E)], icon: Icons.water_drop_rounded, iconColor: Color(0xFF74B9FF), period: 'rain');
-      case 'heat_wave': return const _TimeTheme(gradientColors: [Color(0xFFFF4500), Color(0xFFFF6B35), Color(0xFFFF8C42)], icon: Icons.local_fire_department_rounded, iconColor: Color(0xFFFFE066), period: 'heat_wave');
-      case 'snow': return const _TimeTheme(gradientColors: [Color(0xFF667eea), Color(0xFF8FA8D8), Color(0xFFCFD9DF)], icon: Icons.ac_unit_rounded, iconColor: Colors.white, period: 'snow');
-      case 'party': case 'festival': return const _TimeTheme(gradientColors: [Color(0xFF6C3483), Color(0xFFAF7AC5), Color(0xFFF39C12)], icon: Icons.celebration_rounded, iconColor: Color(0xFFFFE066), period: 'party');
-      case 'diwali': return const _TimeTheme(gradientColors: [Color(0xFF1A0530), Color(0xFF3D1560), Color(0xFFFF8C00)], icon: Icons.auto_awesome_rounded, iconColor: Color(0xFFFFD700), period: 'diwali');
-      case 'holi': return const _TimeTheme(gradientColors: [Color(0xFFFF6B6B), Color(0xFFFF9FF3), Color(0xFF48DBFB)], icon: Icons.palette_rounded, iconColor: Colors.white, period: 'holi');
-      case 'christmas': return const _TimeTheme(gradientColors: [Color(0xFF1B4332), Color(0xFF2D6A4F), Color(0xFFC62828)], icon: Icons.park_rounded, iconColor: Color(0xFFFFD700), period: 'christmas');
-      case 'newyear': return const _TimeTheme(gradientColors: [Color(0xFF0D0221), Color(0xFF1B0A3C), Color(0xFF6C3483)], icon: Icons.auto_awesome_rounded, iconColor: Color(0xFFFFD700), period: 'newyear');
-      case 'independence_day': return const _TimeTheme(gradientColors: [Color(0xFFFF9933), Color(0xFFFFFFFF), Color(0xFF138808)], icon: Icons.flag_rounded, iconColor: Color(0xFF000080), period: 'independence_day');
-      case 'eid': return const _TimeTheme(gradientColors: [Color(0xFF0D1B2A), Color(0xFF1B3A4B), Color(0xFF065A60)], icon: Icons.nightlight_round, iconColor: Color(0xFFFFD700), period: 'eid');
-      default: return _TimeTheme.forHour(hour);
-    }
-  }
-}
-
-class _SkyPainter extends CustomPainter {
-  final _TimeTheme timeTheme;
-  final double progress;
-  static final _rng = Random(42);
-  static final _rainDrops = List.generate(60, (_) => [_rng.nextDouble(), _rng.nextDouble(), _rng.nextDouble() * 0.5 + 0.5]);
-  static final _snowFlakes = List.generate(40, (_) => [_rng.nextDouble(), _rng.nextDouble(), _rng.nextDouble() * 2 + 1]);
-  static final _confetti = List.generate(30, (_) => [_rng.nextDouble(), _rng.nextDouble(), _rng.nextInt(6).toDouble()]);
-  static final _stars = List.generate(25, (_) => [_rng.nextDouble(), _rng.nextDouble(), _rng.nextDouble() * 1.5 + 0.5]);
-  static final _fireworks = List.generate(15, (_) => [_rng.nextDouble(), _rng.nextDouble()]);
-  static const _confettiColors = [Color(0xFFFF6B6B), Color(0xFFFFD93D), Color(0xFF6BCB77), Color(0xFF4D96FF), Color(0xFFFF9FF3), Color(0xFFFF8C42)];
-
-  _SkyPainter({required this.timeTheme, required this.progress});
+  _TopSkylinePainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = timeTheme.period;
-    if (p == 'morning') _paintMorning(canvas, size);
-    else if (p == 'afternoon') _paintAfternoon(canvas, size);
-    else if (p == 'evening') _paintEvening(canvas, size);
-    else if (p == 'night') _paintNight(canvas, size);
-    else if (p == 'rain') _paintRain(canvas, size);
-    else if (p == 'heat_wave') _paintHeatWave(canvas, size);
-    else if (p == 'snow') _paintSnow(canvas, size);
-    else if (p == 'party') _paintParty(canvas, size);
-    else if (p == 'diwali') _paintDiwali(canvas, size);
-    else if (p == 'holi') _paintHoli(canvas, size);
-    else if (p == 'christmas') _paintChristmas(canvas, size);
-    else if (p == 'newyear') _paintNewYear(canvas, size);
-    else if (p == 'independence_day') _paintIndependenceDay(canvas, size);
-    else if (p == 'eid') _paintEid(canvas, size);
-    else _paintMorning(canvas, size);
-  }
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
 
-  void _paintMorning(Canvas canvas, Size size) {
-    _drawBird(canvas, Offset(size.width * _loop(0, 0.7, progress, 0), size.height * 0.25), 6);
-    _drawBird(canvas, Offset(size.width * _loop(0, 0.7, progress, 0.2), size.height * 0.35), 5);
-    _drawBird(canvas, Offset(size.width * _loop(0, 0.7, progress, 0.5), size.height * 0.18), 4);
-  }
+    // Explicitly typed as List<List<double>>
+    final List<List<double>> buildings = [
+      [0.02, 0.07, 0.55, 1.0],
+      [0.10, 0.06, 0.75, 0.0],
+      [0.17, 0.08, 0.40, 1.0],
+      [0.26, 0.07, 0.85, 1.0],
+      [0.34, 0.05, 0.60, 0.0],
+      [0.40, 0.09, 0.50, 1.0],
+      [0.50, 0.07, 0.90, 1.0],
+      [0.58, 0.06, 0.65, 0.0],
+      [0.65, 0.08, 0.45, 1.0],
+      [0.74, 0.07, 0.80, 1.0],
+      [0.82, 0.05, 0.55, 0.0],
+      [0.88, 0.08, 0.70, 1.0],
+      [0.95, 0.04, 0.85, 0.0],
+    ];
 
-  void _paintAfternoon(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white.withOpacity(0.04)..strokeWidth = 1;
-    for (int i = 0; i < 5; i++) {
-      final y = size.height * (0.35 + i * 0.1);
-      final wave = sin(progress * pi * 2 + i * 1.2) * 10;
-      canvas.drawLine(Offset(20 + wave, y), Offset(size.width - 70 + wave, y), paint);
-    }
-  }
+    for (var b in buildings) {
+      double x = b[0] * size.width;
+      double w = b[1] * size.width;
+      double h = b[2] * size.height;
+      double y = size.height - h;
+      bool hasRoof = b[3] == 1.0;
 
-  void _paintEvening(Canvas canvas, Size size) {
-    for (int i = 0; i < 8; i++) {
-      final twinkle = 0.15 + sin(progress * pi * 2 + i * 1.3) * 0.12;
-      canvas.drawCircle(Offset(_stars[i % _stars.length][0] * size.width * 0.75, _stars[i % _stars.length][1] * size.height), _stars[i % _stars.length][2], Paint()..color = Colors.white.withOpacity(twinkle.clamp(0.05, 0.35)));
-    }
-  }
+      // Main building body
+      Paint buildingPaint = Paint()
+        ..color = color.withOpacity(0.8)
+        ..style = PaintingStyle.fill;
+      canvas.drawRect(Rect.fromLTWH(x, y, w, h), buildingPaint);
 
-  void _paintNight(Canvas canvas, Size size) {
-    for (int i = 0; i < _stars.length; i++) {
-      final twinkle = sin(progress * pi * 2 + i * 0.7);
-      final o = (0.12 + twinkle * 0.15).clamp(0.03, 0.4);
-      canvas.drawCircle(Offset(_stars[i][0] * size.width, _stars[i][1] * size.height), _stars[i][2], Paint()..color = Colors.white.withOpacity(o));
-    }
-    if (progress > 0.7 && progress < 0.85) {
-      final t = (progress - 0.7) / 0.15;
-      canvas.drawLine(Offset(size.width * 0.3 + t * 60, size.height * 0.1 + t * 30), Offset(size.width * 0.3 + t * 60 + 18, size.height * 0.1 + t * 30 + 9), Paint()..color = Colors.white.withOpacity(0.4 * (1 - t))..strokeWidth = 1.5..strokeCap = StrokeCap.round);
-    }
-  }
+      // Building outline
+      Paint outlinePaint = Paint()
+        ..color = color.withOpacity(0.3)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.5;
+      canvas.drawRect(Rect.fromLTWH(x, y, w, h), outlinePaint);
 
-  void _paintRain(Canvas canvas, Size size) {
-    _drawCloud(canvas, Offset(size.width * 0.2, size.height * 0.1), 35, 0.15);
-    _drawCloud(canvas, Offset(size.width * 0.5, size.height * 0.05), 40, 0.12);
-    _drawCloud(canvas, Offset(size.width * 0.8, size.height * 0.12), 32, 0.14);
-    final dropPaint = Paint()..color = Colors.white.withOpacity(0.3)..strokeWidth = 1.5..strokeCap = StrokeCap.round;
-    for (final d in _rainDrops) {
-      final x = d[0] * size.width;
-      final baseY = ((d[1] + progress * d[2] * 2) % 1.2) * size.height;
-      final len = 8.0 + d[2] * 8;
-      canvas.drawLine(Offset(x, baseY), Offset(x - 2, baseY + len), dropPaint);
-    }
-    final splashPaint = Paint()..color = Colors.white.withOpacity(0.1);
-    for (int i = 0; i < 8; i++) {
-      final sx = _rainDrops[i][0] * size.width;
-      final splashPhase = (progress * 3 + i * 0.3) % 1.0;
-      if (splashPhase < 0.3) {
-        canvas.drawCircle(Offset(sx, size.height * 0.85), splashPhase * 8, splashPaint);
-      }
-    }
-  }
+      // Windows
+      Paint windowPaint = Paint()
+        ..color = Colors.white.withOpacity(0.25)
+        ..style = PaintingStyle.fill;
 
-  void _paintHeatWave(Canvas canvas, Size size) {
-    _drawSunGlow(canvas, Offset(size.width * 0.75, size.height * 0.2), 50, const Color(0x40FF6B35));
-    _drawSunGlow(canvas, Offset(size.width * 0.75, size.height * 0.2), 30, const Color(0x50FFE066));
-    final wavePaint = Paint()..color = Colors.white.withOpacity(0.06)..strokeWidth = 2..style = PaintingStyle.stroke;
-    for (int i = 0; i < 6; i++) {
-      final path = Path();
-      final y = size.height * (0.3 + i * 0.1);
-      path.moveTo(0, y);
-      for (double x = 0; x <= size.width; x += 10) {
-        final wave = sin((x / 40) + progress * pi * 2 + i) * 4;
-        path.lineTo(x, y + wave);
-      }
-      canvas.drawPath(path, wavePaint);
-    }
-    for (int i = 0; i < 12; i++) {
-      final x = _rainDrops[i][0] * size.width;
-      final baseY = size.height * (1.0 - ((progress * 0.5 + _rainDrops[i][1]) % 1.0));
-      canvas.drawCircle(Offset(x, baseY), 1.5, Paint()..color = const Color(0x20FFE066));
-    }
-  }
+      int cols = (w / 10).floor().clamp(2, 6);
+      int rows = (h / 12).floor().clamp(3, 8);
+      double windowW = w / (cols + 1.5);
+      double windowH = h / (rows + 1.5);
 
-  void _paintSnow(Canvas canvas, Size size) {
-    final flakePaint = Paint()..color = Colors.white.withOpacity(0.5);
-    for (final f in _snowFlakes) {
-      final x = f[0] * size.width + sin(progress * pi * 2 + f[1] * 10) * 15;
-      final y = ((f[1] + progress * 0.4) % 1.1) * size.height;
-      canvas.drawCircle(Offset(x, y), f[2], flakePaint);
-    }
-  }
-
-  void _paintParty(Canvas canvas, Size size) {
-    for (int i = 0; i < _confetti.length; i++) {
-      final c = _confetti[i];
-      final x = c[0] * size.width + sin(progress * pi * 2 + i) * 20;
-      final y = ((c[1] + progress * 0.6) % 1.2) * size.height;
-      final color = _confettiColors[c[2].toInt() % _confettiColors.length];
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(progress * pi * 2 + i);
-      canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 6, height: 3), Paint()..color = color.withOpacity(0.7));
-      canvas.restore();
-    }
-    for (int i = 0; i < 5; i++) {
-      final phase = (progress * 2 + i * 0.4) % 1.0;
-      if (phase < 0.5) {
-        final cx = _fireworks[i][0] * size.width;
-        final cy = _fireworks[i][1] * size.height * 0.6;
-        _drawSparkle(canvas, Offset(cx, cy), phase * 20, _confettiColors[i % _confettiColors.length].withOpacity(0.3 * (1 - phase * 2)));
-      }
-    }
-  }
-
-  void _paintDiwali(Canvas canvas, Size size) {
-    for (int i = 0; i < 12; i++) {
-      final x = _stars[i % _stars.length][0] * size.width;
-      final y = _stars[i % _stars.length][1] * size.height;
-      final flicker = 0.3 + sin(progress * pi * 4 + i * 0.8) * 0.15;
-      canvas.drawCircle(Offset(x, y), 4, Paint()..color = Color(0xFFFFD700).withOpacity(flicker));
-      canvas.drawCircle(Offset(x, y), 8, Paint()..color = Color(0xFFFFD700).withOpacity(flicker * 0.3));
-    }
-    for (int i = 0; i < 6; i++) {
-      final phase = (progress * 1.5 + i * 0.3) % 1.0;
-      if (phase < 0.6) {
-        final cx = _fireworks[i][0] * size.width;
-        final cy = _fireworks[i][1] * size.height * 0.5;
-        final r = phase * 25;
-        for (int j = 0; j < 8; j++) {
-          final angle = j * pi / 4;
-          final px = cx + cos(angle) * r;
-          final py = cy + sin(angle) * r;
-          canvas.drawCircle(Offset(px, py), 2, Paint()..color = _confettiColors[j % _confettiColors.length].withOpacity(0.5 * (1 - phase / 0.6)));
+      for (int row = 0; row < rows; row++) {
+        for (int col = 0; col < cols; col++) {
+          double wx = x + (col + 0.8) * windowW;
+          double wy = y + (row + 0.8) * windowH;
+          // Random lit windows
+          if ((row + col) % 3 != 0 || row % 2 == 0) {
+            canvas.drawRect(
+              Rect.fromLTWH(wx, wy, windowW * 0.4, windowH * 0.4),
+              windowPaint,
+            );
+          }
         }
       }
-    }
-  }
 
-  void _paintHoli(Canvas canvas, Size size) {
-    for (int i = 0; i < 15; i++) {
-      final x = _confetti[i % _confetti.length][0] * size.width;
-      final y = _confetti[i % _confetti.length][1] * size.height;
-      final phase = (progress * 2 + i * 0.2) % 1.0;
-      final r = 10 + phase * 25;
-      final color = _confettiColors[i % _confettiColors.length];
-      canvas.drawCircle(Offset(x, y), r, Paint()..color = color.withOpacity(0.12 * (1 - phase)));
-    }
-    for (int i = 0; i < 20; i++) {
-      final x = _rainDrops[i % _rainDrops.length][0] * size.width + sin(progress * pi * 2 + i) * 10;
-      final y = ((i / 20 + progress * 0.3) % 1.0) * size.height;
-      canvas.drawCircle(Offset(x, y), 2.5, Paint()..color = _confettiColors[i % _confettiColors.length].withOpacity(0.35));
-    }
-  }
-
-  void _paintChristmas(Canvas canvas, Size size) {
-    _paintSnow(canvas, size);
-    _drawSparkle(canvas, Offset(size.width * 0.5, size.height * 0.15), 15, const Color(0x60FFD700));
-    for (int i = 0; i < 8; i++) {
-      final x = (i + 0.5) / 8 * size.width;
-      final flicker = 0.4 + sin(progress * pi * 3 + i * 0.9) * 0.2;
-      final color = i % 2 == 0 ? const Color(0xFFC62828) : const Color(0xFF2E7D32);
-      canvas.drawCircle(Offset(x, size.height * 0.08), 4, Paint()..color = color.withOpacity(flicker));
-    }
-  }
-
-  void _paintNewYear(Canvas canvas, Size size) {
-    _paintNight(canvas, size);
-    for (int i = 0; i < 8; i++) {
-      final phase = (progress * 2 + i * 0.25) % 1.0;
-      if (phase < 0.7) {
-        final cx = _fireworks[i % _fireworks.length][0] * size.width;
-        final cy = _fireworks[i % _fireworks.length][1] * size.height * 0.5 + 10;
-        final r = phase * 30;
-        for (int j = 0; j < 10; j++) {
-          final angle = j * pi / 5;
-          canvas.drawCircle(Offset(cx + cos(angle) * r, cy + sin(angle) * r), 2, Paint()..color = _confettiColors[j % _confettiColors.length].withOpacity(0.6 * (1 - phase / 0.7)));
-        }
+      // Roof / penthouse
+      if (hasRoof) {
+        double roofW = w * 0.45;
+        double roofH = h * 0.12;
+        double roofX = x + (w - roofW) / 2;
+        double roofY = y - roofH + 2;
+        Paint roofPaint = Paint()
+          ..color = color.withOpacity(0.7)
+          ..style = PaintingStyle.fill;
+        canvas.drawRect(Rect.fromLTWH(roofX, roofY, roofW, roofH), roofPaint);
       }
     }
+
+    // Ground line
+    Paint groundPaint = Paint()
+      ..color = color.withOpacity(0.2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+      groundPaint,
+    );
   }
 
-  void _paintIndependenceDay(Canvas canvas, Size size) {
-    const tricolors = [Color(0xFFFF9933), Color(0xFFFFFFFF), Color(0xFF138808)];
-    for (int i = 0; i < 25; i++) {
-      final x = _rainDrops[i % _rainDrops.length][0] * size.width;
-      final y = ((i / 25 + progress * 0.4) % 1.0) * size.height;
-      canvas.drawCircle(Offset(x, y), 2, Paint()..color = tricolors[i % 3].withOpacity(0.35));
-    }
-    canvas.drawCircle(Offset(size.width * 0.5, size.height * 0.35), 18, Paint()..color = const Color(0x20000080));
-    for (int i = 0; i < 12; i++) {
-      final angle = i * pi / 6 + progress * pi * 2;
-      canvas.drawLine(Offset(size.width * 0.5, size.height * 0.35), Offset(size.width * 0.5 + cos(angle) * 16, size.height * 0.35 + sin(angle) * 16), Paint()..color = const Color(0x30000080)..strokeWidth = 1);
-    }
-  }
+  @override
+  bool shouldRepaint(covariant _TopSkylinePainter oldDelegate) => false;
+}
 
-  void _paintEid(Canvas canvas, Size size) {
-    final moonPos = Offset(size.width * 0.8, size.height * 0.2);
-    canvas.drawCircle(moonPos, 24, Paint()..color = const Color(0x20E8E0D0));
-    canvas.drawCircle(moonPos, 16, Paint()..color = const Color(0xCCE8E0D0));
-    canvas.drawCircle(Offset(moonPos.dx - 4, moonPos.dy - 3), 3, Paint()..color = const Color(0x40808080));
-    canvas.drawCircle(Offset(moonPos.dx + 5, moonPos.dy + 4), 2.5, Paint()..color = const Color(0x35808080));
-    canvas.drawCircle(Offset(moonPos.dx + 2, moonPos.dy - 6), 2, Paint()..color = const Color(0x30808080));
-    for (int i = 0; i < 15; i++) {
-      final twinkle = sin(progress * pi * 2 + i * 0.9) * 0.15 + 0.2;
-      canvas.drawCircle(Offset(_stars[i % _stars.length][0] * size.width, _stars[i % _stars.length][1] * size.height), _stars[i % _stars.length][2], Paint()..color = const Color(0xFFFFD700).withOpacity(twinkle.clamp(0.05, 0.4)));
-    }
-    for (int i = 0; i < 4; i++) {
-      final x = (i + 0.5) / 4 * size.width;
-      final sway = sin(progress * pi * 2 + i) * 5;
-      canvas.drawCircle(Offset(x + sway, size.height * 0.12), 6, Paint()..color = const Color(0x40FFD700));
-    }
-  }
+// ----- Bird Painter -----
+class _BirdPainter extends CustomPainter {
+  final double progress;
+  final Color color;
 
-  double _loop(double min, double max, double p, double offset) => min + ((p + offset) % 1.0) * (max - min);
-  void _drawSunGlow(Canvas canvas, Offset pos, double r, Color color) {
-    canvas.drawCircle(pos, r, Paint()..color = color);
-    canvas.drawCircle(pos, r * 1.5, Paint()..color = color.withOpacity(color.opacity * 0.5));
-  }
-  void _drawCloud(Canvas canvas, Offset c, double r, double o) {
-    final p = Paint()..color = Colors.white.withOpacity(o);
-    canvas.drawCircle(c, r, p);
-    canvas.drawCircle(Offset(c.dx - r * 0.7, c.dy + 2), r * 0.7, p);
-    canvas.drawCircle(Offset(c.dx + r * 0.7, c.dy + 2), r * 0.65, p);
-    canvas.drawCircle(Offset(c.dx + r * 0.3, c.dy - r * 0.3), r * 0.5, p);
-  }
-  void _drawBird(Canvas canvas, Offset pos, double s) {
-    final p = Paint()..color = Colors.white.withOpacity(0.25)..strokeWidth = 1.2..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
-    canvas.drawLine(pos, Offset(pos.dx - s, pos.dy - s * 0.6), p);
-    canvas.drawLine(pos, Offset(pos.dx + s, pos.dy - s * 0.6), p);
-  }
-  void _drawSparkle(Canvas canvas, Offset pos, double r, Color color) {
-    final p = Paint()..color = color..strokeWidth = 1.5..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 4; i++) {
-      final a = i * pi / 4;
-      canvas.drawLine(Offset(pos.dx + cos(a) * r * 0.3, pos.dy + sin(a) * r * 0.3), Offset(pos.dx + cos(a) * r, pos.dy + sin(a) * r), p);
+  _BirdPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+
+    final birdCount = 4;
+    for (int i = 0; i < birdCount; i++) {
+      double baseX = (size.width / (birdCount + 1)) * (i + 1);
+      double offsetX = (progress * 30) % (size.width + 40) - 20;
+      double x = (baseX + offsetX) % size.width;
+      double y = 20 + i * 12 + 8 * sin(progress * 2 * pi + i * 1.5);
+
+      Path bird = Path();
+      double wingSpan = 8 + i * 2;
+      bird.moveTo(x - wingSpan, y + 4);
+      bird.lineTo(x, y - 4);
+      bird.lineTo(x + wingSpan, y + 4);
+      bird.close();
+
+      canvas.drawPath(bird, paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SkyPainter old) => old.progress != progress || old.timeTheme.period != timeTheme.period;
+  bool shouldRepaint(covariant _BirdPainter oldDelegate) => true;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

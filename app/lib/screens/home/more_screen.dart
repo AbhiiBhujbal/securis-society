@@ -11,199 +11,253 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text(
-          'More',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
-        ),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      backgroundColor: Colors.white,
+      body: Column(
         children: [
-          _buildProfileCard(),
-          const SizedBox(height: 20),
-          _buildMenuSection('Account', [
-            _MenuItem(
-              icon: Icons.person_outline,
-              label: 'My Profile',
-              onTap: () => Get.toNamed('/profile'),
-            ),
-            _MenuItem(
-              icon: Icons.family_restroom,
-              label: 'Family Members',
-              onTap: () => Get.toNamed('/family'),
-            ),
-            _MenuItem(
-              icon: Icons.directions_car_outlined,
-              label: 'My Vehicles',
-              onTap: () => Get.toNamed('/vehicles'),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          _buildMenuSection('Society', [
-            _MenuItem(
-              icon: Icons.campaign_outlined,
-              label: 'Notices & Polls',
-              onTap: () => Get.toNamed('/notices'),
-            ),
-            _MenuItem(
-              icon: Icons.fitness_center_outlined,
-              label: 'Facilities',
-              onTap: () => Get.toNamed('/facilities'),
-            ),
-            _MenuItem(
-              icon: Icons.report_problem_outlined,
-              label: 'Complaints',
-              onTap: () => Get.toNamed('/complaints'),
-            ),
-            _MenuItem(
-              icon: Icons.event_outlined,
-              label: 'Events & Calendar',
-              onTap: () => Get.toNamed('/events'),
-            ),
-            _MenuItem(
-              icon: Icons.groups_outlined,
-              label: 'Committee & Documents',
-              onTap: () => Get.toNamed('/committee'),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          _buildMenuSection('Community', [
-            _MenuItem(
-              icon: Icons.chat_outlined,
-              label: 'Community Chat',
-              onTap: () => Get.toNamed('/chat'),
-            ),
-            _MenuItem(
-              icon: Icons.store_outlined,
-              label: 'Marketplace',
-              onTap: () => Get.toNamed('/classifieds'),
-            ),
-            _MenuItem(
-              icon: Icons.home_repair_service_outlined,
-              label: 'Service Providers',
-              onTap: () => Get.toNamed('/services'),
-            ),
-            _MenuItem(
-              icon: Icons.directions_car_outlined,
-              label: 'Carpool',
-              onTap: () => Get.toNamed('/carpool'),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          _buildMenuSection('Services', [
-            _MenuItem(
-              icon: Icons.cleaning_services_outlined,
-              label: 'Domestic Staff',
-              onTap: () => Get.toNamed('/staff'),
-            ),
-            _MenuItem(
-              icon: Icons.local_parking_outlined,
-              label: 'Parking',
-              onTap: () => Get.toNamed('/parking'),
-            ),
-            _MenuItem(
-              icon: Icons.inventory_2_outlined,
-              label: 'Packages & Couriers',
-              onTap: () => Get.toNamed('/packages'),
-            ),
-            _MenuItem(
-              icon: Icons.pets_outlined,
-              label: 'Pets',
-              onTap: () => Get.toNamed('/pets'),
-            ),
-            _MenuItem(
-              icon: Icons.swap_horiz_outlined,
-              label: 'Move In/Out',
-              onTap: () => Get.toNamed('/move'),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          if (ApiClient.isPrimary && !ApiClient.isTenant)
-            _buildMenuSection('Administration', [
-              _MenuItem(
-                icon: Icons.lock_outlined,
-                label: 'Lock Management',
-                onTap: () => Get.toNamed('/lock-management'),
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              _MenuItem(
-                icon: Icons.link_outlined,
-                label: 'Link Facility Locks',
-                onTap: () => Get.toNamed('/link-lock'),
-              ),
-              _MenuItem(
-                icon: Icons.account_balance_wallet_outlined,
-                label: 'Accounting',
-                onTap: () => Get.toNamed('/expenses'),
-              ),
-              _MenuItem(
-                icon: Icons.menu_book_outlined,
-                label: 'Ledger',
-                onTap: () => Get.toNamed('/ledger'),
-              ),
-              _MenuItem(
-                icon: Icons.precision_manufacturing_outlined,
-                label: 'Assets & AMC',
-                onTap: () => Get.toNamed('/assets'),
-              ),
-              _MenuItem(
-                icon: Icons.description_outlined,
-                label: 'Tenant Management',
-                onTap: () => Get.toNamed('/tenant'),
-              ),
-            ]),
-          if (ApiClient.isPrimary) const SizedBox(height: 16),
-          if (ApiClient.isGuard || ApiClient.isPrimary)
-            _buildMenuSection('Access Control', [
-              _MenuItem(
-                icon: Icons.edit_note_outlined,
-                label: 'Log Manual Access',
-                onTap: () => Get.toNamed('/manual-log'),
-              ),
-            ]),
-          if (ApiClient.isGuard || ApiClient.isPrimary) const SizedBox(height: 16),
-          _buildMenuSection('Safety', [
-            _MenuItem(
-              icon: Icons.emergency_outlined,
-              label: 'Emergency & SOS',
-              onTap: () => Get.toNamed('/emergency'),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          _buildMenuSection('App', [
-            _MenuItem(
-              icon: Icons.settings_outlined,
-              label: 'Settings',
-              onTap: () => Get.toNamed('/settings'),
-            ),
-          ]),
-          const SizedBox(height: 24),
-          _buildLogoutButton(),
-          const SizedBox(height: 16),
-          Center(
-            child: Text(
-              '${AppConstants.appName} v${AppConstants.appVersion}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textHint,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: const [
+                        SizedBox(width: 4),
+                        Text(
+                          'More',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      '📱 Explore all features',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+
+          // ---- Main Content ----
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _buildProfileCard(),
+                const SizedBox(height: 20),
+                _buildMenuSection('👤 Account', [
+                  _MenuItem(
+                    icon: Icons.person_outline,
+                    label: 'My Profile',
+                    onTap: () => Get.toNamed('/profile'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.family_restroom,
+                    label: 'Family Members',
+                    onTap: () => Get.toNamed('/family'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.directions_car_outlined,
+                    label: 'My Vehicles',
+                    onTap: () => Get.toNamed('/vehicles'),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                _buildMenuSection('🏛️ Society', [
+                  _MenuItem(
+                    icon: Icons.campaign_outlined,
+                    label: 'Notices & Polls',
+                    onTap: () => Get.toNamed('/notices'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.fitness_center_outlined,
+                    label: 'Facilities',
+                    onTap: () => Get.toNamed('/facilities'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.report_problem_outlined,
+                    label: 'Complaints',
+                    onTap: () => Get.toNamed('/complaints'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.event_outlined,
+                    label: 'Events & Calendar',
+                    onTap: () => Get.toNamed('/events'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.groups_outlined,
+                    label: 'Committee & Documents',
+                    onTap: () => Get.toNamed('/committee'),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                _buildMenuSection('💬 Community', [
+                  _MenuItem(
+                    icon: Icons.chat_outlined,
+                    label: 'Community Chat',
+                    onTap: () => Get.toNamed('/chat'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.store_outlined,
+                    label: 'Marketplace',
+                    onTap: () => Get.toNamed('/classifieds'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.home_repair_service_outlined,
+                    label: 'Service Providers',
+                    onTap: () => Get.toNamed('/services'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.directions_car_outlined,
+                    label: 'Carpool',
+                    onTap: () => Get.toNamed('/carpool'),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                _buildMenuSection('🛠️ Services', [
+                  _MenuItem(
+                    icon: Icons.cleaning_services_outlined,
+                    label: 'Domestic Staff',
+                    onTap: () => Get.toNamed('/staff'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.local_parking_outlined,
+                    label: 'Parking',
+                    onTap: () => Get.toNamed('/parking'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.inventory_2_outlined,
+                    label: 'Packages & Couriers',
+                    onTap: () => Get.toNamed('/packages'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.pets_outlined,
+                    label: 'Pets',
+                    onTap: () => Get.toNamed('/pets'),
+                  ),
+                  _MenuItem(
+                    icon: Icons.swap_horiz_outlined,
+                    label: 'Move In/Out',
+                    onTap: () => Get.toNamed('/move'),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                if (ApiClient.isPrimary && !ApiClient.isTenant)
+                  _buildMenuSection('⚙️ Administration', [
+                    _MenuItem(
+                      icon: Icons.lock_outlined,
+                      label: 'Lock Management',
+                      onTap: () => Get.toNamed('/lock-management'),
+                    ),
+                    _MenuItem(
+                      icon: Icons.link_outlined,
+                      label: 'Link Facility Locks',
+                      onTap: () => Get.toNamed('/link-lock'),
+                    ),
+                    _MenuItem(
+                      icon: Icons.account_balance_wallet_outlined,
+                      label: 'Accounting',
+                      onTap: () => Get.toNamed('/expenses'),
+                    ),
+                    _MenuItem(
+                      icon: Icons.menu_book_outlined,
+                      label: 'Ledger',
+                      onTap: () => Get.toNamed('/ledger'),
+                    ),
+                    _MenuItem(
+                      icon: Icons.precision_manufacturing_outlined,
+                      label: 'Assets & AMC',
+                      onTap: () => Get.toNamed('/assets'),
+                    ),
+                    _MenuItem(
+                      icon: Icons.description_outlined,
+                      label: 'Tenant Management',
+                      onTap: () => Get.toNamed('/tenant'),
+                    ),
+                  ]),
+                if (ApiClient.isPrimary) const SizedBox(height: 16),
+                if (ApiClient.isGuard || ApiClient.isPrimary)
+                  _buildMenuSection('🔐 Access Control', [
+                    _MenuItem(
+                      icon: Icons.edit_note_outlined,
+                      label: 'Log Manual Access',
+                      onTap: () => Get.toNamed('/manual-log'),
+                    ),
+                  ]),
+                if (ApiClient.isGuard || ApiClient.isPrimary) const SizedBox(height: 16),
+                _buildMenuSection('🆘 Safety', [
+                  _MenuItem(
+                    icon: Icons.emergency_outlined,
+                    label: 'Emergency & SOS',
+                    onTap: () => Get.toNamed('/emergency'),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                _buildMenuSection('⚙️ App', [
+                  _MenuItem(
+                    icon: Icons.settings_outlined,
+                    label: 'Settings',
+                    onTap: () => Get.toNamed('/settings'),
+                  ),
+                ]),
+                const SizedBox(height: 24),
+                _buildLogoutButton(),
+                const SizedBox(height: 16),
+                Center(
+                  child: Text(
+                    '${AppConstants.appName} v${AppConstants.appVersion}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textHint,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
+  // ---- Profile Card (modernised) ----
   Widget _buildProfileCard() {
     final storage = GetStorage();
     final userName = ApiClient.userName;
@@ -216,11 +270,14 @@ class MoreScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: AppColors.primary, width: 6),
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.shadow,
+            color: Colors.black.withOpacity(0.04),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -232,16 +289,16 @@ class MoreScreen extends StatelessWidget {
             radius: 30,
             backgroundColor: AppColors.primaryLight,
             backgroundImage:
-                avatar.isNotEmpty ? NetworkImage(avatar) : null,
+            avatar.isNotEmpty ? NetworkImage(avatar) : null,
             child: avatar.isEmpty
                 ? Text(
-                    userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryDark,
-                    ),
-                  )
+              userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryDark,
+              ),
+            )
                 : null,
           ),
           const SizedBox(width: 14),
@@ -316,6 +373,7 @@ class MoreScreen extends StatelessWidget {
     );
   }
 
+  // ---- Menu Section with left border and emoji title ----
   Widget _buildMenuSection(String title, List<_MenuItem> items) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,11 +392,14 @@ class MoreScreen extends StatelessWidget {
         ),
         Container(
           decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(16),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border(
+              left: BorderSide(color: AppColors.primary, width: 6),
+            ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.shadow,
+                color: Colors.black.withOpacity(0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -394,6 +455,7 @@ class MoreScreen extends StatelessWidget {
     );
   }
 
+  // ---- Logout Button (red accent) ----
   Widget _buildLogoutButton() {
     return GestureDetector(
       onTap: () => _showLogoutDialog(),
@@ -480,3 +542,42 @@ class _MenuItem {
     required this.onTap,
   });
 }
+
+// ---- Curved Header Clipper ----
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+

@@ -58,48 +58,176 @@ class _VisitorListScreenState extends State<VisitorListScreen>
     final bool isGuard = ApiClient.isGuard;
 
     return Scaffold(
-      appBar: CustomAppBar(
-        title: 'Visitors',
-        showBack: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person_add_alt_1),
-            onPressed: () {
-              if (ApiClient.isGuard) {
-                _showWalkInDialog(context);
-              } else {
-                Get.to(() => const PreRegisterScreen());
-              }
-            },
-            tooltip: ApiClient.isGuard ? 'Walk-in Entry' : 'Pre-Register',
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _controller.fetchVisitors(),
-          ),
-        ],
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
-          Container(
-            color: AppColors.primary,
-            child: TabBar(
-              controller: _tabController,
-              indicatorColor: Colors.white,
-              indicatorWeight: 3,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white60,
-              labelStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+          // ---- Curved Header ----
+          ClipPath(
+            clipper: _CurvedHeaderClipper(),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF1A237E),
+                    Color(0xFF0D47A1),
+                    Color(0xFF1976D2),
+                    Color(0xFF42A5F5),
+                  ],
+                  stops: [0.0, 0.3, 0.6, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              tabs: const [
-                Tab(text: 'Expected'),
-                Tab(text: 'Active'),
-                Tab(text: 'History'),
-              ],
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                          onPressed: () => Get.back(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Visitors',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.person_add_alt_1, color: Colors.white),
+                          onPressed: () {
+                            if (ApiClient.isGuard) {
+                              _showWalkInDialog(context);
+                            } else {
+                              Get.to(() => const PreRegisterScreen());
+                            }
+                          },
+                          tooltip: ApiClient.isGuard ? 'Walk-in Entry' : 'Pre-Register',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.refresh, color: Colors.white),
+                          onPressed: () => _controller.fetchVisitors(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '📋 Manage your visitors',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+
+          // ---- Custom Tab Bar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ValueListenableBuilder(
+              valueListenable: _tabController.animation!,
+              builder: (context, animation, child) {
+                final labels = ['Expected', 'Active', 'History'];
+                return Row(
+                  children: List.generate(3, (index) {
+                    final isSelected = _tabController.index == index;
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          _tabController.animateTo(index);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeInOut,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? const LinearGradient(
+                              colors: [Color(0xFF0D47A1), Color(0xFF42A5F5)],
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                            )
+                                : null,
+                            borderRadius: BorderRadius.circular(30),
+                            border: isSelected
+                                ? null
+                                : Border.all(color: AppColors.divider, width: 1),
+                            boxShadow: isSelected
+                                ? [
+                              BoxShadow(
+                                color: const Color(0xFF0D47A1).withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              )
+                            ]
+                                : null,
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(30),
+                              onTap: () {
+                                _tabController.animateTo(index);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                child: Center(
+                                  child: Text(
+                                    labels[index],
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                      color: isSelected ? Colors.white : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+          ),
+
+          // ---- Tab Content ----
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -136,6 +264,7 @@ class _VisitorListScreenState extends State<VisitorListScreen>
     );
   }
 
+  // ---- Walk‑in Dialog (unchanged) ----
   void _showWalkInDialog(BuildContext context) {
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
@@ -184,47 +313,27 @@ class _VisitorListScreenState extends State<VisitorListScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  TextFormField(
+                  _buildDialogField(
                     controller: nameController,
-                    decoration: InputDecoration(
-                      labelText: 'Visitor Name *',
-                      hintText: 'Enter visitor name',
-                      prefixIcon: const Icon(Icons.person_outline),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Name is required';
-                      }
-                      return null;
-                    },
+                    label: 'Visitor Name *',
+                    hint: 'Enter visitor name',
+                    icon: Icons.person_outline,
+                    validator: (val) => val?.trim().isEmpty ?? true ? 'Name is required' : null,
                   ),
                   const SizedBox(height: 14),
-                  TextFormField(
+                  _buildDialogField(
                     controller: phoneController,
+                    label: 'Phone Number',
+                    hint: 'Enter phone number',
+                    icon: Icons.phone_outlined,
                     keyboardType: TextInputType.phone,
-                    decoration: InputDecoration(
-                      labelText: 'Phone Number',
-                      hintText: 'Enter phone number',
-                      prefixIcon: const Icon(Icons.phone_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 14),
-                  TextFormField(
+                  _buildDialogField(
                     controller: purposeController,
-                    decoration: InputDecoration(
-                      labelText: 'Purpose',
-                      hintText: 'Enter visit purpose',
-                      prefixIcon: const Icon(Icons.description_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
+                    label: 'Purpose',
+                    hint: 'Enter visit purpose',
+                    icon: Icons.description_outlined,
                   ),
                   const SizedBox(height: 14),
                   StatefulBuilder(
@@ -240,11 +349,11 @@ class _VisitorListScreenState extends State<VisitorListScreen>
                         ),
                         items: ['guest', 'delivery', 'staff', 'vendor', 'cab']
                             .map((type) => DropdownMenuItem(
-                                  value: type,
-                                  child: Text(
-                                    '${type[0].toUpperCase()}${type.substring(1)}',
-                                  ),
-                                ))
+                          value: type,
+                          child: Text(
+                            '${type[0].toUpperCase()}${type.substring(1)}',
+                          ),
+                        ))
                             .toList(),
                         onChanged: (val) {
                           if (val != null) {
@@ -256,50 +365,59 @@ class _VisitorListScreenState extends State<VisitorListScreen>
                   ),
                   const SizedBox(height: 24),
                   Obx(() => SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: _controller.isSubmitting.value
-                              ? null
-                              : () async {
-                                  if (formKey.currentState!.validate()) {
-                                    final success =
-                                        await _controller.registerWalkIn(
-                                      name: nameController.text.trim(),
-                                      phone: phoneController.text.trim(),
-                                      purpose: purposeController.text.trim(),
-                                      visitorType: selectedType,
-                                    );
-                                    if (success) {
-                                      Navigator.of(context).pop();
-                                    }
-                                  }
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: _controller.isSubmitting.value
+                          ? null
+                          : () async {
+                        if (formKey.currentState!.validate()) {
+                          final success =
+                          await _controller.registerWalkIn(
+                            name: nameController.text.trim(),
+                            phone: phoneController.text.trim(),
+                            purpose: purposeController.text.trim(),
+                            visitorType: selectedType,
+                          );
+                          if (success) {
+                            Navigator.of(context).pop();
+                          }
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF8F00),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        elevation: 8,
+                        shadowColor: const Color(0xFFFF8F00).withOpacity(0.3),
+                      ),
+                      child: _controller.isSubmitting.value
+                          ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                          : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.person_add_alt_1, size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            '✅ Register Walk-in',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          child: _controller.isSubmitting.value
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(
-                                  'Register Walk-in',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                        ),
-                      )),
+                        ],
+                      ),
+                    ),
+                  )),
                 ],
               ),
             ),
@@ -308,8 +426,34 @@ class _VisitorListScreenState extends State<VisitorListScreen>
       },
     );
   }
+
+  Widget _buildDialogField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    String? Function(String?)? validator,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      validator: validator,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+      ),
+    );
+  }
 }
 
+// ========== VISITOR TAB ==========
 class _VisitorTab extends StatelessWidget {
   final VisitorController controller;
   final String statusFilter;
@@ -375,6 +519,7 @@ class _VisitorTab extends StatelessWidget {
   }
 }
 
+// ========== REDESIGNED VISITOR CARD ==========
 class _VisitorCard extends StatelessWidget {
   final VisitorModel visitor;
   final VisitorController controller;
@@ -385,21 +530,6 @@ class _VisitorCard extends StatelessWidget {
     required this.controller,
     required this.isGuard,
   });
-
-  IconData _getVisitorTypeIcon() {
-    switch (visitor.visitorType?.toLowerCase()) {
-      case 'delivery':
-        return Icons.local_shipping_outlined;
-      case 'staff':
-        return Icons.badge_outlined;
-      case 'vendor':
-        return Icons.store_outlined;
-      case 'cab':
-        return Icons.local_taxi_outlined;
-      default:
-        return Icons.person_outline;
-    }
-  }
 
   Color _getVisitorTypeColor() {
     switch (visitor.visitorType?.toLowerCase()) {
@@ -416,34 +546,59 @@ class _VisitorCard extends StatelessWidget {
     }
   }
 
+  String _getInitials() {
+    final name = visitor.name.trim();
+    if (name.isEmpty) return '?';
+    final parts = name.split(' ');
+    if (parts.length == 1) return parts[0][0].toUpperCase();
+    return '${parts[0][0]}${parts.last[0]}'.toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 1,
+    final color = _getVisitorTypeColor();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border(
+          left: BorderSide(color: color, width: 6),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: () {
           Get.to(() => VisitorDetailScreen(visitor: visitor));
         },
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Row: avatar, name, status
               Row(
                 children: [
                   CircleAvatar(
-                    radius: 22,
-                    backgroundColor: _getVisitorTypeColor().withOpacity(0.1),
-                    child: Icon(
-                      _getVisitorTypeIcon(),
-                      color: _getVisitorTypeColor(),
-                      size: 22,
+                    radius: 26,
+                    backgroundColor: color.withOpacity(0.15),
+                    child: Text(
+                      _getInitials(),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,8 +606,8 @@ class _VisitorCard extends StatelessWidget {
                         Text(
                           visitor.name,
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -462,7 +617,7 @@ class _VisitorCard extends StatelessWidget {
                           Text(
                             visitor.purpose!,
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 14,
                               color: AppColors.textSecondary,
                             ),
                             maxLines: 1,
@@ -487,13 +642,12 @@ class _VisitorCard extends StatelessWidget {
                   ),
                 ],
               ),
-              // Flat info row
+              // Info row (flat & vehicle)
               if (visitor.flatNumber != null || visitor.towerName != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Row(
                   children: [
-                    const SizedBox(width: 56),
-                    Icon(Icons.apartment, size: 14, color: AppColors.textHint),
+                    Icon(Icons.apartment, size: 16, color: AppColors.textHint),
                     const SizedBox(width: 4),
                     Text(
                       [
@@ -501,7 +655,7 @@ class _VisitorCard extends StatelessWidget {
                         if (visitor.flatNumber != null) visitor.flatNumber,
                       ].join(' - '),
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -509,12 +663,12 @@ class _VisitorCard extends StatelessWidget {
                         visitor.vehicleNumber!.isNotEmpty) ...[
                       const SizedBox(width: 16),
                       Icon(Icons.directions_car_outlined,
-                          size: 14, color: AppColors.textHint),
+                          size: 16, color: AppColors.textHint),
                       const SizedBox(width: 4),
                       Text(
                         visitor.vehicleNumber!,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -522,31 +676,30 @@ class _VisitorCard extends StatelessWidget {
                   ],
                 ),
               ],
-              // Visitor type badge
+              // Visitor type chip
               Padding(
-                padding: const EdgeInsets.only(top: 8, left: 56),
+                padding: const EdgeInsets.only(top: 10),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _getVisitorTypeColor().withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(6),
+                    color: color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     visitor.visitorTypeDisplay,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: _getVisitorTypeColor(),
+                      color: color,
                     ),
                   ),
                 ),
               ),
               // Action buttons
               if (_shouldShowActions()) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
                 const Divider(height: 1),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _buildActionButtons(),
               ],
             ],
@@ -572,15 +725,15 @@ class _VisitorCard extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            _ActionButton(
+            _ActionChip(
               label: 'Reject',
               icon: Icons.close,
               color: AppColors.error,
               isLoading: isSubmitting,
               onTap: () => controller.rejectVisitor(visitor.id!),
             ),
-            const SizedBox(width: 12),
-            _ActionButton(
+            const SizedBox(width: 8),
+            _ActionChip(
               label: 'Approve',
               icon: Icons.check,
               color: AppColors.success,
@@ -597,7 +750,7 @@ class _VisitorCard extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            _ActionButton(
+            _ActionChip(
               label: 'Check In',
               icon: Icons.login,
               color: AppColors.success,
@@ -614,7 +767,7 @@ class _VisitorCard extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            _ActionButton(
+            _ActionChip(
               label: 'Check Out',
               icon: Icons.logout,
               color: AppColors.warning,
@@ -631,7 +784,8 @@ class _VisitorCard extends StatelessWidget {
   }
 }
 
-class _ActionButton extends StatelessWidget {
+// ========== ACTION CHIP (new) ==========
+class _ActionChip extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color color;
@@ -639,7 +793,7 @@ class _ActionButton extends StatelessWidget {
   final bool isLoading;
   final VoidCallback onTap;
 
-  const _ActionButton({
+  const _ActionChip({
     required this.label,
     required this.icon,
     required this.color,
@@ -651,59 +805,155 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (filled) {
-      return ElevatedButton.icon(
-        onPressed: isLoading ? null : onTap,
-        icon: isLoading
-            ? SizedBox(
-                height: 16,
-                width: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Icon(icon, size: 18),
-        label: Text(label),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-          textStyle: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+      return Container(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: color.withOpacity(0.3),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: isLoading ? null : onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: isLoading
+                    ? [
+                  SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                ]
+                    : [
+                  Icon(icon, size: 16, color: Colors.white),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       );
     }
 
-    return OutlinedButton.icon(
-      onPressed: isLoading ? null : onTap,
-      icon: isLoading
-          ? SizedBox(
-              height: 16,
-              width: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: color,
-              ),
-            )
-          : Icon(icon, size: 18),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-        textStyle: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
+    // Outlined chip
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: isLoading ? null : onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: isLoading
+                  ? [
+                SizedBox(
+                  height: 16,
+                  width: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: color,
+                  ),
+                )
+              ]
+                  : [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
+
+// ========== CUSTOM CLIPPER ==========
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    path.lineTo(0, size.height - 30);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height + 10,
+      size.width * 0.5,
+      size.height - 15,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height - 40,
+      size.width,
+      size.height - 20,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
