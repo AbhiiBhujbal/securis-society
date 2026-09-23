@@ -343,34 +343,34 @@ class _ExpectedVisitorsScreenState extends State<ExpectedVisitorsScreen>
                 child: Row(
                   children: [
                     const SizedBox(width: 56),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _rejectVisitor(visitor),
-                        icon: const Icon(Icons.close, size: 16),
-                        label: const Text('Reject', style: TextStyle(fontSize: 12)),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.error,
-                          side: const BorderSide(color: AppColors.error),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                        ),
-                      ),
-                    ),
+                    // Expanded(
+                    //   child: OutlinedButton.icon(
+                    //     onPressed: () => _rejectVisitor(visitor),
+                    //     icon: const Icon(Icons.close, size: 16),
+                    //     label: const Text('Reject', style: TextStyle(fontSize: 12)),
+                    //     style: OutlinedButton.styleFrom(
+                    //       foregroundColor: AppColors.error,
+                    //       side: const BorderSide(color: AppColors.error),
+                    //       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    //       padding: const EdgeInsets.symmetric(vertical: 8),
+                    //     ),
+                    //   ),
+                    // ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _approveVisitor(visitor),
-                        icon: const Icon(Icons.check, size: 16),
-                        label: const Text('Approve', style: TextStyle(fontSize: 12)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.success,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          elevation: 0,
-                        ),
-                      ),
-                    ),
+                    // Expanded(
+                    //   child: ElevatedButton.icon(
+                    //     onPressed: () => _approveVisitor(visitor),
+                    //     icon: const Icon(Icons.check, size: 16),
+                    //     label: const Text('Approve', style: TextStyle(fontSize: 12)),
+                    //     style: ElevatedButton.styleFrom(
+                    //       backgroundColor: AppColors.success,
+                    //       foregroundColor: Colors.white,
+                    //       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    //       padding: const EdgeInsets.symmetric(vertical: 8),
+                    //       elevation: 0,
+                    //     ),
+                    //   ),
+                    // ),
                   ],
                 ),
               ),
